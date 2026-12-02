@@ -6,6 +6,8 @@ from copy import deepcopy
 from app.services.ai.manufacturer_registry import canonical_brand
 from app.services.ai.quotation_selection import select_quotation_devices
 
+BRAND_RESEARCH_TIMEOUT_SECONDS = 15
+
 
 def verified_web_product(product, brand, device):
     """Generated standard models and conditional suggestions are not evidence."""
@@ -80,8 +82,11 @@ async def research_brand_replacements(devices, brand, db):
                 name=str(devices[i].get('name') or ''), spec=str(devices[i].get('spec') or ''),
                 poles=devices[i].get('poles'), in_a=devices[i].get('in_a'), icu_ka=devices[i].get('icu_ka'),
                 parent_compatibility=devices[i].get('parent_compatibility')) for i in unresolved]
-            connections = await ConnectionPoolService.get_ordered_connections(db)
-            await research_device_products(research, connections, db, preferred_brand=brand, requested_brand_only=True)
+            # An interactive maker change must not wait through every provider's
+            # search/retry budget. Keep catalog matches when web research stalls.
+            async with asyncio.timeout(BRAND_RESEARCH_TIMEOUT_SECONDS):
+                connections = await ConnectionPoolService.get_ordered_connections(db)
+                await research_device_products(research, connections, db, preferred_brand=brand, requested_brand_only=True)
             for index, found in zip(unresolved, research):
                 trial = deepcopy(devices[index])
                 trial['catalog_candidates'] = found.catalog_candidates or {}
@@ -91,6 +96,8 @@ async def research_brand_replacements(devices, brand, db):
                     items[index]['catalog_candidates'] = {**deepcopy(devices[index].get('catalog_candidates') or {}),
                                                           **(found.catalog_candidates or {})}
                     items[index]['web_research'] = found.web_research
+        except TimeoutError:
+            logging.getLogger(__name__).warning('Brand research timed out; keeping catalog matches and original unresolved devices')
         except Exception:
             logging.getLogger(__name__).exception('Brand research unavailable; keeping original devices')
     return items, sum(item != source for source, item in zip(devices, items))

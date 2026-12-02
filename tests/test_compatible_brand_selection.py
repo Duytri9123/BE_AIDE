@@ -1,5 +1,6 @@
 """A maker preference replaces only electrically compatible catalog products."""
 from copy import deepcopy
+import asyncio
 import unittest
 from unittest.mock import patch, AsyncMock
 from app.services.ai.compatible_brand_selection import compatible_brand_replacements
@@ -77,6 +78,29 @@ def web_product(**overrides):
 
 
 class BrandResearchTests(unittest.IsolatedAsyncioTestCase):
+    async def test_slow_web_is_cancelled_without_losing_catalog_matches(self):
+        from app.services.ai.compatible_brand_selection import research_brand_replacements
+        sources = [breaker(), breaker(tag='Q2', selection_source='user_request')]
+        local = deepcopy(sources)
+        local[0].update(brand='LS Electric', part_number='LS16', selected_product={'sku': 'LS16'})
+        cancelled = asyncio.Event()
+
+        async def slow_research(*args, **kwargs):
+            try:
+                await asyncio.Event().wait()
+            finally:
+                cancelled.set()
+
+        with patch('app.services.ai.compatible_brand_selection.compatible_brand_replacements', return_value=(local, 1)), \
+             patch('app.services.ai.compatible_brand_selection.BRAND_RESEARCH_TIMEOUT_SECONDS', 0.01), \
+             patch('app.services.ai.connection_pool.ConnectionPoolService.get_ordered_connections', AsyncMock(return_value=[])), \
+             patch('app.services.ai.web_device_recommendations.research_device_products', side_effect=slow_research):
+            result, count = await research_brand_replacements(sources, 'LS', None)
+        self.assertTrue(cancelled.is_set())
+        self.assertEqual(count, 1)
+        self.assertEqual(result[0]['part_number'], 'LS16')
+        self.assertEqual(result[1], sources[1])
+
     async def test_batch_web_changes_only_verified_matching_rows(self):
         from app.services.ai.compatible_brand_selection import research_brand_replacements
         sources = [breaker(), breaker(tag='Q2'), breaker(tag='Q3')]

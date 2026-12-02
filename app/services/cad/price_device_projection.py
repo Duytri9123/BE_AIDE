@@ -51,6 +51,7 @@ def price_device_projections(public_id, rows, devices):
         raise ValueError('Không tìm thấy dòng báo giá đã chọn.')
     candidates = []
     for linked in detail['cad_devices']:
+        if linked.get('reference_only'):continue
         record = get_equipment(linked['id'])
         if not record:
             continue

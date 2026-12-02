@@ -18,19 +18,15 @@ DEFAULT_PROVIDERS = [
         "is_active": True,
         "sort_order": 0,
         "models": [
-            {"model_key": "ag/gemini-4-hydrogen-sonar", "label": "Gemini 4 Hydrogen Medium (Mới nhất, Mặc định)", "sort_order": 0},
-            {"model_key": "ag/gemini-3.8-flash-high", "label": "Gemini 3.8 Flash High (Deep Reasoning)", "sort_order": 1},
-            {"model_key": "ag/gemini-3.8-flash-medium", "label": "Gemini 3.8 Flash Medium (Standard)", "sort_order": 2},
-            {"model_key": "ag/gemini-3.8-flash-low", "label": "Gemini 3.8 Flash Low (Quick)", "sort_order": 3},
-            {"model_key": "ag/gemini-3.7-flash-high", "label": "Gemini 3.7 Flash High (Khuyên dùng)", "sort_order": 4},
-            {"model_key": "ag/gemini-3.7-flash-medium", "label": "Gemini 3.7 Flash Medium (Standard)", "sort_order": 5},
-            {"model_key": "ag/gemini-3.7-flash-low", "label": "Gemini 3.7 Flash Low (Quick)", "sort_order": 6},
-            {"model_key": "ag/gemini-3.6-flash-high", "label": "Gemini 3.6 Flash High", "sort_order": 7},
-            {"model_key": "ag/gemini-3.6-flash-medium", "label": "Gemini 3.6 Flash Medium", "sort_order": 8},
-            {"model_key": "ag/gemini-3.5-flash", "label": "Gemini 3.5 Flash", "sort_order": 9},
-            {"model_key": "claude-sonnet-4-6", "label": "Claude Sonnet 4.6 (Độ chính xác cao)", "sort_order": 10},
-            {"model_key": "claude-opus-4-6", "label": "Claude Opus 4.6 (Suy luận sâu)", "sort_order": 11},
-            {"model_key": "gpt-oss-120b-medium", "label": "GPT-OSS 120B Medium", "sort_order": 12},
+            {"model_key": "ag/gemini-4-hydrogen-sonar", "label": "Gemini 4 Hydrogen (New, Mặc định)", "sort_order": 0},
+            {"model_key": "ag/gemini-4-hydrogen-low", "label": "Gemini 4 Hydrogen — Low", "sort_order": 1},
+            {"model_key": "ag/gemini-4-hydrogen-medium", "label": "Gemini 4 Hydrogen — Medium", "sort_order": 2},
+            {"model_key": "ag/gemini-4-hydrogen-high", "label": "Gemini 4 Hydrogen — High", "sort_order": 3},
+            {"model_key": "ag/gemini-4-hydrogen-extra-high", "label": "Gemini 4 Hydrogen — Extra High", "sort_order": 4},
+            {"model_key": "ag/gemini-4-carbon", "label": "Gemini 4 Carbon (Paid Pro)", "sort_order": 5},
+            {"model_key": "ag/gemini-4-neon", "label": "Gemini 4 Neon (Paid Pro)", "sort_order": 6},
+            {"model_key": "ag/claude-opus-5-5", "label": "Claude Opus 5.5 (Paid Pro)", "sort_order": 7},
+            {"model_key": "ag/claude-sonnet-5-5", "label": "Claude Sonnet 5.5 (Paid Pro)", "sort_order": 8},
         ]
     },
     {
@@ -226,15 +222,29 @@ async def update_provider_icons():
                 provider.description = p_data.get("description", provider.description)
                 print(f"[UPDATE] Provider: {provider.name} -> icon set")
 
-            # Vô hiệu hóa các model cũ không còn trong danh sách mặc định
+            # Xóa hẳn các model cũ của Antigravity; các provider khác vô hiệu hóa model không còn trong danh sách
             active_keys = {m["model_key"] for m in models_data}
             existing_all = (await session.execute(
                 select(AiProviderModel).where(AiProviderModel.provider_id == provider.id)
             )).scalars().all()
             for existing_m in existing_all:
-                if existing_m.model_key not in active_keys and existing_m.is_active:
-                    existing_m.is_active = False
-                    print(f"  [DISABLE] Legacy model: {existing_m.model_key}")
+                if existing_m.model_key not in active_keys:
+                    if provider.id == "antigravity":
+                        await session.delete(existing_m)
+                        print(f"  [DELETE] Legacy Antigravity model: {existing_m.model_key}")
+                    elif existing_m.is_active:
+                        existing_m.is_active = False
+                        print(f"  [DISABLE] Legacy model: {existing_m.model_key}")
+
+            if provider.id == "antigravity" and models_data:
+                default_ag_model = models_data[0]["model_key"]
+                conns = (await session.execute(
+                    select(AiConnection).where(AiConnection.provider == "antigravity")
+                )).scalars().all()
+                for conn in conns:
+                    if not conn.selected_model or conn.selected_model not in active_keys:
+                        print(f"  [UPDATE CONN] {conn.name}: {conn.selected_model} -> {default_ag_model}")
+                        conn.selected_model = default_ag_model
 
             # Thêm model mới và đồng bộ lại nhãn/thứ tự cho model đã tồn tại.
             for m in models_data:

@@ -23,7 +23,12 @@ CATEGORY_LABELS = {
     'OVERLOAD_RELAY':'Rơ le quá tải', 'PLC':'Bộ điều khiển PLC',
     'POWER_FACTOR_CONTROLLER':'Bộ điều khiển tụ bù', 'RCD':'Thiết bị chống rò',
     'SOFT_STARTER':'Khởi động mềm',
-    'ACCESSORY':'Phụ kiện',
+    'ACCESSORY':'Phụ kiện', 'CABLE':'Dây và cáp điện',
+    'WIRING_ACCESSORY':'Công tắc và ổ cắm dân dụng',
+    'SOCKET':'Ổ cắm và phích cắm', 'DISTRIBUTION_BOX':'Tủ phân phối',
+    'FUSE_HOLDER':'Đế cầu chì', 'REACTOR':'Cuộn kháng',
+    'PHASE_RELAY':'Rơ le bảo vệ pha', 'MOTOR_STARTER':'Bộ khởi động động cơ',
+    'SELECTOR_SWITCH':'Công tắc chuyển mạch',
     'INTERLOCK':'Liên động cơ điện',
     'FAN':'Quạt thông gió',
     'EARTH_LEAKAGE_RELAY':'Rơ le bảo vệ dòng rò',
@@ -87,7 +92,7 @@ def customer_catalog_page(payload):
                          'priced_categories':maker.get('priced_categories', []),'catalog_categories':maker.get('catalog_categories',[])}
                         for maker in payload['brands']]
     fields = ('sku','item_name','name','brand','category','group','price','columns','cells',
-              'specifications','model_key','effective_date','edition','vat_status','updated_at',
+              'specifications','model_key','effective_date','valid_until','edition','vat_status','updated_at',
               'checked_at','product_line','line_label','equipment_catalog_id','image_url')
     public['items'] = []
     for row in payload['items']:
@@ -95,12 +100,12 @@ def customer_catalog_page(payload):
         kind=row.get('information_kind') or ('pricebook' if row.get('source_kind')=='supplier_pricebook' else 'price_reference')
         clean=customer_information_rows([{**row,'information_kind':kind}],{'brand':row['brand']})[0]
         item = {key:row[key] for key in fields if key in row}
-        for key in ('columns','cells','specifications','item_name','name','price','vat_status'):
+        for key in ('columns','cells','specifications','item_name','name','price','vat_status','vat_rate_percent'):
             if key in clean:item[key]=clean[key]
         item['id'] = hashlib.sha256(row['id'].encode()).hexdigest()[:24]
         item['information_kind']=row.get('information_kind') or ('pricebook' if row.get('source_kind')=='supplier_pricebook' else 'price_reference')
         # Preserve table grouping without disclosing supplier, URL or document page.
-        identity = [row.get(k) for k in ('brand','group','source_url','edition','effective_date','columns')]
+        identity = [row.get(k) for k in ('brand','group','source_url','edition','effective_date','valid_until','columns')]
         item['book_key'] = hashlib.sha256(json.dumps(identity,ensure_ascii=False).encode()).hexdigest()[:24]
 
         # Add CAD preview information if equipment_catalog_id exists
@@ -144,7 +149,7 @@ def build_catalog_page(priced_items, custom_prices, *, web_offers=(), supplier_i
         rows[('web',offer['id'])]['updated_at']=offer['checked_at']
     for item in supplier_items:
         if item.get('currency')!='VND' or not item.get('item_name') or not item.get('checked_at'):continue
-        rows[('supplier',item['id'])]={k:item.get(k) for k in ('id','sku','item_name','name','brand','category','price','source_label','source_url','source_sha256','checked_at','source_kind','price_note','effective_date','edition','vat_status','vat_rate_percent','vat_rate_evidence','source_page','specifications','columns','cells','group','product_line','line_label','image_url','equipment_catalog_id','has_cad')}
+        rows[('supplier',item['id'])]={k:item.get(k) for k in ('id','sku','item_name','name','brand','category','price','source_label','source_url','source_sha256','checked_at','source_kind','price_note','effective_date','valid_until','edition','vat_status','price_basis','vat_rate_percent','vat_rate_evidence','source_page','specifications','columns','cells','group','product_line','line_label','image_url','equipment_catalog_id','has_cad')}
         rows[('supplier',item['id'])]['updated_at']=item['checked_at']
     for item in catalog_items:
         if not item.get('sku') or not item.get('brand'):continue

@@ -25,7 +25,9 @@ def linked_cad_for_row(row,devices):
   if not public_device_allowed(device) or canonical_brand(device.get('brand'))!=canonical_brand(row.get('brand')):continue
   options=(device.get('catalog_references') or {}).get('options',[])
   linked_options=[o for o in options if o.get('source_row_id')==row['id']]
+  linked_options=[o for o in linked_options if o.get('cad_link_scope')!='catalog_reference_only']
   if not linked_options:continue
+  reference_only=all(o.get('cad_link_scope')=='reviewed_source_preview' for o in linked_options)
   if any(o.get('source_row_configuration_sha256') for o in linked_options):
    if not reviewed_row_link(device,row):continue
   else:
@@ -35,15 +37,25 @@ def linked_cad_for_row(row,devices):
   # A source family may contain differently engraved model states.
   from .catalog_view_models import view_models
   codes={c for v in device.get('views',[]) for c in view_models(device,v)}
-  selected=[c for c in codes if re.match(re.escape(c)+r'(?=$|[\s/,(])',str(row.get('sku') or ''),re.I)]
+  selected=[c for c in codes if any(re.match(re.escape(c)+r'(?=$|[\s/,(\-])',str(row.get(key) or ''),re.I)
+    for key in ('sku','item_name','name'))]
+  if codes and not selected and reviewed_row_link(device,row):
+   selected=[c for c in codes if any((o.get('geometry_compatibility_review') or {}).get('source_model')==c
+     for o in linked_options)]
   if codes and not selected:continue
   allowed={v['id'] for v in device.get('views',[]) if not view_models(device,v) or set(view_models(device,v))&set(selected)}
-  if codes:
+  reviewed_views={view_id for option in linked_options for view_id in option.get('reviewed_view_ids', [])}
+  if reviewed_views:
+   allowed &= reviewed_views
+  if codes or reviewed_views:
    from .customer_equipment_information import public_view_id
    public['views']=[v for v in public['views'] if v['id'] in {public_view_id(x) for x in allowed}]
   if not public['views']:continue
   public['selected_model']=max(selected,key=len) if selected else row.get('sku')
   public['link_scope']='reviewed_compatible_geometry' if any(o.get('geometry_compatibility_review') for o in linked_options) else 'reviewed_family_configuration'
+  if reference_only:
+   public.update(reference_only=True, link_scope='reviewed_source_preview',
+                 reference_note='Bản vẽ tham khảo. Đơn vị và mốc chèn cần được xác nhận.')
   from .customer_equipment_information import public_view_id
   groups={}
   for view in device.get('views',[]):

@@ -1,11 +1,26 @@
-"""Publish documented original list prices excluding VAT; preserve raw source records."""
+"""Display original pricebook amounts and derive pre-VAT amounts when supported."""
 import copy,re
 from decimal import Decimal,InvalidOperation,ROUND_HALF_UP
 
 PRICE_COLUMN=re.compile(r'^(?:đơn\s*giá|giá(?:\s|$|\()|(?:unit\s+|list\s+)?price)',re.I)
 
+def source_list_price_row(row):
+    """Format the original amount for the dedicated pricebook page."""
+    out = copy.deepcopy(row)
+    out['price_basis'] = 'source_list'
+    suffix = {'excluded': ' chưa VAT', 'included': ' đã VAT'}.get(row.get('vat_status'), '')
+    out['columns'] = [
+        f'Đơn giá{suffix} (VNĐ)' if PRICE_COLUMN.match(str(column).strip()) else column
+        for column in out.get('columns') or []
+    ]
+    return out
+
+
 def net_price_row(row):
- if row.get('price_basis')=='net_list':return row
+ if row.get('price_basis') in {'net_list','source_list'}:return row
+ # Some supplied books explicitly include VAT but omit its rate. Retain
+ # their documented gross list price when publication selected that basis.
+ if row.get('price_basis')=='gross_list' and row.get('vat_status')=='included':return copy.deepcopy(row)
  out=copy.deepcopy(row);value=None;status=row.get('vat_status')
  try:
   gross=Decimal(str(row.get('price')))

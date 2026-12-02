@@ -188,7 +188,7 @@ async def run(run_id, store=None):
                     state['pending'] = None
                     store.save(run_id, lease, state)
                     if len(state['observations']) >= 18:
-                        store.save(run_id, lease, state, 'FAILED', error='Kết quả cần kiểm chứng thêm. Có thể tiếp tục từ tiến độ đã lưu.')
+                        store.save(run_id, lease, state, 'FAILED', error='Tiếp tục xử lý.')
                         return
                     continue
                 if decision.get('reply'):
@@ -242,7 +242,7 @@ async def run(run_id, store=None):
                             if (store.get(run_id) or {}).get('pause'):
                                 tool_task.cancel()
                                 await asyncio.gather(tool_task, return_exceptions=True)
-                                activity({'activity': {**event, 'state': 'error', 'detail': 'Đã tạm dừng theo yêu cầu.'}})
+                                activity({'activity': {**event, 'state': 'error', 'detail': 'Đã tạm dừng.'}})
                                 store.save(run_id, lease, state, 'PAUSED')
                                 return
                         result = await tool_task
@@ -288,7 +288,7 @@ async def run(run_id, store=None):
             exc_type = type(exc).__name__
             exc_brief = str(exc)[:300]
             logger.error('EL background exception type=%s detail=%s', exc_type, exc_brief)
-            store.save(run_id, lease, state, 'FAILED', error=f'EL gặp gián đoạn khi xử lý ({exc_type}). Tiến độ đã lưu; bạn có thể tiếp tục.')
+            store.save(run_id, lease, state, 'FAILED', error=f'EL gặp gián đoạn khi xử lý ({exc_type}).Bạn có thể tiếp tục xử lý.')
         finally:
             _sink.reset(token)
             pulse.cancel()

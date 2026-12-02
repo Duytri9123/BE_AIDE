@@ -415,7 +415,8 @@ async def check_overlap_geometry(image,image_path,regions,parts,issues,call_imag
 
 
 async def extract_regions(image_path, prompt, call_image, *, concurrency=1, preserve_row_context=False,
-                          native_evidence=None, native_path=None, whole_panel=False, pdf_labels=False):
+                          native_evidence=None, native_path=None, whole_panel=False, pdf_labels=False,
+                          fast_mode=False):
     """Discover first, independently compare inventory, reread at most two regions."""
     scan = {'regions': [{'box_2d': [0, 0, 1000, 1000], 'rotation_degrees': 0,
                          'label': 'Toàn vùng tủ'}]} if whole_panel else None
@@ -524,7 +525,7 @@ async def extract_regions(image_path, prompt, call_image, *, concurrency=1, pres
     if native_evidence and not whole_panel:
         from app.services.ai.cad_branch_evidence import split_native_columns
         regions=split_native_columns(regions,native_evidence)
-    gate = asyncio.Semaphore(max(1, min(concurrency, 6)))
+    gate = asyncio.Semaphore(max(1, min(concurrency, 8 if fast_mode else 6)))
     with Image.open(image_path) as source:
         image = source.convert('RGB')
     from app.services.ai.table_image_context import row_slope, owns_symbol, shared_source_references, circuit_bands, crop_band
@@ -871,7 +872,7 @@ async def extract_regions(image_path, prompt, call_image, *, concurrency=1, pres
                     from app.services.ai.native_source_review import adjudicate_native_fields
                     issues,proofs=await asyncio.to_thread(adjudicate_native_fields, native_evidence, parts, issues, native_path)
                     adjudicated_notes.extend(proofs)
-                if not whole_panel:
+                if not whole_panel and not fast_mode:
                     from app.services.ai.source_issue_review import adjudicate_issues
                     issues, notes = await adjudicate_issues(image, regions, parts, issues, call_image, concurrency=concurrency)
                     adjudicated_notes.extend(notes)
@@ -891,7 +892,7 @@ async def extract_regions(image_path, prompt, call_image, *, concurrency=1, pres
                      'reason':'Máy chủ AI gián đoạn hoặc hết thời gian chờ; Agent chưa đọc/đối chiếu xong toàn vùng tủ.'}]
 
         issues = await review()
-        if issues and table_layout and not native_evidence:
+        if not fast_mode and issues and table_layout and not native_evidence:
             before=sum(len(p['devices']) for p in parts)
             await check_overlap_geometry(image,image_path,regions,parts,issues,call_image,concurrency=concurrency)
             deduplicate_parts(parts)

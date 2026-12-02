@@ -10,6 +10,7 @@ from app.models.ai_connection import AiConnection
 from app.models.ai_provider import AiProvider
 from app.models.ai_provider_model import AiProviderModel
 from app.services.ai.token_refresh_service import TokenRefreshService
+from app.services.ai.vision_analyzer import normalize_antigravity_model
 
 MODEL_CACHE = {}
 SUPPORTED_TYPES = {'openai_compatible', 'anthropic', 'google_gemini', 'antigravity_engine'}
@@ -80,7 +81,8 @@ async def discover_models(provider, connection):
             models = response.json().get('models', {})
             options = [model_option(model_id, row.get('displayName') or row.get('modelDisplayName') or model_id)
                 for model_id, row in models.items()
-                if not re.search(r'^(?:chat_|tab_)|image|tiered$', model_id, re.I)
+                if not re.search(r'^(?:chat_|tab_)|image|tiered$|-disabled$', model_id, re.I)
+                and re.search(r'^(?:gemini-4-(?:hydrogen|carbon|neon)|claude-(?:opus|sonnet)-5-5)', model_id, re.I)
                 and not row.get('deprecated')]
             return sorted(options, key=model_recency, reverse=True)
     else:
@@ -143,8 +145,8 @@ async def native_request(provider, connection, model, payload, stream):
     body = dict(payload)
     if kind == 'antigravity':
         key = await TokenRefreshService.get_active_token(key)
-        # Preserve the selected model/version; never silently downgrade it.
-        body['model'] = model.removeprefix('ag/')
+        # Preserve the selected model family while mapping thinking-effort aliases to the live native ID.
+        body['model'] = normalize_antigravity_model(model)
         body['project'] = await TokenRefreshService.get_project_id(key)
         url = 'https://daily-cloudcode-pa.googleapis.com/v1internal:' + (
             'streamGenerateContent?alt=sse' if stream else 'generateContent')

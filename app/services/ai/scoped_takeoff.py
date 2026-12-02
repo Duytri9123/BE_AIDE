@@ -502,7 +502,7 @@ def deduplicate_checked_rows(original,devices,audited):
              for box in audited.get('boxes',[]) if str(box['device_id']) in remap]})
 
 
-async def extract_confirmed_panels(db, project_id, panels, message, *, input_context=None, whole_panel=False):
+async def extract_confirmed_panels(db, project_id, panels, message, *, input_context=None, whole_panel=False, fast_mode=False):
     from app.services.ai.evidence_crops import apply_verified_boxes
     from app.services.ai.evidence_preview import device_preview
     from app.services.ai.device_crop_audit import audit_device_previews
@@ -521,7 +521,7 @@ async def extract_confirmed_panels(db, project_id, panels, message, *, input_con
         raise HTTPException(503, 'Chưa có kết nối AI để đọc bản vẽ.')
     session_factory = async_sessionmaker(bind=db.bind, expire_on_commit=False) if isinstance(db, AsyncSession) else None
     from app.services.ai.cache_policy import takeoff_concurrency
-    concurrency = max(3, takeoff_concurrency()) if session_factory else 3
+    concurrency = max(8 if fast_mode else 3, takeoff_concurrency()) if session_factory else (6 if fast_mode else 3)
 
     async def call_image(image_path, prompt, *, response_schema=None):
         with Image.open(image_path) as request_image:
@@ -545,8 +545,8 @@ async def extract_confirmed_panels(db, project_id, panels, message, *, input_con
     native_contexts = {}
     cache_scope = [project_id, [(getattr(c, 'id', None), getattr(c, 'provider', None),
         getattr(c, 'selected_model', None), getattr(c, 'quotas', None)) for c in connections]] if session_factory else None
-    max_panel_concurrency = 5 if len(panels) >= 4 else 3
-    panel_gate = asyncio.Semaphore(max(2, min(max_panel_concurrency, concurrency)))
+    max_panel_concurrency = 6 if fast_mode else (5 if len(panels) >= 4 else 3)
+    panel_gate = asyncio.Semaphore(max(4 if fast_mode else 2, min(max_panel_concurrency, concurrency)))
 
     async def process_panel(index, panel, temporary):
         async with panel_gate:
@@ -654,7 +654,8 @@ async def extract_confirmed_panels(db, project_id, panels, message, *, input_con
                         extract_regions(image_path, prompt, call_image, concurrency=concurrency,
                                         preserve_row_context=horizontal_rows, native_evidence=source_evidence,
                                         native_path=native_context.get('analysis'), whole_panel=whole_panel,
-                                        pdf_labels=Path(file.file_path).suffix.lower() == '.pdf'))
+                                        pdf_labels=Path(file.file_path).suffix.lower() == '.pdf',
+                                        fast_mode=fast_mode))
                     if candidate_key and payload and payload.get('devices') and all(
                             (r.get('source_observations') or {}).get('coverage_review', {}).get('status') == 'passed'
                             for r in payload['devices']):

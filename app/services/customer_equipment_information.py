@@ -52,6 +52,8 @@ def reference_options(device):
     known={(canonical_brand(o.get('brand')),str(o.get('model') or '').casefold()) for o in original}
     registry=[o for o in other_manufacturer_options(device)
               if (canonical_brand(o.get('brand')),str(o.get('model') or '').casefold()) not in known]
+    from .abb_selected_source import is_scoped
+    if is_scoped(device):registry=[]
     options=[*original,*registry]
     for option in options:
         model=str(option.get('model') or '').strip();brand=canonical_brand(option.get('brand'))
@@ -77,6 +79,8 @@ def reference_options(device):
 
 
 def customer_device(device):
+    from .abb_selected_source import sanitize,is_scoped
+    device=sanitize(device)
     fields=('id','display','brand','type','category','product_code','spec_hint','primary_view',
             'brand_label','brand_kind','brand_identification_status','use','placement')
     out={k:device[k] for k in fields if k in device}
@@ -105,6 +109,9 @@ def customer_device(device):
     out['spec']=product_specs(device.get('spec'))
     from .customer_technical_specs import technical_specs
     out['spec']=technical_specs(device,out['spec'])
+    if is_scoped(device):
+        out['spec']=product_specs(device.get('spec'))
+        out['reference_only']=True;out['reference_note']=device['reference_note']
     out['views']=[]
     from .cad.ls_view_coverage import is_ls, view_coverage
     ls_groups={}
@@ -121,7 +128,7 @@ def customer_device(device):
         item['id']=public_view_id(view['id'])
         from .customer_technical_specs import view_technical_specs
         view_specs=view_technical_specs(device,view['id'])
-        if view_specs:item['spec']=view_specs
+        if view_specs and not is_scoped(device):item['spec']=view_specs
         if ls_groups:
             item['variant_id']='variant-'+hashlib.sha256(str(view.get('cad_variant_id') or device['id']).encode()).hexdigest()[:16]
             item['cad_coverage']=view_coverage(ls_groups[view.get('cad_variant_id') or device['id']])
@@ -164,7 +171,10 @@ def customer_information_rows(rows,device):
         row=net_price_row(row)
         if str(row.get('sku') or '').startswith('*'):continue
         if maker and canonical_brand(row.get('brand'))!=maker:continue
-        item={k:row[k] for k in ('id','book_key','sku','item_name','name','brand','category','group','price','columns','cells','edition','vat_status','information_kind','compatibility_note','image_url') if k in row}
+        item={k:row[k] for k in ('id','book_key','sku','item_name','name','brand','category','group','price','columns','cells','edition','effective_date','vat_status','information_kind','compatibility_note','image_url') if k in row}
+        vat_rate = row.get('vat_rate_percent')
+        if row.get('vat_rate_evidence') and type(vat_rate) in (int, float) and 0 <= vat_rate <= 100:
+            item['vat_rate_percent'] = vat_rate
         item['specifications']=product_specs(row.get('specifications'))
         from .customer_technical_specs import qualified_breaking_specs
         qualified=qualified_breaking_specs(row.get('brand'),row.get('sku'))

@@ -29,7 +29,7 @@ class ColdRunTests(unittest.IsolatedAsyncioTestCase):
   from unittest.mock import MagicMock
   from app.services.ai.connection_pool import ConnectionPoolService
   from app.core.exceptions import AIVisionError
-  conn=SimpleNamespace(id=1,provider='antigravity',selected_model='ag/gemini-3.8-flash-high',name='test',priority=1,quotas={},api_key='test')
+  conn=SimpleNamespace(id=1,provider='antigravity',selected_model='ag/gemini-4-hydrogen-sonar',name='test',priority=1,quotas={},api_key='test')
   db=MagicMock();result=MagicMock();result.scalars.return_value.all.return_value=[];db.execute=AsyncMock(return_value=result)
   call=AsyncMock(side_effect=[AIVisionError('503 MODEL_CAPACITY_EXHAUSTED',{}),'fresh'])
   with patch('app.services.ai.connection_pool.TokenRefreshService.get_active_token',new=AsyncMock(return_value='test')),patch('app.services.ai.connection_pool.asyncio.sleep',new=AsyncMock()):

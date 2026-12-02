@@ -27,7 +27,7 @@ class ExactModelTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_pool_preserves_timeout_type_after_localizing_the_message(self):
         from app.services.ai.connection_pool import transient_transport_failure
-        model='ag/gemini-3.8-flash-high'
+        model='ag/gemini-4-hydrogen-sonar'
         connection=SimpleNamespace(id=1,provider='antigravity',selected_model=model,
             name='test',priority=1,quotas={},api_key='test-token')
         db=MagicMock();result=MagicMock();result.scalars.return_value.all.return_value=[]
@@ -52,7 +52,7 @@ class ExactModelTests(unittest.IsolatedAsyncioTestCase):
         connections=[SimpleNamespace(provider='antigravity',api_key='same-test-token') for _ in range(6)]
         with patch.dict('os.environ',{'AI_CONNECTION_CONCURRENCY':'2'}), \
              patch('app.services.ai.connection_pool.TokenRefreshService.get_active_token',AsyncMock(return_value='active-test-token')):
-            result=await asyncio.gather(*(call_connection_request(call,c,'ag/gemini-3.8-flash-high',{}) for c in connections))
+            result=await asyncio.gather(*(call_connection_request(call,c,'ag/gemini-4-hydrogen-sonar',{}) for c in connections))
         self.assertEqual(result,['ok']*6);self.assertEqual(peak,2)
 
     async def test_connection_deadline_includes_stalled_token_renewal(self):
@@ -66,7 +66,7 @@ class ExactModelTests(unittest.IsolatedAsyncioTestCase):
         with patch('app.services.ai.connection_pool.TokenRefreshService.get_active_token',new=refresh), \
              patch('app.core.config.settings.AI_VISION_TIMEOUT',.02):
             with self.assertRaises(AITimeoutError):
-                await call_connection_request(call,connection,'ag/gemini-3.8-flash-high',{})
+                await call_connection_request(call,connection,'ag/gemini-4-hydrogen-sonar',{})
         self.assertTrue(cancelled.is_set());call.assert_not_awaited()
 
     async def test_structured_extraction_enables_json_without_changing_native_model(self):
@@ -77,9 +77,9 @@ class ExactModelTests(unittest.IsolatedAsyncioTestCase):
         with patch('app.services.ai.vision_analyzer.httpx.AsyncClient') as factory:
             factory.return_value.__aenter__.return_value=client
             await VisionAnalyzerService._call_antigravity('', 'test', 'test-token',
-                'ag/gemini-3.8-flash-high',project_id='test-project',json_mode=True,response_schema=COVERAGE_SCHEMA)
+                'ag/gemini-4-hydrogen-sonar',project_id='test-project',json_mode=True,response_schema=COVERAGE_SCHEMA)
         payload=client.post.call_args.kwargs['json']
-        self.assertEqual(payload['model'],'gemini-3.8-flash-high')
+        self.assertEqual(payload['model'],'gemini-4-hydrogen-sonar')
         self.assertEqual(payload['request']['generationConfig']['responseMimeType'],'application/json')
         self.assertEqual(payload['request']['generationConfig']['responseSchema'],COVERAGE_SCHEMA)
         self.assertNotIn('temperature',payload['request']['generationConfig'])
@@ -96,7 +96,7 @@ class ExactModelTests(unittest.IsolatedAsyncioTestCase):
             started=time.monotonic()
             with self.assertRaises(AITimeoutError):
                 await VisionAnalyzerService._call_antigravity('','test','test-token',
-                    'ag/gemini-3.8-flash-high',project_id='test-project')
+                    'ag/gemini-4-hydrogen-sonar',project_id='test-project')
         self.assertTrue(cancelled.is_set())
         self.assertLess(time.monotonic()-started,.5)
         self.assertEqual(client.post.await_count,1)
@@ -109,11 +109,11 @@ class ExactModelTests(unittest.IsolatedAsyncioTestCase):
              patch('app.services.ai.vision_analyzer.asyncio.sleep',AsyncMock()):
             factory.return_value.__aenter__.return_value=client
             result=await VisionAnalyzerService._call_antigravity('','test','test-token',
-                'ag/gemini-3.8-flash-high',project_id='test-project')
+                'ag/gemini-4-hydrogen-sonar',project_id='test-project')
         self.assertEqual(result,'ok')
         self.assertEqual(client.post.await_count,2)
         first,second=[args.kwargs['json'] for args in client.post.await_args_list]
-        self.assertEqual(first['model'],'gemini-3.8-flash-high')
+        self.assertEqual(first['model'],'gemini-4-hydrogen-sonar')
         self.assertEqual(first['requestId'],second['requestId'])
 
     async def test_transport_retry_is_bounded(self):
@@ -123,11 +123,11 @@ class ExactModelTests(unittest.IsolatedAsyncioTestCase):
             factory.return_value.__aenter__.return_value=client
             with self.assertRaises(AIVisionError):
                 await VisionAnalyzerService._call_antigravity('','test','test-token',
-                    'ag/gemini-3.8-flash-high',project_id='test-project')
+                    'ag/gemini-4-hydrogen-sonar',project_id='test-project')
         self.assertEqual(client.post.await_count,2)
 
     def test_native_ids_are_preserved(self):
-        for model in ('gemini-3.8-flash-high', 'claude-opus-4-6', 'gpt-oss-120b-medium'):
+        for model in ('gemini-4-hydrogen-sonar', 'gemini-4-carbon', 'gemini-4-neon', 'claude-opus-5-5', 'claude-sonnet-5-5'):
             self.assertEqual(normalize_antigravity_model('ag/' + model), model)
         with self.assertRaises(AIVisionError):
             normalize_antigravity_model('')
@@ -138,15 +138,15 @@ class ExactModelTests(unittest.IsolatedAsyncioTestCase):
         client.post.return_value = response
         with patch('app.services.ai.vision_analyzer.httpx.AsyncClient') as factory:
             factory.return_value.__aenter__.return_value = client
-            result = await VisionAnalyzerService._call_antigravity('', 'test', 'test-token', 'ag/gemini-3.8-flash-high', project_id='test-project')
+            result = await VisionAnalyzerService._call_antigravity('', 'test', 'test-token', 'ag/gemini-4-carbon', project_id='test-project')
         self.assertEqual(result, 'ok')
-        self.assertEqual(client.post.call_args.kwargs['json']['model'], 'gemini-3.8-flash-high')
+        self.assertEqual(client.post.call_args.kwargs['json']['model'], 'gemini-4-carbon')
 
     async def test_pool_does_not_use_other_configured_models_after_failure(self):
         def connection(i, model):
             return SimpleNamespace(id=i, provider='antigravity', selected_model=model,
                                    name='test', priority=i, quotas={}, api_key='test-token')
-        connections=[connection(1,'ag/gemini-3.8-flash-high'),connection(2,'ag/gemini-2.5-flash')]
+        connections=[connection(1,'ag/gemini-4-hydrogen-sonar'),connection(2,'ag/gemini-4-carbon')]
         db=MagicMock()
         result=MagicMock()
         result.scalars.return_value.all.return_value=[]
@@ -156,10 +156,10 @@ class ExactModelTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(AIVisionError):
                 await ConnectionPoolService.call_with_fallback(db,connections,call)
         self.assertEqual(call.await_count,1)
-        self.assertEqual(call.await_args.kwargs['model'],'ag/gemini-3.8-flash-high')
+        self.assertEqual(call.await_args.kwargs['model'],'ag/gemini-4-hydrogen-sonar')
 
     async def test_pool_can_fail_over_to_another_account_on_same_model(self):
-        model='ag/gemini-3.8-flash-high'
+        model='ag/gemini-4-hydrogen-sonar'
         connections=[SimpleNamespace(id=i, provider='antigravity', selected_model=model,
                                      name='test', priority=i, quotas={}, api_key='test-token') for i in (1,2)]
         db=MagicMock();result=MagicMock();result.scalars.return_value.all.return_value=[]

@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, Query, HTTPException
 from fastapi.responses import FileResponse
 from pathlib import Path
+from urllib.parse import urlsplit
 from starlette.concurrency import run_in_threadpool
 from app.api.deps import get_current_active_user, get_current_admin_user
 from app.services.device_catalog_browser import build_catalog_page, load_web_offers, load_supplier_items, load_catalog_items, load_catalog_documents, customer_catalog_page
@@ -8,6 +9,22 @@ from app.services.ai.device_price_resolver import CustomPriceStore
 from app.services.pricebook_library_links import load_links, load_price_options
 
 router = APIRouter()
+
+
+def _is_equipment_pdf_price(row):
+    if (row.get('source_kind') != 'supplier_pricebook' or not row.get('source_sha256')
+            or type(row.get('price')) not in (int, float) or row['price'] <= 0
+            or row.get('category') in {'CABLE', 'HAND_TOOL', 'PNEUMATIC'}):
+        return False
+    path = urlsplit(row.get('source_url') or '').path
+    if path.lower().endswith('.pdf'):
+        return True
+    if path.startswith('/device-catalog/documents/'):
+        document_id = path.rsplit('/', 1)[-1]
+        if document_id and not any(char in document_id for char in ('..', '\\', '%')):
+            storage = Path(__file__).resolve().parents[4] / 'storage/catalog-pricebooks'
+            return (storage / f'{document_id}.pdf').is_file()
+    return False
 
 
 @router.get('/rows/{price_row_id}/design-projections')
@@ -41,8 +58,25 @@ async def catalog(q: str='', brand: str='', category: str='', product_line: str=
         if equipment_catalog_id:
             from app.services.library_price_matching import device_configuration_links
             display_links = {**device_configuration_links(equipment_catalog_id), **load_price_options()}
-        result=customer_catalog_page(build_catalog_page([], CustomPriceStore.list_all(),
-                                  web_offers=load_web_offers(),supplier_items=load_supplier_items(),catalog_items=load_catalog_items(),documents=load_catalog_documents(),library_links={**display_links, **load_links()} if equipment_catalog_id else {},q=q,brand=brand,category=category,product_line=product_line,equipment_catalog_id=equipment_catalog_id,price_row_id=price_row_id,skip=skip,limit=limit))
+        supplier_items = load_supplier_items()
+        if not equipment_catalog_id:
+            # The pricebook page displays the amounts printed in the source.
+            # Seller offers and manually entered quote prices have separate uses.
+            from app.services.net_catalog_prices import source_list_price_row
+            supplier_items = [
+                source_list_price_row(row) for row in supplier_items
+                if _is_equipment_pdf_price(row)
+            ]
+        documents = load_catalog_documents()
+        if not equipment_catalog_id:
+            selected_urls = {row['source_url'] for row in supplier_items}
+            documents = [doc for doc in documents if doc.get('url') in selected_urls]
+        result=customer_catalog_page(build_catalog_page([], CustomPriceStore.list_all() if equipment_catalog_id else [],
+                                  web_offers=load_web_offers() if equipment_catalog_id else (),
+                                  supplier_items=supplier_items,catalog_items=load_catalog_items() if equipment_catalog_id else (),
+                                  documents=documents,library_links={**display_links, **load_links()} if equipment_catalog_id else {},q=q,brand=brand,category=category,product_line=product_line,equipment_catalog_id=equipment_catalog_id,price_row_id=price_row_id,skip=skip,limit=limit))
+        if not equipment_catalog_id:
+            result['brands'] = [maker for maker in result['brands'] if maker.get('price_count', 0) > 0]
         if equipment_catalog_id:
             from app.services.library_price_matching import device_price_diagnostic
             result['price_diagnostic']=device_price_diagnostic(equipment_catalog_id)
@@ -67,7 +101,7 @@ async def source_pricebook(document_id:str,current_user=Depends(get_current_admi
         path=Path(__file__).resolve().parents[4]/'storage/catalog-pricebooks/hyundai-user-2026.xlsx'
         if not path.is_file():raise HTTPException(404,'Chưa có tài liệu nguồn trên máy chủ này.')
         return FileResponse(path,media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',filename='Bang-gia-Hyundai-2026.xlsx')
-    if document_id not in {'ls-2026-10-01','chint-2026','chint-dika-2026-06'}:raise HTTPException(404,'Không tìm thấy tài liệu.')
+    if document_id not in {'ls-2026-10-01','chint-2026','chint-dika-2026-06','himel-2026-06','abb-2026'}:raise HTTPException(404,'Không tìm thấy tài liệu.')
     path=Path(__file__).resolve().parents[4]/'storage/catalog-pricebooks'/f'{document_id}.pdf'
     if not path.is_file():raise HTTPException(404,'Chưa có tài liệu nguồn trên máy chủ này.')
     return FileResponse(path,media_type='application/pdf',filename=f'Bang-gia-{document_id}.pdf')

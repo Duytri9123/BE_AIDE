@@ -97,20 +97,30 @@ def extract_antigravity_output(data: dict) -> str:
 
 
 def normalize_antigravity_model(model: str) -> str:
-    """Remove local catalog namespaces; preserve the configured native model ID."""
+    """Remove local catalog namespaces and map Antigravity effort variants to native model IDs."""
     native = (model or '').strip().removeprefix('ag/').removeprefix('models/')
     if not native:
         raise AIVisionError('Chưa chọn model cho kết nối AI.', {'hint': 'missing_selected_model'})
-    if native.lower() in {'gemini-4-hydrogen-medium', 'gemini-4-hydrogen'}:
+    if re.fullmatch(r'gemini-4-hydrogen(?:-(?:sonar|low|medium|high|extra-high))?', native, re.I):
         return 'gemini-4-hydrogen-sonar'
     return native
 
 
 def antigravity_thinking_config(model: str) -> Dict[str, Any]:
-    """Use the lowest supported extraction setting without changing the model ID."""
+    """Use the configured thinking effort or lowest supported extraction setting."""
     clean = (model or "").lower().strip()
+    if re.search(r'gemini-4-hydrogen-extra-high$', clean):
+        return {'thinkingLevel': 'extra_high', 'includeThoughts': False}
+    if re.search(r'gemini-4-hydrogen-high$', clean):
+        return {'thinkingLevel': 'high', 'includeThoughts': False}
+    if re.search(r'gemini-4-hydrogen-medium$', clean):
+        return {'thinkingLevel': 'medium', 'includeThoughts': False}
+    if re.search(r'gemini-4-hydrogen-low$', clean):
+        return {'thinkingLevel': 'low', 'includeThoughts': False}
     if re.search(r'gemini-4-hydrogen', clean):
         return {'thinkingBudget': 0, 'includeThoughts': False}
+    if re.search(r'gemini-4-(?:carbon|neon)', clean):
+        return {'thinkingLevel': 'low', 'includeThoughts': False}
     if re.search(r'gemini-3\.8',clean):
         return {'thinkingLevel':'low','includeThoughts':False}
     if re.search(r'gemini-3\.(?:6|5|1)-flash|gemini-3-flash',clean):
@@ -193,7 +203,7 @@ class VisionAnalyzerService:
                     logger.info("[VisionAnalyzerService] Phát hiện API Key Google Studio (AIza) trong cấu hình Antigravity -> Tự động chuyển hướng sang Google Gemini API an toàn.")
                     cleaned_model = model.removeprefix("ag/") if model.startswith("ag/") else model
                     if not cleaned_model or "gemini" not in cleaned_model.lower():
-                        cleaned_model = "gemini-3.8-flash"
+                        cleaned_model = "gemini-4-hydrogen"
                     result = await VisionAnalyzerService._call_google_genai(
                         img_b64, prompt, api_key, cleaned_model, provider_name="Google", enable_web_search=enable_web_search, json_mode=json_mode, response_schema=response_schema
                     )
@@ -828,7 +838,7 @@ class VisionAnalyzerService:
         }
         if tools:
             payload["request"]["tools"] = tools
-        if re.search(r'gemini-3\.8|gemini-4-hydrogen',mapped_model,re.I):
+        if re.search(r'gemini-3\.8|gemini-4-',mapped_model,re.I):
             payload['request']['generationConfig'].pop('temperature',None)
         if (json_mode or response_schema) and 'gemini' in mapped_model.lower() and not tools:
             payload['request']['generationConfig']['responseMimeType'] = 'application/json'

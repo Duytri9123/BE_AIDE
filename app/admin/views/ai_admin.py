@@ -110,7 +110,7 @@ class AiConnectionAdmin(ModelView, model=AiConnection):
         },
         "selected_model": {
             "label": "Tên Model chỉ định",
-            "description": "Tên Model chỉ định (vd: ag/gemini-4-hydrogen-sonar, gemini-3.8-flash, gpt-6.2-sol)"
+            "description": "Tên Model chỉ định (vd: ag/gemini-4-hydrogen-sonar, ag/gemini-4-carbon, gpt-6.2-sol)"
         }
     }
 

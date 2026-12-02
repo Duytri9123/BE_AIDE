@@ -123,8 +123,8 @@ async def _call_antigravity(api_key: str, model: str, prompt: str) -> dict:
     # 2. Xử lý model chuẩn cho Google Antigravity
     target_model = normalize_antigravity_model(model)
     target_model = re.sub(r"-tiered\([a-z]+\)", "", target_model)
-    if not target_model or "3.6" in target_model or target_model.startswith("ag/"):
-        target_model = "gemini-3.8-flash"
+    if not target_model or target_model.startswith("ag/"):
+        target_model = "gemini-4-hydrogen-sonar"
 
     url = "https://daily-cloudcode-pa.googleapis.com/v1internal:generateContent"
     headers = {
@@ -415,7 +415,7 @@ async def test_ai_connection(
 
     if not model:
         fallback_models = {
-            "antigravity": "ag/gemini-3.8-flash-high",
+            "antigravity": "ag/gemini-4-hydrogen-sonar",
             "google": "gemini-3.8-flash",
             "codex": "gpt-6.2-sol",
             "deepseek": "deepseek-chat",
@@ -792,7 +792,7 @@ async def detect_ai_key(req: DetectKeyRequest):
             provider_name="Antigravity",
             auth_type="bearer_token",
             format_name="Google Cloud Code / Antigravity OAuth Bearer Token",
-            suggested_model="ag/gemini-3.8-flash-high",
+            suggested_model="ag/gemini-4-hydrogen-sonar",
             base_url="https://daily-cloudcode-pa.googleapis.com",
             note="Token Bearer chuẩn Antigravity (hiệu lực ~1 giờ). Tự động gắn User-Agent 2.11.0."
         )
@@ -805,7 +805,7 @@ async def detect_ai_key(req: DetectKeyRequest):
             provider_name="Antigravity",
             auth_type="oauth2",
             format_name="Google OAuth 2.0 Refresh Token (Tự Động Gia Hạn Vĩnh Viễn)",
-            suggested_model="ag/gemini-3.8-flash-high",
+            suggested_model="ag/gemini-4-hydrogen-sonar",
             base_url="https://daily-cloudcode-pa.googleapis.com",
             note="Refresh Token chuẩn! Hệ thống sẽ tự động đổi lấy Access Token mới mỗi khi hết hạn."
         )
@@ -1090,7 +1090,7 @@ async def exchange_antigravity_code(
             name=f"Antigravity OAuth ({email})",
             email=email,
             api_key=refresh_token,
-            selected_model="ag/gemini-3.8-flash-high",
+            selected_model="ag/gemini-4-hydrogen-sonar",
             is_active=True,
             status="active",
             tag="Google OAuth Direct",
@@ -1165,7 +1165,7 @@ async def antigravity_oauth_callback(
                 name=f"Antigravity OAuth ({email})",
                 email=email,
                 api_key=refresh_token,
-                selected_model="ag/gemini-3.8-flash-high",
+                selected_model="ag/gemini-4-hydrogen-sonar",
                 is_active=True,
                 status="active",
                 tag="Google OAuth Direct",

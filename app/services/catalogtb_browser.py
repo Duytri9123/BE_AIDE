@@ -97,7 +97,8 @@ def browser_data():
         for profile in _cache['items']:
             for key in ('brand', 'brand_label'):
                 if profile.get(key):profile[key]=canonical_brand(profile[key])
-        return _cache
+        from .abb_selected_source import sanitize_catalog
+        return sanitize_catalog(_cache)
 
 
 def browser_page(q='', category='', brand='', skip=0, limit=24):
@@ -332,6 +333,8 @@ def _build_browser_data(information_override=None):
     for profile in profiles:apply_device_name(profile)
     from .catalog_publication_policy import public_device_allowed
     profiles=[p for p in profiles if public_device_allowed(p)]
+    from .abb_selected_source import sanitize
+    profiles=[sanitize(p) for p in profiles]
     categories=[{'name':name,'count':sum(p['category']==name for p in profiles)} for name in sorted({p['category'] for p in profiles})]
     labels={}
     for block in re.findall(r'const (?:extraLabels|labels)=\{([^}]+)\}',html):

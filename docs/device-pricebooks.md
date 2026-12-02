@@ -1,5 +1,74 @@
 # Device price books
 
+## Dealer PDFs and drawing review
+
+The dedicated equipment pricebook displays PDF prices and the VAT evidence
+associated with each source. The active CHINT dealer PDF supplies 607 priced
+rows. The earlier 160-row DIKA edition is archived. The LS list applies from
+1 October 2026 and excludes VAT without specifying a rate.
+[The November review](dealer-pricebook-cad-review-2026-11-28.json) records the
+source evidence, reconciliation counts and DWG inventory.
+
+Archived wire pricebooks for CADIVI, DAPHACO and LION remain available to the
+data layer. The equipment pricebook excludes cable, hand-tool and pneumatic
+categories. A replacement's expected count comes from the selected PDF.
+The importer verifies the price counts and values page by page and archives
+the previous manufacturer rows before replacement. The
+[November 30 audit](equipment-pdf-replacement-2026-11-30.json) records these counts and books
+awaiting reconciliation.
+[The follow-up audit](equipment-pdf-followup-2026-11-30.json) records the ABB
+row completion and the TECO, Mennekes and multi-brand Mun Hean imports.
+
+The corresponding price rows expose reviewed reference drawings for eight
+Himel HBSM models, four Mikro ZCT models and four LightStar KBC models. Drawing
+insertion requires confirmed units and placement anchors. Page 13 of the
+selected LightStar 2022 PDF documents the 10% VAT excluded from its transformer
+prices.
+
+## ABB selected source reviewed on 2026-11-27
+
+The 2026-11-28 user correction restricts ABB to this PDF alone. Run
+`scripts/enforce_abb_selected_source.py` to archive and remove historical ABB
+seller/catalogue enrichment, duplicate completion rows and unrelated documents.
+`app/data/abb_selected_source_policy.json` limits publication to the 38 compatible
+CAD profiles and their 441 explicitly reviewed price-row references. Other ABB
+library records are removed from the active SQLite/export and hidden at their
+source profiles. The original records are retained in the local dated backup.
+The policy also blocks old snapshots/direct asset routes from restoring them.
+
+Retained drawings are family references: the selected PDF does not verify their
+installation dimensions. Shared specifications are restricted to values identical
+in the linked PDF rows; other manufacturers, external technical facts and fixed
+ratings from CAD labels cannot enrich them. Automatic CAD projection/insertion
+is disabled for these references. No arbitrary resizing or redrawing is performed.
+The detail viewer labels them as references. Other manufacturers are preserved.
+
+The user-selected ABB Vietnam 2026 book has 218 pages and SHA-256
+`9b7c551100d713cd945b0485efeb207387bb547e49de979ae4b8232bc9c62f05`.
+`scripts/complete_abb_selected_pricebook.py <PDF path>` verifies the original
+4,437 order-code and price pairs and adds 92 separately printed rows, for
+4,529 active prices. The additional rows include accessories with repeated
+ordering codes and PSE rows for heavy-duty configurations. Nine previously imported records on
+pages 123–124 are weights in kg, not prices, and are quarantined in the validation
+report. Prices exclude VAT; an effective date is not asserted. ABB's authority
+policy excludes duplicate historical/seller rows with conflicting VAT labels.
+Other manufacturers are preserved.
+
+There are 445 rows with reviewed product-family/pole photographs from the PDF.
+Unrelated generic breaker/contactor placeholders are removed. Images do not
+establish exact ordering-code identity or mounting dimensions. The MCB tables
+on pages 144–148 have their printed models, pole counts and currents normalized.
+
+Run `scripts/reconcile_abb_pricebook_cad.py` after refreshing prices. It binds
+441 price rows to 38 existing family CAD profiles with configuration digests,
+checks 204 DXF/preview files, and checks every linked row through the detail
+service. The other 4,088 rows have no reviewed CAD association. These are existing
+family references, not newly downloaded manufacturer CAD or exact SKU approval.
+Product photographs must never be converted into installation CAD.
+`app/data/abb_selected_pricebook_validation.json` records exclusions, images,
+asset hashes, associations and detail checks. Source PDF is stored locally as
+`storage/catalog-pricebooks/abb-2026.pdf` and is not committed.
+
 The customer page `/device-catalog` is labelled **Bảng giá**. Software
 subscriptions at `/pricing` are labelled **Gói dịch vụ**.
 
@@ -357,3 +426,25 @@ Do not describe link coverage as complete detailed CAD coverage. The
 `complete_ls_remaining_geometry.py`, `complete_ls_family_geometry.py`, and
 `complete_ls_branch_geometry.py` publishers must run sequentially because
 they update shared display and health indexes.
+
+## Himel supplied June 2026 pricebook
+
+`scripts/import_himel_pricebook.py` imports 549 visually reviewed model/price
+pairs from PDF pages 4-25. The 26-page scanned source and hash-bound OCR review
+are retained under `storage/catalog-pricebooks/himel-2026-06*`. Importing requires
+all 22 product pages and a reviewed entry for every accepted row. Source prices
+include VAT; the cover does not specify a tax rate or an exact effective date.
+These rows explicitly use `gross_list`, retain the PDF amounts, and display an
+inclusive-VAT column. Other books retain the existing net-price policy.
+
+Two existing Himel SPD profiles now offer catalog reference prices: HDY3N406
+at VND 1,558,000 and HDY3N806 at VND 2,903,000, both including VAT. Their CAD
+labels differ from the ordering codes. `cad_link_scope=catalog_reference_only`
+keeps these choices out of matching-CAD and automatic projection results.
+The original DXF hashes and insertion permissions are preserved.
+
+The PDF repeats HLAY711ZS42 with the same price, and HAVSP4T0110P at 11 kW and
+110 kW with different prices. Distinct source rows remain distinct; the latter
+rows carry a visible ordering-code notice rather than an invented correction.
+`app/data/himel_pricebook_review.json` records coverage and limitations;
+`app/data/himel_pricebook_validation.json` records the publication checks.

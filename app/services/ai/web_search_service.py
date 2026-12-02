@@ -17,7 +17,7 @@ import httpx
 
 from app.core.config import settings
 from app.services.cache_service import cache_service
-from app.services.ai.vision_analyzer import normalize_antigravity_model
+from app.services.ai.vision_analyzer import antigravity_thinking_config, normalize_antigravity_model
 from app.services.ai.token_refresh_service import TokenRefreshService
 
 logger = logging.getLogger(__name__)
@@ -198,6 +198,13 @@ class WebSearchService:
             "x-request-source": "local",
         }
 
+        generation_config: Dict[str, Any] = {
+            "maxOutputTokens": 4096,
+            "thinkingConfig": antigravity_thinking_config(model or target_model),
+        }
+        if not re.search(r"gemini-3\.8|gemini-4-", target_model, re.I):
+            generation_config["temperature"] = 1.0
+
         payload = {
             "project": pid,
             "model": target_model,
@@ -211,14 +218,11 @@ class WebSearchService:
                     "parts": [{"text": query}]
                 }],
                 "tools": [{"googleSearch": {}}],
-                "generationConfig": {
-                    "temperature": 1.0,
-                    "maxOutputTokens": 4096
-                }
+                "generationConfig": generation_config,
             }
         }
 
-        async with httpx.AsyncClient(timeout=None) as client:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(SEARCH_TIMEOUT, connect=5.0)) as client:
             resp = await client.post(url, headers=headers, json=payload)
             if resp.status_code == 401:
                 raise Exception("Antigravity OAuth Bearer token không hợp lệ hoặc đã hết hạn.")

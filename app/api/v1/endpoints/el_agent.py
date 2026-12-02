@@ -2387,7 +2387,14 @@ async def next_action(payload: ChatRequest, request: Request, db=Depends(get_db)
             from app.services.ai.scoped_takeoff import extract_confirmed_panels
             extraction_message = payload.message
             for attempt in range(2):
-                devices = await extract_confirmed_panels(db, payload.project_id, scope, extraction_message, input_context=context.get('input_context'))
+                devices = await extract_confirmed_panels(
+                    db,
+                    payload.project_id,
+                    scope,
+                    extraction_message,
+                    input_context=context.get('input_context'),
+                    fast_mode=bool(context.get('fast_mode')),
+                )
                 from app.services.ai.scoped_validation import seal_scoped_validation
                 from app.models.project_file import ProjectFile
                 context['_scoped_validation'] = None

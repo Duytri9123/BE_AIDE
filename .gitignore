@@ -50,7 +50,8 @@ scripts/*.txt
 uploads/
 
 # Tests
-tests/
+tests/*
+!tests/test_abb_price_row_cad.py
 
 # IDE & OS
 .vscode/
@@ -59,6 +60,8 @@ tests/
 Thumbs.db
 
 !app/data/library_manufacturer_evidence.json
+!app/data/abb_selected_pricebook_validation.json
+!app/data/abb_selected_source_policy.json
 !app/data/catalogtb_published_information.json
 !app/data/accessory_revision_review_20261118.json
 !app/data/accessory_remaining25_research_20261118.json

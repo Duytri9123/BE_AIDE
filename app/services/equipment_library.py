@@ -102,7 +102,10 @@ def get_equipment(catalog_id: str) -> dict[str, Any] | None:
     """Get one full record, including provenance and every CAD view."""
     with closing(_connect()) as db:
         row = db.execute('SELECT record_json FROM equipment WHERE catalog_id = ?', (catalog_id,)).fetchone()
-    return _with_availability(json.loads(row[0])) if row else None
+    if not row:return None
+    item=json.loads(row[0])
+    from .abb_selected_source import allowed
+    return _with_availability(item) if allowed(item) else None
 
 
 def search_equipment(text: str = '', brand: str | None = None,

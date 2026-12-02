@@ -4,13 +4,15 @@ Membership expresses requested scope, not verified prices or technical equivalen
 """
 CUSTOMER_MANUFACTURERS = (
     'Schneider Electric', 'ABB', 'Siemens', 'Hager', 'Legrand', 'BTB Electric',
-    'Mitsubishi Electric', 'Fuji Electric', 'LS Electric', 'Shihlin', 'CHINT',
+    'Mitsubishi Electric', 'Fuji Electric', 'HD Hyundai Electric', 'LS Electric', 'Shihlin', 'CHINT',
     'Andeli', 'Sino - Vanlock', 'Vinakip', 'Omron', 'Delta', 'Yaskawa', 'Danfoss',
     'INVT', 'IDEC', 'Hanyoung Nux', 'Samwha', 'TDK / EPCOS', 'Shizuki', 'Nuintek',
     'Mikro', 'SK', 'Ducati Energia', 'Selec', 'Delixi', 'Morele', 'EMIC', 'MITEX',
     'Leipole', 'O-Sung / OSEMCO', 'LightStar', 'SmartGen', 'Deep Sea Electronics',
     'Phoenix Contact', 'Rittal', 'Wöhner', 'EMKA', 'CML', 'Omega', 'ROBOT',
-    'KDE', 'Master Electric', 'KACON', 'Suntree', 'Trend / Honeywell', 'MEAN WELL',
+    'KDE', 'Master Electric', 'KACON', 'Suntree', 'Trend / Honeywell', 'MEAN WELL', 'Himel', 'DELAB',
+    'CADIVI', 'DAPHACO', 'LION', 'Autonics', 'Hitachi', 'Drosseln Matrix', 'GIC', 'Hana Korea', 'Tangent Korea',
+    'TECO', 'Mennekes', 'Mun Hean', 'KSTAR', 'Hakel', 'Janitza', 'SKYDER', 'SFERE',
 )
 
 CUSTOMER_ALIASES = {

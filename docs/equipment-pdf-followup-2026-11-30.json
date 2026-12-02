@@ -1,0 +1,980 @@
+{
+  "as_of": "2026-11-30",
+  "selected_pdf_pricebooks": [
+    {
+      "brand": "ABB",
+      "priced_rows": 4529,
+      "source_url": "https://library.e.abb.com/public/8fa0d161aec14871ae110caa57108c49/9AKK108472A7059_vi_B_EL%20Vietnam%20Master%20price%20list%202026%20%28VIE%29.pdf",
+      "source_sha256": "9b7c551100d713cd945b0485efeb207387bb547e49de979ae4b8232bc9c62f05",
+      "vat_status_and_rate": {
+        "excluded:None": 4529
+      },
+      "rows_with_photos": 445
+    },
+    {
+      "brand": "TECO",
+      "priced_rows": 84,
+      "source_url": "https://dailythietbidiencongnghiep.com/wp-content/uploads/2026/09/TECO-04-2026.pdf",
+      "source_sha256": "7a5cbc89e10bf48ae06216fd3cbe57da1c0a326217343295cfdb14ff5126dd49",
+      "vat_status_and_rate": {
+        "included:10": 84
+      },
+      "rows_with_photos": 38
+    },
+    {
+      "brand": "Mennekes",
+      "priced_rows": 141,
+      "source_url": "https://dona-electric.com/wp-content/uploads/2023/08/B%E1%BA%A3ng-Gi%C3%A1-%E1%BB%94-C%E1%BA%AFm-C%C3%B4ng-Nghi%E1%BB%87p-Menekes-1-2023.pdf",
+      "source_sha256": "08f505e8e93614514d8b32537364364d51898090c0f5271a1434372570949399",
+      "vat_status_and_rate": {
+        "excluded:None": 141
+      },
+      "rows_with_photos": 83
+    },
+    {
+      "brand": "Mun Hean",
+      "priced_rows": 129,
+      "source_url": "https://dona-electric.com/wp-content/uploads/2026/06/MUN-HEAN-2026.pdf",
+      "source_sha256": "d7c8d9de0f380920ff2bd4a8bd982d6935c6aad6bde78c7dcfa629a5c2f907e7",
+      "vat_status_and_rate": {
+        "excluded:8": 127,
+        "excluded:10": 2
+      },
+      "rows_with_photos": 92
+    },
+    {
+      "brand": "KSTAR",
+      "priced_rows": 9,
+      "source_url": "https://dona-electric.com/wp-content/uploads/2026/06/MUN-HEAN-2026.pdf",
+      "source_sha256": "d7c8d9de0f380920ff2bd4a8bd982d6935c6aad6bde78c7dcfa629a5c2f907e7",
+      "vat_status_and_rate": {
+        "excluded:8": 9
+      },
+      "rows_with_photos": 9
+    },
+    {
+      "brand": "Hakel",
+      "priced_rows": 3,
+      "source_url": "https://dona-electric.com/wp-content/uploads/2026/06/MUN-HEAN-2026.pdf",
+      "source_sha256": "d7c8d9de0f380920ff2bd4a8bd982d6935c6aad6bde78c7dcfa629a5c2f907e7",
+      "vat_status_and_rate": {
+        "excluded:8": 3
+      },
+      "rows_with_photos": 3
+    },
+    {
+      "brand": "Janitza",
+      "priced_rows": 2,
+      "source_url": "https://dona-electric.com/wp-content/uploads/2026/06/MUN-HEAN-2026.pdf",
+      "source_sha256": "d7c8d9de0f380920ff2bd4a8bd982d6935c6aad6bde78c7dcfa629a5c2f907e7",
+      "vat_status_and_rate": {
+        "excluded:8": 2
+      },
+      "rows_with_photos": 1
+    },
+    {
+      "brand": "SKYDER",
+      "priced_rows": 3,
+      "source_url": "https://dona-electric.com/wp-content/uploads/2026/06/MUN-HEAN-2026.pdf",
+      "source_sha256": "d7c8d9de0f380920ff2bd4a8bd982d6935c6aad6bde78c7dcfa629a5c2f907e7",
+      "vat_status_and_rate": {
+        "excluded:8": 3
+      },
+      "rows_with_photos": 2
+    },
+    {
+      "brand": "SFERE",
+      "priced_rows": 6,
+      "source_url": "https://dona-electric.com/wp-content/uploads/2026/06/MUN-HEAN-2026.pdf",
+      "source_sha256": "d7c8d9de0f380920ff2bd4a8bd982d6935c6aad6bde78c7dcfa629a5c2f907e7",
+      "vat_status_and_rate": {
+        "excluded:8": 6
+      },
+      "rows_with_photos": 6
+    }
+  ],
+  "abb_completion": {
+    "added_count": 92,
+    "counts_by_page": {
+      "45": 4,
+      "46": 7,
+      "47": 21,
+      "48": 6,
+      "67": 2,
+      "80": 5,
+      "86": 3,
+      "90": 8,
+      "109": 2,
+      "116": 8,
+      "120": 15,
+      "147": 1,
+      "151": 2,
+      "168": 6,
+      "190": 2
+    },
+    "rows": [
+      {
+        "id": "abb-occurrence:12426ed24803f02bf1bed730",
+        "sku": "1SDA104932R1",
+        "source_page": 45,
+        "source_line": 32,
+        "price": 3316000
+      },
+      {
+        "id": "abb-occurrence:96dd763234c335f1dee34b59",
+        "sku": "1SDA104933R1",
+        "source_page": 45,
+        "source_line": 33,
+        "price": 3316000
+      },
+      {
+        "id": "abb-occurrence:4af9b08236babaef9473bfcb",
+        "sku": "1SDA104934R1",
+        "source_page": 45,
+        "source_line": 34,
+        "price": 3316000
+      },
+      {
+        "id": "abb-occurrence:ebbd8dd28868e80224a9b75c",
+        "sku": "1SDA104935R1",
+        "source_page": 45,
+        "source_line": 35,
+        "price": 3316000
+      },
+      {
+        "id": "abb-occurrence:c672ec2eec55afc2dba1b404",
+        "sku": "1SDA104954R1",
+        "source_page": 46,
+        "source_line": 35,
+        "price": 4808000
+      },
+      {
+        "id": "abb-occurrence:ae73581e8ae01fff012f82a7",
+        "sku": "1SDA104955R1",
+        "source_page": 46,
+        "source_line": 36,
+        "price": 4808000
+      },
+      {
+        "id": "abb-occurrence:cc2df3ae7b97e32513c8c288",
+        "sku": "1SDA104956R1",
+        "source_page": 46,
+        "source_line": 37,
+        "price": 4808000
+      },
+      {
+        "id": "abb-occurrence:156355850745f9dea86ee618",
+        "sku": "1SDA104957R1",
+        "source_page": 46,
+        "source_line": 38,
+        "price": 4808000
+      },
+      {
+        "id": "abb-occurrence:9181e686ffd55f5e0bd413d3",
+        "sku": "1SDA104958R1",
+        "source_page": 46,
+        "source_line": 39,
+        "price": 4808000
+      },
+      {
+        "id": "abb-occurrence:7faddbf77ccbe5873e869ec0",
+        "sku": "1SDA104959R1",
+        "source_page": 46,
+        "source_line": 40,
+        "price": 4808000
+      },
+      {
+        "id": "abb-occurrence:82536630614b77041bb03c0e",
+        "sku": "1SDA104960R1",
+        "source_page": 46,
+        "source_line": 41,
+        "price": 4808000
+      },
+      {
+        "id": "abb-occurrence:e587853a179c0c1cc01b9fc9",
+        "sku": "1SDA066431R1",
+        "source_page": 47,
+        "source_line": 41,
+        "price": 2035000
+      },
+      {
+        "id": "abb-occurrence:b4b182268f3a9cf6e874beff",
+        "sku": "1SDA066433R1",
+        "source_page": 47,
+        "source_line": 42,
+        "price": 3053000
+      },
+      {
+        "id": "abb-occurrence:d11a9271bd039475fc447228",
+        "sku": "1SDA066434R1",
+        "source_page": 47,
+        "source_line": 44,
+        "price": 4070000
+      },
+      {
+        "id": "abb-occurrence:e324b9e467c445da78b251b1",
+        "sku": "1SDA066446R1",
+        "source_page": 47,
+        "source_line": 47,
+        "price": 2035000
+      },
+      {
+        "id": "abb-occurrence:ee7b620c50c1be0137d33222",
+        "sku": "1SDA066448R1",
+        "source_page": 47,
+        "source_line": 48,
+        "price": 4070000
+      },
+      {
+        "id": "abb-occurrence:fa5172f8e396b60297345b24",
+        "sku": "1SDA066431R1",
+        "source_page": 47,
+        "source_line": 53,
+        "price": 2035000
+      },
+      {
+        "id": "abb-occurrence:6cfd871aabb6b8aed5835ba0",
+        "sku": "1SDA066433R1",
+        "source_page": 47,
+        "source_line": 54,
+        "price": 3053000
+      },
+      {
+        "id": "abb-occurrence:0d97f754810637b7f2858641",
+        "sku": "1SDA066434R1",
+        "source_page": 47,
+        "source_line": 55,
+        "price": 4070000
+      },
+      {
+        "id": "abb-occurrence:e27c40877365166c2b199478",
+        "sku": "1SDA066429R1",
+        "source_page": 47,
+        "source_line": 56,
+        "price": 1018000
+      },
+      {
+        "id": "abb-occurrence:908ff551266352a6c0d351df",
+        "sku": "1SDA066446R1",
+        "source_page": 47,
+        "source_line": 59,
+        "price": 2035000
+      },
+      {
+        "id": "abb-occurrence:1bbf942c1190315070021e90",
+        "sku": "1SDA066448R1",
+        "source_page": 47,
+        "source_line": 60,
+        "price": 4070000
+      },
+      {
+        "id": "abb-occurrence:9b5c3dea94e0f9c62375feea",
+        "sku": "1SDA067116R1",
+        "source_page": 47,
+        "source_line": 61,
+        "price": 1018000
+      },
+      {
+        "id": "abb-occurrence:a659ed309bc47c1ccf102baf",
+        "sku": "1SDA066431R1",
+        "source_page": 47,
+        "source_line": 65,
+        "price": 2035000
+      },
+      {
+        "id": "abb-occurrence:2c54a5cead70c9f52ef76c50",
+        "sku": "1SDA066433R1",
+        "source_page": 47,
+        "source_line": 66,
+        "price": 3053000
+      },
+      {
+        "id": "abb-occurrence:0d9f72184937d40a8353395f",
+        "sku": "1SDA066434R1",
+        "source_page": 47,
+        "source_line": 67,
+        "price": 4070000
+      },
+      {
+        "id": "abb-occurrence:9c5503265f35a39f657014a6",
+        "sku": "1SDA066429R1",
+        "source_page": 47,
+        "source_line": 68,
+        "price": 1018000
+      },
+      {
+        "id": "abb-occurrence:fabdfc3e080c541c17fbc0ce",
+        "sku": "1SDA104800R1",
+        "source_page": 47,
+        "source_line": 69,
+        "price": 1018000
+      },
+      {
+        "id": "abb-occurrence:9d7efb77ec3d66174cb8b13e",
+        "sku": "1SDA066446R1",
+        "source_page": 47,
+        "source_line": 70,
+        "price": 2035000
+      },
+      {
+        "id": "abb-occurrence:6877037895d002d7eccaa685",
+        "sku": "1SDA066448R1",
+        "source_page": 47,
+        "source_line": 71,
+        "price": 4070000
+      },
+      {
+        "id": "abb-occurrence:e80b810513924863587f1f4d",
+        "sku": "1SDA067116R1",
+        "source_page": 47,
+        "source_line": 72,
+        "price": 1018000
+      },
+      {
+        "id": "abb-occurrence:e9f347ba4d562e254e60e28a",
+        "sku": "1SDA104799R1",
+        "source_page": 47,
+        "source_line": 73,
+        "price": 1018000
+      },
+      {
+        "id": "abb-occurrence:7f6a26b1c5dd97e0bc9b7d00",
+        "sku": "1SDA066422R1",
+        "source_page": 48,
+        "source_line": 23,
+        "price": 925000
+      },
+      {
+        "id": "abb-occurrence:47fd0a761ae9af2574e659ca",
+        "sku": "1SDA066423R1",
+        "source_page": 48,
+        "source_line": 25,
+        "price": 925000
+      },
+      {
+        "id": "abb-occurrence:efc314a3796e6fd900fcbae6",
+        "sku": "1SDA066422R1",
+        "source_page": 48,
+        "source_line": 27,
+        "price": 925000
+      },
+      {
+        "id": "abb-occurrence:04fcfd8d7995a34078d96455",
+        "sku": "1SDA066423R1",
+        "source_page": 48,
+        "source_line": 28,
+        "price": 925000
+      },
+      {
+        "id": "abb-occurrence:80980ab4b68509abd56d2233",
+        "sku": "1SDA066422R1",
+        "source_page": 48,
+        "source_line": 29,
+        "price": 925000
+      },
+      {
+        "id": "abb-occurrence:c547b09e96e0f1cba8aef696",
+        "sku": "1SDA066423R1",
+        "source_page": 48,
+        "source_line": 30,
+        "price": 925000
+      },
+      {
+        "id": "abb-occurrence:1403553ad676de2f2c03349d",
+        "sku": "1SDA073915R1",
+        "source_page": 67,
+        "source_line": 28,
+        "price": 121867000
+      },
+      {
+        "id": "abb-occurrence:bfed4434fbec6428040bec56",
+        "sku": "1SDA073916R1",
+        "source_page": 67,
+        "source_line": 28,
+        "price": 152334000
+      },
+      {
+        "id": "abb-occurrence:6603109b12dfeea59728d710",
+        "sku": "1SDA073889R1",
+        "source_page": 80,
+        "source_line": 26,
+        "price": 6676700
+      },
+      {
+        "id": "abb-occurrence:cd3e96a28127a955417c56ce",
+        "sku": "1SDA073890R1",
+        "source_page": 80,
+        "source_line": 27,
+        "price": 7010700
+      },
+      {
+        "id": "abb-occurrence:11040b508e18c2bc0820923c",
+        "sku": "1SDA073891R1",
+        "source_page": 80,
+        "source_line": 28,
+        "price": 8010400
+      },
+      {
+        "id": "abb-occurrence:729e0208e471b48c4d9c991e",
+        "sku": "1SDA073895R1",
+        "source_page": 80,
+        "source_line": 37,
+        "price": 12281000
+      },
+      {
+        "id": "abb-occurrence:0c402f79bdc8116a6015c5d4",
+        "sku": "1SDA073897R1",
+        "source_page": 80,
+        "source_line": 38,
+        "price": 12281000
+      },
+      {
+        "id": "abb-occurrence:2d124ddaae2d7c8802183d37",
+        "sku": "1SCA022353R4970",
+        "source_page": 86,
+        "source_line": 56,
+        "price": 384000
+      },
+      {
+        "id": "abb-occurrence:1a15583a37f248331c332298",
+        "sku": "1SCA022353R4970",
+        "source_page": 86,
+        "source_line": 58,
+        "price": 384000
+      },
+      {
+        "id": "abb-occurrence:747354847129c8ccad8ab638",
+        "sku": "1SCA022456R7410",
+        "source_page": 86,
+        "source_line": 60,
+        "price": 434000
+      },
+      {
+        "id": "abb-occurrence:4c00a0f0b8460d0be0a9fd81",
+        "sku": "1SCA022379R8100",
+        "source_page": 90,
+        "source_line": 34,
+        "price": 819000
+      },
+      {
+        "id": "abb-occurrence:bbd762a4e85b3acceb983b97",
+        "sku": "1SCA022353R4970",
+        "source_page": 90,
+        "source_line": 35,
+        "price": 384000
+      },
+      {
+        "id": "abb-occurrence:5a8f545ce0f9cea0a4f50cf4",
+        "sku": "1SCA022325R6980",
+        "source_page": 90,
+        "source_line": 56,
+        "price": 411000
+      },
+      {
+        "id": "abb-occurrence:753f3619b9d39cf9ed37e0fd",
+        "sku": "1SCA022042R5810",
+        "source_page": 90,
+        "source_line": 57,
+        "price": 372000
+      },
+      {
+        "id": "abb-occurrence:53119cc57f16bb15040f28fc",
+        "sku": "1SCA022042R5990",
+        "source_page": 90,
+        "source_line": 58,
+        "price": 480000
+      },
+      {
+        "id": "abb-occurrence:0f7be621e3c9d71706fbe4b1",
+        "sku": "1SCA022042R5810",
+        "source_page": 90,
+        "source_line": 60,
+        "price": 372000
+      },
+      {
+        "id": "abb-occurrence:3ddf5be5354ed2e50bb277a2",
+        "sku": "1SCA022042R5990",
+        "source_page": 90,
+        "source_line": 61,
+        "price": 480000
+      },
+      {
+        "id": "abb-occurrence:24e327588129233afacae2da",
+        "sku": "1SCA022042R6020",
+        "source_page": 90,
+        "source_line": 62,
+        "price": 480000
+      },
+      {
+        "id": "abb-occurrence:c76caffca1e768cd18b8a7c2",
+        "sku": "SK827041-EM",
+        "source_page": 109,
+        "source_line": 63,
+        "price": 124805000
+      },
+      {
+        "id": "abb-occurrence:0f000e56e3fd6bf494096d91",
+        "sku": "SK827044-EM",
+        "source_page": 109,
+        "source_line": 64,
+        "price": 155727000
+      },
+      {
+        "id": "abb-occurrence:5d0b029ff11f30b2c9cec838",
+        "sku": "1SBN030210R1000",
+        "source_page": 116,
+        "source_line": 35,
+        "price": 799000
+      },
+      {
+        "id": "abb-occurrence:08fb3ff932ef08255c0a79b3",
+        "sku": "1SBN030210R1000",
+        "source_page": 116,
+        "source_line": 36,
+        "price": 799000
+      },
+      {
+        "id": "abb-occurrence:f373e77dd77393773c46b48a",
+        "sku": "1SBN030210R1000",
+        "source_page": 116,
+        "source_line": 37,
+        "price": 799000
+      },
+      {
+        "id": "abb-occurrence:d14232b3abd6b9e067f578f3",
+        "sku": "1SBN030210R1000",
+        "source_page": 116,
+        "source_line": 38,
+        "price": 799000
+      },
+      {
+        "id": "abb-occurrence:1b26d7b8f170d107e3568263",
+        "sku": "1SFN019820R1011",
+        "source_page": 116,
+        "source_line": 50,
+        "price": 352000
+      },
+      {
+        "id": "abb-occurrence:f708121dd2e4433cdac3e0a1",
+        "sku": "1SBN019020R1011",
+        "source_page": 116,
+        "source_line": 54,
+        "price": 292000
+      },
+      {
+        "id": "abb-occurrence:73274964329d185d2e13759a",
+        "sku": "1SFN019820R1011",
+        "source_page": 116,
+        "source_line": 55,
+        "price": 352000
+      },
+      {
+        "id": "abb-occurrence:946ecc36fc9b18eb3efc9f0c",
+        "sku": "1SFN034700R1000",
+        "source_page": 116,
+        "source_line": 59,
+        "price": 2321000
+      },
+      {
+        "id": "abb-occurrence:ef2f28b35410bf912b596a40",
+        "sku": "1SFA897101R7000",
+        "source_page": 120,
+        "source_line": 38,
+        "price": 26992000
+      },
+      {
+        "id": "abb-occurrence:01668398a9db0644e534358c",
+        "sku": "1SFA897102R7000",
+        "source_page": 120,
+        "source_line": 39,
+        "price": 28343000
+      },
+      {
+        "id": "abb-occurrence:128e4b83da5baa197c709d7e",
+        "sku": "1SFA897103R7000",
+        "source_page": 120,
+        "source_line": 40,
+        "price": 29693000
+      },
+      {
+        "id": "abb-occurrence:15f9ba11e000e4c8d7002b3d",
+        "sku": "1SFA897104R7000",
+        "source_page": 120,
+        "source_line": 41,
+        "price": 31042000
+      },
+      {
+        "id": "abb-occurrence:8ccfc488bae3e2c2c02c4bb7",
+        "sku": "1SFA897105R7000",
+        "source_page": 120,
+        "source_line": 42,
+        "price": 32392000
+      },
+      {
+        "id": "abb-occurrence:2a6a924b3607db87216178aa",
+        "sku": "1SFA897106R7000",
+        "source_page": 120,
+        "source_line": 43,
+        "price": 33744000
+      },
+      {
+        "id": "abb-occurrence:bf2d148f227389693d50cdfa",
+        "sku": "1SFA897107R7000",
+        "source_page": 120,
+        "source_line": 44,
+        "price": 35763000
+      },
+      {
+        "id": "abb-occurrence:e5dd0da04f65aa80b92133a8",
+        "sku": "1SFA897108R7000",
+        "source_page": 120,
+        "source_line": 45,
+        "price": 39139000
+      },
+      {
+        "id": "abb-occurrence:08a3eafa22f371c1c7d0193b",
+        "sku": "1SFA897109R7000",
+        "source_page": 120,
+        "source_line": 46,
+        "price": 52501000
+      },
+      {
+        "id": "abb-occurrence:e8cabf35fb6bc43196742319",
+        "sku": "1SFA897110R7000",
+        "source_page": 120,
+        "source_line": 47,
+        "price": 58711000
+      },
+      {
+        "id": "abb-occurrence:98e7bce98a652b760963baaf",
+        "sku": "1SFA897111R7000",
+        "source_page": 120,
+        "source_line": 48,
+        "price": 60193000
+      },
+      {
+        "id": "abb-occurrence:7b16e7bd1ec8761b6e9eb2b7",
+        "sku": "1SFA897112R7001",
+        "source_page": 120,
+        "source_line": 49,
+        "price": 97848000
+      },
+      {
+        "id": "abb-occurrence:f0798894babe94568aeb547c",
+        "sku": "1SFA897113R7001",
+        "source_page": 120,
+        "source_line": 50,
+        "price": 110668000
+      },
+      {
+        "id": "abb-occurrence:4be1464e1ef0e5029aedbcd4",
+        "sku": "1SFA897114R7001",
+        "source_page": 120,
+        "source_line": 51,
+        "price": 112828000
+      },
+      {
+        "id": "abb-occurrence:109a2cbb60a3d912cf2699ed",
+        "sku": "1SFA897115R7001",
+        "source_page": 120,
+        "source_line": 52,
+        "price": 143732000
+      },
+      {
+        "id": "abb-occurrence:f38f367435c5e943a3b7548f",
+        "sku": "2CCS894001R0324",
+        "source_page": 147,
+        "source_line": 52,
+        "price": 12341000
+      },
+      {
+        "id": "abb-occurrence:3d692adaf039b1edd3c7bbd3",
+        "sku": "GJF1101903R0001",
+        "source_page": 151,
+        "source_line": 42,
+        "price": 343000
+      },
+      {
+        "id": "abb-occurrence:913027b25ffa2713e3658cab",
+        "sku": "GJF1101903R0004",
+        "source_page": 151,
+        "source_line": 43,
+        "price": 229000
+      },
+      {
+        "id": "abb-occurrence:b2367d115b21a4b8863a4444",
+        "sku": "1SPE007715F5650",
+        "source_page": 168,
+        "source_line": 43,
+        "price": 251000
+      },
+      {
+        "id": "abb-occurrence:06560fc26d8be800908f26f0",
+        "sku": "M125310000",
+        "source_page": 168,
+        "source_line": 45,
+        "price": 122000
+      },
+      {
+        "id": "abb-occurrence:bd6c63e94bf51c4ef2de4546",
+        "sku": "M125320000",
+        "source_page": 168,
+        "source_line": 46,
+        "price": 199000
+      },
+      {
+        "id": "abb-occurrence:f5a1956e13447ad5dbbc62dc",
+        "sku": "M125330000",
+        "source_page": 168,
+        "source_line": 47,
+        "price": 253000
+      },
+      {
+        "id": "abb-occurrence:855b9f0318a3902bbe162d78",
+        "sku": "M125340000",
+        "source_page": 168,
+        "source_line": 48,
+        "price": 278000
+      },
+      {
+        "id": "abb-occurrence:1cce2b3d5edb9b31e440cd2a",
+        "sku": "M125350000",
+        "source_page": 168,
+        "source_line": 49,
+        "price": 305000
+      },
+      {
+        "id": "abb-occurrence:6a4d90d2a37bf4583a1f6d5c",
+        "sku": "GJF6110717R0100",
+        "source_page": 190,
+        "source_line": 51,
+        "price": 1066000
+      },
+      {
+        "id": "abb-occurrence:8a17e0663f3f7ea8e23c00bb",
+        "sku": "GJF6110817R0100",
+        "source_page": 190,
+        "source_line": 57,
+        "price": 1487000
+      }
+    ]
+  },
+  "abb_cad": {
+    "profiles": 38,
+    "linked_price_rows": 441,
+    "reference_only": true
+  },
+  "complete_source_audits": {
+    "TECO": {
+      "brand": "TECO",
+      "source": "https://dailythietbidiencongnghiep.com/wp-content/uploads/2026/09/TECO-04-2026.pdf",
+      "sha256": "7a5cbc89e10bf48ae06216fd3cbe57da1c0a326217343295cfdb14ff5126dd49",
+      "rows": 84,
+      "with_photos": 38,
+      "unresolved": [],
+      "validation": "Visual count of printed numeric price cells",
+      "pages": [
+        {
+          "page": 2,
+          "pdf_priced_cells": 45,
+          "extracted_prices": 45
+        },
+        {
+          "page": 3,
+          "pdf_priced_cells": 32,
+          "extracted_prices": 32
+        },
+        {
+          "page": 4,
+          "pdf_priced_cells": 7,
+          "extracted_prices": 7
+        }
+      ],
+      "replaced_rows": 0
+    },
+    "Mennekes": {
+      "brand": "Mennekes",
+      "source": "https://dona-electric.com/wp-content/uploads/2023/08/B%E1%BA%A3ng-Gi%C3%A1-%E1%BB%94-C%E1%BA%AFm-C%C3%B4ng-Nghi%E1%BB%87p-Menekes-1-2023.pdf",
+      "sha256": "08f505e8e93614514d8b32537364364d51898090c0f5271a1434372570949399",
+      "rows": 141,
+      "unresolved": [],
+      "pages": [
+        {
+          "page": 1,
+          "pdf_priced_cells": 0,
+          "extracted_prices": 0
+        },
+        {
+          "page": 2,
+          "pdf_priced_cells": 39,
+          "extracted_prices": 39
+        },
+        {
+          "page": 3,
+          "pdf_priced_cells": 33,
+          "extracted_prices": 33
+        },
+        {
+          "page": 4,
+          "pdf_priced_cells": 33,
+          "extracted_prices": 33
+        },
+        {
+          "page": 5,
+          "pdf_priced_cells": 21,
+          "extracted_prices": 21
+        },
+        {
+          "page": 6,
+          "pdf_priced_cells": 15,
+          "extracted_prices": 15
+        },
+        {
+          "page": 7,
+          "pdf_priced_cells": 0,
+          "extracted_prices": 0
+        },
+        {
+          "page": 8,
+          "pdf_priced_cells": 0,
+          "extracted_prices": 0
+        }
+      ],
+      "with_photos": 83,
+      "replaced_rows": 0
+    },
+    "Mun Hean multi-brand": {
+      "brands": {
+        "KSTAR": {
+          "brand": "KSTAR",
+          "source": "https://dona-electric.com/wp-content/uploads/2026/06/MUN-HEAN-2026.pdf",
+          "sha256": "d7c8d9de0f380920ff2bd4a8bd982d6935c6aad6bde78c7dcfa629a5c2f907e7",
+          "rows": 9,
+          "unresolved": [],
+          "with_photos": 9,
+          "replaced_rows": 0
+        },
+        "Mun Hean": {
+          "brand": "Mun Hean",
+          "source": "https://dona-electric.com/wp-content/uploads/2026/06/MUN-HEAN-2026.pdf",
+          "sha256": "d7c8d9de0f380920ff2bd4a8bd982d6935c6aad6bde78c7dcfa629a5c2f907e7",
+          "rows": 129,
+          "unresolved": [],
+          "with_photos": 92,
+          "replaced_rows": 0
+        },
+        "Hakel": {
+          "brand": "Hakel",
+          "source": "https://dona-electric.com/wp-content/uploads/2026/06/MUN-HEAN-2026.pdf",
+          "sha256": "d7c8d9de0f380920ff2bd4a8bd982d6935c6aad6bde78c7dcfa629a5c2f907e7",
+          "rows": 3,
+          "unresolved": [],
+          "with_photos": 3,
+          "replaced_rows": 0
+        },
+        "Janitza": {
+          "brand": "Janitza",
+          "source": "https://dona-electric.com/wp-content/uploads/2026/06/MUN-HEAN-2026.pdf",
+          "sha256": "d7c8d9de0f380920ff2bd4a8bd982d6935c6aad6bde78c7dcfa629a5c2f907e7",
+          "rows": 2,
+          "unresolved": [],
+          "with_photos": 1,
+          "replaced_rows": 0
+        },
+        "SKYDER": {
+          "brand": "SKYDER",
+          "source": "https://dona-electric.com/wp-content/uploads/2026/06/MUN-HEAN-2026.pdf",
+          "sha256": "d7c8d9de0f380920ff2bd4a8bd982d6935c6aad6bde78c7dcfa629a5c2f907e7",
+          "rows": 3,
+          "unresolved": [],
+          "with_photos": 2,
+          "replaced_rows": 0
+        },
+        "SFERE": {
+          "brand": "SFERE",
+          "source": "https://dona-electric.com/wp-content/uploads/2026/06/MUN-HEAN-2026.pdf",
+          "sha256": "d7c8d9de0f380920ff2bd4a8bd982d6935c6aad6bde78c7dcfa629a5c2f907e7",
+          "rows": 6,
+          "unresolved": [],
+          "with_photos": 6,
+          "replaced_rows": 0
+        }
+      },
+      "pages": [
+        {
+          "page": 1,
+          "pdf_priced_cells": 9,
+          "extracted_prices": 9
+        },
+        {
+          "page": 2,
+          "pdf_priced_cells": 18,
+          "extracted_prices": 18
+        },
+        {
+          "page": 3,
+          "pdf_priced_cells": 12,
+          "extracted_prices": 12
+        },
+        {
+          "page": 4,
+          "pdf_priced_cells": 19,
+          "extracted_prices": 19
+        },
+        {
+          "page": 5,
+          "pdf_priced_cells": 17,
+          "extracted_prices": 17
+        },
+        {
+          "page": 6,
+          "pdf_priced_cells": 12,
+          "extracted_prices": 12
+        },
+        {
+          "page": 7,
+          "pdf_priced_cells": 5,
+          "extracted_prices": 5
+        },
+        {
+          "page": 8,
+          "pdf_priced_cells": 25,
+          "extracted_prices": 25
+        },
+        {
+          "page": 9,
+          "pdf_priced_cells": 20,
+          "extracted_prices": 20
+        },
+        {
+          "page": 10,
+          "pdf_priced_cells": 15,
+          "extracted_prices": 15
+        }
+      ],
+      "total": 152
+    }
+  },
+  "remaining": {
+    "Schneider Electric": "Selected large catalog still needs exact SKU-to-price mapping for additional rows",
+    "other_pdf_review_pending": [
+      "Hager",
+      "Elmark",
+      "Sino",
+      "Nanoco/Panasonic",
+      "MPE",
+      "Simon",
+      "Meikosha/American Denki"
+    ],
+    "source_link_404": [
+      "CNC WIZ"
+    ],
+    "meikosha_american_denki_ocr": {
+      "pages_read": 16,
+      "candidate_prices": 233,
+      "multiple_or_missing_model_candidates": 9,
+      "source_sha256": "383db3e870a25d8ef0a3e07726710eeb306ca4c04bee8d0bf108c6bf35793473",
+      "published": false
+    }
+  }
+}

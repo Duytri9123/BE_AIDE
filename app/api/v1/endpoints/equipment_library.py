@@ -178,6 +178,8 @@ def browse(q: str = '', category: str = '', brand: str = '',
         raise HTTPException(503, 'Chưa có catalog thiết bị 2026.')
     with sqlite3.connect(DB_PATH) as db:
         rows = [json.loads(row[0]) for row in db.execute('SELECT record_json FROM equipment')]
+    from app.services.abb_selected_source import allowed
+    rows=[row for row in rows if allowed(row)]
     source_count = sum(row['record_type'] == 'source_cad_device_or_assembly' for row in rows)
     price_count = sum(row['record_type'] == 'priced_variant' for row in rows)
     if record_type != 'all':

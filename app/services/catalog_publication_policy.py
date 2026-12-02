@@ -8,6 +8,8 @@ def public_device_allowed(device):
  if device.get('browser_hidden'):return False
  if device.get('brand_kind')=='generic':return True
  maker=canonical_brand(device.get('brand'))
+ from .abb_selected_source import allowed
+ if not allowed(device):return False
  model=str(device.get('product_code') or '').strip()
  if not maker or maker.casefold() in {'asian','asia','unknown','chưa xác định'}:return False
  if not model or UNRESOLVED.search(model):return False
@@ -25,6 +27,8 @@ def public_profile_allowed(profile,path,root):
  candidate={**identity,'browser_hidden':profile.get('browser_hidden'),
   'product_code':reviewed.get('product_code') or profile.get('ma_dong_san_pham'),
   'display':reviewed.get('display') or profile.get('ten_san_pham') or profile.get('ten_kieu')}
+ import hashlib
+ candidate['id']='TB-'+hashlib.sha1(path.relative_to(root).as_posix().encode()).hexdigest()[:16]
  # Use the same hash-bound source-label review as the browser. A missing raw
  # model field does not invalidate a label already read and verified in CAD.
  apply_source_identification(candidate,profile,path,root)
