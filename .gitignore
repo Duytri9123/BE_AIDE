@@ -50,8 +50,8 @@ scripts/*.txt
 uploads/
 
 # Tests
-tests/*
-!tests/test_abb_price_row_cad.py
+tests/
+scripts/test_*.py
 
 # IDE & OS
 .vscode/
