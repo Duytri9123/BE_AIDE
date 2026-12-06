@@ -1,20 +1,34 @@
 
-  .gemini-page { display: grid; gap: 20px; }
-  .gemini-page .connection-editor { width: 100%; min-width: 0; }
+  .gemini-page { display: grid; gap: 20px; width: 100%; }
+  .gemini-page .connection-editor { width: 100%; max-width: none; min-width: 0; }
   .gemini-body { padding: var(--editor-padding); display: grid; gap: 16px; }
   .gemini-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .gemini-actions form { margin: 0; }
-  .gemini-actions .form-control { width: 64px !important; }
+  .gemini-actions .form-control { width: 58px !important; height: 26px !important; min-height: 26px !important; padding: 2px 6px; text-align: center; font-size: 12.5px; }
   .gemini-routing-bar { padding-top: 0; }
-  .gemini-routing-form { padding: 4px 10px; border: 1px solid var(--admin-border); border-radius: 10px; background: var(--admin-bg); }
+  .gemini-routing-bar .btn,
+  .gemini-routing-bar > .gemini-actions > a.btn { height: 36px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 9px; font-size: 13px; }
+  .gemini-routing-form { height: 36px; padding: 0 6px 0 12px; border: 1px solid #cbd5e1; border-radius: 9px; background: #f8fafc; gap: 8px; }
+  .gemini-routing-form .btn { height: 26px !important; padding: 0 10px !important; font-size: 12px !important; border-radius: 6px !important; }
   .gemini-rows { display: grid; gap: 0; border-top: 1px solid var(--admin-border); }
   .gemini-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--admin-border); overflow-wrap: anywhere; }
-  .gemini-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 10px; }
-  .gemini-model { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border: 1px solid var(--admin-border); border-radius: 10px; background: var(--admin-card-bg); min-width: 0; }
-  .gemini-model-info { min-width: 0; flex: 1; }
-  .gemini-model-info .provider-model-heading code { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-  .gemini-model-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
-  .btn-icon-only { width: 30px; height: 30px; padding: 0 !important; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; }
+  .gemini-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr)); gap: 12px; }
+  .gemini-model { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 68px; padding: 12px 14px; border: 1px solid #e2e8f0; border-radius: 11px; background: #fff; min-width: 0; transition: border-color .15s ease, box-shadow .15s ease, background .15s ease; }
+  .gemini-model:hover { border-color: #93c5fd; background: #f8faff; box-shadow: 0 2px 8px rgba(37, 99, 235, .07); }
+  .gemini-model-info { min-width: 0; flex: 1; display: grid; gap: 4px; }
+  .gemini-model-info .provider-model-heading code { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; background: #eef2ff; color: #3730a3; padding: 2px 8px; border-radius: 6px; font-weight: 600; }
+  .gemini-model-actions { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+  .btn-icon-only { width: 32px; height: 32px; padding: 0 !important; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; transition: background .15s ease, border-color .15s ease, color .15s ease; }
+  .btn-icon-sync { background: #eff6ff; border-color: #bfdbfe; color: #2563eb; }
+  .btn-icon-sync:hover { background: #dbeafe; border-color: #60a5fa; color: #1d4ed8; }
+  .btn-icon-test { background: #ecfdf5; border-color: #a7f3d0; color: #059669; }
+  .btn-icon-test:hover { background: #d1fae5; border-color: #34d399; color: #047857; }
+  .btn-icon-copy { background: #f1f5f9; border-color: #cbd5e1; color: #475569; }
+  .btn-icon-copy:hover { background: #e0e7ff; border-color: #a5b4fc; color: #4338ca; }
+  .btn-icon-edit { background: #fffbeb; border-color: #fde68a; color: #d97706; }
+  .btn-icon-edit:hover { background: #fef3c7; border-color: #fbbf24; color: #b45309; }
+  .btn-icon-danger { background: #fef2f2; border-color: #fecaca; color: #dc2626; }
+  .btn-icon-danger:hover { background: #fee2e2; border-color: #f87171; color: #b91c1c; }
   .gemini-add-model summary { list-style: none; cursor: pointer; }
   .gemini-add-model summary::-webkit-details-marker { display: none; }
   .gemini-add-model-form { padding: 14px; border: 1px dashed var(--admin-border); border-radius: 10px; background: var(--admin-bg); }
@@ -55,7 +69,7 @@
 .provider-status::before { content: ""; width: 6px; height: 6px; background: currentColor; border-radius: 50%; }
 .provider-status-on { color: var(--admin-success); }
 
-.gemini-page > .connection-header { width: min(1180px, 100%); margin-inline: auto; padding-inline: 0; border: 0; }
+.gemini-page > .connection-header { width: 100%; max-width: none; margin-inline: 0; padding-inline: 0; border: 0; }
 .provider-key-dialog { width: min(460px, calc(100vw - 24px)); }
 .provider-key-form { display: grid; gap: 14px; padding: 20px; }
 .provider-key-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }

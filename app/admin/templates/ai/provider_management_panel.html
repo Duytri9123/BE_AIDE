@@ -7,7 +7,8 @@
     {% if model %}<input type="hidden" name="model" value="{{ model }}">{% endif %}
     {% if enabled %}<input type="hidden" name="enabled" value="{{ enabled }}">{% endif %}
     {% set icon = {'sync':'refresh','test':'test','test_all':'test','test_model':'test','toggle_model':'power','toggle_connection':'power'}.get(name) %}
-    <button type="submit" class="btn btn-sm {{ css }}{% if icon_only %} btn-icon-only{% endif %}" title="{{ label }}" aria-label="{{ label }}">{% if icon %}{{ ai_icon(icon) }}{% endif %}{% if not icon_only %} <span>{{ label }}</span>{% endif %}</button>
+    {% set icon_cls = {'sync':'btn-icon-sync','test':'btn-icon-test','test_model':'btn-icon-test'}.get(name, '') %}
+    <button type="submit" class="btn btn-sm {{ css }}{% if icon_only %} btn-icon-only {{ icon_cls }}{% endif %}" title="{{ label }}" aria-label="{{ label }}">{% if icon %}{{ ai_icon(icon) }}{% endif %}{% if not icon_only %} <span>{{ label }}</span>{% endif %}</button>
   </form>
 {% endmacro %}
 
@@ -66,12 +67,12 @@
             <div class="gemini-actions">
               {% if can_sync %}{{ action('sync', 'Đồng bộ model', connection=connection.id, icon_only=True) }}{% endif %}
               {{ action('test', 'Kiểm tra kết nối', connection=connection.id, icon_only=True) }}
-              <a class="btn btn-sm btn-outline-secondary btn-icon-only" href="{{ url_for('admin:edit', identity='ai-connection', pk=connection.id) }}?provider={{ provider.id|urlencode }}" title="Sửa" aria-label="Sửa"><i class="fa-regular fa-pen-to-square" aria-hidden="true"></i></a>
+              <a class="btn btn-sm btn-outline-secondary btn-icon-only btn-icon-edit" href="{{ url_for('admin:edit', identity='ai-connection', pk=connection.id) }}?provider={{ provider.id|urlencode }}" title="Sửa" aria-label="Sửa"><i class="fa-regular fa-pen-to-square" aria-hidden="true"></i></a>
               <form method="post" onsubmit="return confirm('Xóa kết nối {{ connection.name }}?');">
                 <input type="hidden" name="csrf_token" value="{{ csrf }}">
                 <input type="hidden" name="action" value="delete_connection">
                 <input type="hidden" name="connection" value="{{ connection.id }}">
-                <button type="submit" class="btn btn-sm btn-outline-danger btn-icon-only" title="Xóa" aria-label="Xóa"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button>
+                <button type="submit" class="btn btn-sm btn-outline-danger btn-icon-only btn-icon-danger" title="Xóa" aria-label="Xóa"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button>
               </form>
               <form method="post" class="form-check form-switch m-0 ms-1" title="{{ 'Đang bật — bấm để tắt' if connection.is_active else 'Đang tắt — bấm để bật' }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf }}">
@@ -96,7 +97,7 @@
   <section class="connection-editor" aria-labelledby="provider-model-title">
     <header class="connection-header">
       <h2 class="h3 mb-0 provider-section-title" id="provider-model-title">{{ ai_icon('model') }} Danh mục model</h2>
-      {% if models %}<div class="gemini-actions">{{ action('enable_all', 'Bật tất cả') }}{{ action('disable_all', 'Tắt tất cả') }}</div>{% endif %}
+      {% if models %}<div class="gemini-actions">{{ action('enable_all', 'Bật tất cả', css='btn-outline-success') }}{{ action('disable_all', 'Tắt tất cả', css='btn-outline-secondary') }}</div>{% endif %}
     </header>
     <div class="gemini-body">
       <div class="gemini-actions">
@@ -121,13 +122,13 @@
             </div>
             <div class="gemini-model-actions">
               {{ action('test_model', 'Kiểm tra model', model=model.id, icon_only=True) }}
-              <button type="button" class="btn btn-sm btn-outline-secondary btn-icon-only" data-model-copy="{{ model.model_key }}" title="Sao chép mã" aria-label="Sao chép mã">{{ ai_icon('copy') }}<span class="visually-hidden">Sao chép</span></button>
+              <button type="button" class="btn btn-sm btn-outline-secondary btn-icon-only btn-icon-copy" data-model-copy="{{ model.model_key }}" title="Sao chép mã" aria-label="Sao chép mã">{{ ai_icon('copy') }}<span class="visually-hidden">Sao chép</span></button>
               <form method="post" title="Tắt model">
                 <input type="hidden" name="csrf_token" value="{{ csrf }}">
                 <input type="hidden" name="action" value="toggle_model">
                 <input type="hidden" name="model" value="{{ model.id }}">
                 <input type="hidden" name="enabled" value="0">
-                <button type="submit" class="btn btn-sm btn-outline-danger btn-icon-only" aria-label="Tắt model"><i class="fa-solid fa-ban" aria-hidden="true"></i></button>
+                <button type="submit" class="btn btn-sm btn-outline-danger btn-icon-only btn-icon-danger" aria-label="Tắt model"><i class="fa-solid fa-ban" aria-hidden="true"></i></button>
               </form>
             </div>
           </article>
