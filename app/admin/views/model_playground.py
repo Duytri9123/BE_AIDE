@@ -31,7 +31,10 @@ class PlaygroundRequest(BaseModel):
 
 async def playground_connections(db):
     rows = (await db.execute(
-        select(AiConnection.id, AiConnection.name, AiConnection.provider, AiConnection.selected_model)
+        select(
+            AiConnection.id, AiConnection.name, AiConnection.provider, AiConnection.selected_model,
+            AiProvider.name.label("provider_name"), AiProvider.icon.label("provider_icon"),
+        )
         .join(AiProvider, AiProvider.id == AiConnection.provider)
         .where(AiConnection.is_active.is_(True), AiProvider.is_active.is_(True),
                AiConnection.api_key != "", AiConnection.status != "inactive")
@@ -53,8 +56,11 @@ async def playground_connections(db):
         if row.selected_model and statuses.get(row.selected_model, True) and row.selected_model not in models:
             models.insert(0, row.selected_model)
         if models:
-            connections.append({"id": str(row.id), "name": row.name, "provider": row.provider,
-                                "models": models, "default_model": row.selected_model})
+            connections.append({
+                "id": str(row.id), "name": row.name, "provider": row.provider,
+                "provider_name": row.provider_name, "provider_icon": row.provider_icon,
+                "models": models, "default_model": row.selected_model,
+            })
     return connections
 
 
@@ -69,6 +75,12 @@ async def playground_usage(db, user_id: int):
     providers = {}
     for row in recent:
         providers[row["provider"]] = providers.get(row["provider"], 0) + 1
+    provider_rows = (await db.execute(select(AiProvider.id, AiProvider.name, AiProvider.icon))).all()
+    provider_meta = {}
+    for p in provider_rows:
+        info = {"id": p.id, "name": p.name, "icon": p.icon}
+        provider_meta[p.id] = info
+        provider_meta[p.name] = info
     return {
         "requests": len(recent),
         "input": sum(row.get("input") or 0 for row in recent),
@@ -76,6 +88,7 @@ async def playground_usage(db, user_id: int):
         "output": sum(row.get("output") or 0 for row in recent),
         "errors": sum(not row.get("success", True) for row in recent),
         "providers": sorted(providers.items(), key=lambda item: (-item[1], item[0])),
+        "provider_meta": provider_meta,
         "recent": recent[:20],
     }
 

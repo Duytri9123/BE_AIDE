@@ -36,30 +36,6 @@
     return `${Math.round(diffHr / 24)}d ago`;
   }
 
-  const PROVIDER_LOGOS = {
-    google: 'gemini', codex: 'codex', openai: 'openai', anthropic: 'claude',
-    deepseek: 'deepseek', antigravity: 'antigravity', groq: 'groq',
-    openrouter: 'openrouter', ollama: 'ollama', mistral: 'mistral', xai: 'xai',
-  };
-  const PROVIDER_LABELS = {
-    google: 'Google Gemini', antigravity: 'Google Antigravity', openai: 'OpenAI',
-    anthropic: 'Anthropic Claude', deepseek: 'DeepSeek', codex: 'Codex',
-    groq: 'Groq Cloud', openrouter: 'OpenRouter', ollama: 'Ollama',
-  };
-  function guessProviderId(nameOrId) {
-    const raw = String(nameOrId || '').toLowerCase();
-    if (PROVIDER_LOGOS[raw]) return raw;
-    if (raw.includes('gemini') || raw.includes('google')) return raw.includes('antigravity') ? 'antigravity' : 'google';
-    if (raw.includes('deepseek')) return 'deepseek';
-    if (raw.includes('anthropic') || raw.includes('claude')) return 'anthropic';
-    if (raw.includes('codex')) return 'codex';
-    if (raw.includes('openai')) return 'openai';
-    if (raw.includes('groq')) return 'groq';
-    if (raw.includes('openrouter')) return 'openrouter';
-    if (raw.includes('ollama')) return 'ollama';
-    return '';
-  }
-
   const BAR_COLORS = ['#6366f1', '#14b8a6', '#f59e0b', '#f43f5e', '#8b5cf6', '#3b82f6'];
   let chartMode = 'tokens';
   let providerMetric = 'tokens';
@@ -283,17 +259,30 @@
     table.replaceChildren();
     if (detailTable) detailTable.replaceChildren();
 
+    const metaMap = usage.provider_meta || latestUsage?.provider_meta || {};
     const activeCounts = new Map(usage.providers || []);
     const mergedProviders = new Map();
     for (const conn of choices) {
-      const label = PROVIDER_LABELS[conn.provider] || conn.provider;
+      const meta = metaMap[conn.provider] || {};
+      const label = conn.provider_name || meta.name || conn.provider;
       if (!mergedProviders.has(label)) {
-        mergedProviders.set(label, { id: conn.provider, label, count: activeCounts.get(label) || 0 });
+        mergedProviders.set(label, {
+          id: conn.provider,
+          label,
+          icon: conn.provider_icon || meta.icon || '',
+          count: activeCounts.get(label) || 0,
+        });
       }
     }
     for (const [name, count] of usage.providers || []) {
+      const meta = metaMap[name] || {};
       if (!mergedProviders.has(name)) {
-        mergedProviders.set(name, { id: guessProviderId(name), label: name, count });
+        mergedProviders.set(name, {
+          id: meta.id || '',
+          label: meta.name || name,
+          icon: meta.icon || '',
+          count,
+        });
       } else {
         mergedProviders.get(name).count = count;
       }
@@ -308,10 +297,9 @@
       for (const info of mergedProviders.values()) {
         const node = document.createElement('div');
         node.className = 'usage-provider-node' + (info.count > 0 ? ' is-active' : '');
-        const slug = PROVIDER_LOGOS[info.id];
-        if (slug) {
+        if (info.icon) {
           const img = document.createElement('img');
-          img.src = `/admin/static/providers/${slug}.png`;
+          img.src = info.icon;
           img.alt = '';
           img.onerror = () => { img.remove(); };
           node.append(img);
@@ -539,6 +527,7 @@
       output: filtered.reduce((s, r) => s + (r.output || 0), 0),
       errors: filtered.filter(r => !r.success).length,
       providers: Object.entries(providers).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])),
+      provider_meta: usage.provider_meta || {},
       recent: filtered,
     };
   }
