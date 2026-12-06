@@ -290,25 +290,21 @@ select.playground-ctrl { min-width: 175px; max-width: 240px; }
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 18px;
+  padding: 8px 16px;
   border-radius: 10px;
-  border: 1.5px solid #ea580c;
-  background: #fff7ed;
-  color: #c2410c;
+  border: 1.5px solid #3b82f6;
+  background: #eff6ff;
+  color: #1d4ed8;
   font-weight: 700;
   font-size: 13px;
-  box-shadow: 0 2px 8px rgba(234, 88, 12, .12);
+  box-shadow: 0 2px 8px rgba(37, 99, 235, .12);
 }
-.usage-router-badge {
-  width: 22px;
-  height: 22px;
+.usage-router-logo {
+  width: 24px;
+  height: 24px;
   border-radius: 6px;
-  background: #ea580c;
-  color: #fff;
-  display: grid;
-  place-items: center;
-  font-size: 12px;
-  font-weight: 800;
+  object-fit: contain;
+  flex-shrink: 0;
 }
 .usage-provider-nodes {
   display: flex;
