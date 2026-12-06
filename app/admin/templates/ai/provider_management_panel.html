@@ -6,23 +6,33 @@
     {% if connection %}<input type="hidden" name="connection" value="{{ connection }}">{% endif %}
     {% if model %}<input type="hidden" name="model" value="{{ model }}">{% endif %}
     {% if enabled %}<input type="hidden" name="enabled" value="{{ enabled }}">{% endif %}
-    {% set icon = {'sync':'refresh','test':'test','test_all':'test','test_model':'test','toggle_model':'power','toggle_connection':'power'}.get(name) %}
+    {% set icon = {'sync':'refresh','test':'test','test_all':'test','test_model':'test','enable_all':'refresh','disable_all':'ban','toggle_model':'ban','toggle_connection':'power'}.get(name) %}
     {% set icon_cls = {'sync':'btn-icon-sync','test':'btn-icon-test','test_model':'btn-icon-test'}.get(name, '') %}
     <button type="submit" class="btn btn-sm {{ css }}{% if icon_only %} btn-icon-only {{ icon_cls }}{% endif %}" title="{{ label }}" aria-label="{{ label }}">{% if icon %}{{ ai_icon(icon) }}{% endif %}{% if not icon_only %} <span>{{ label }}</span>{% endif %}</button>
   </form>
 {% endmacro %}
 
 <div class="gemini-page">
-    {% if not fragment %}<header class="connection-header">
-      <div class="connection-heading">
-        <span class="connection-emblem" aria-hidden="true">{{ provider_logo(provider.id, 28) }}</span>
-        <div><h1 id="gemini-title" class="text-nowrap">{{ provider.name }}</h1><p>{{ connections|length }} kết nối</p></div>
+  {% if not fragment %}
+    <div class="gemini-top-nav">
+      <a class="gemini-back-link" href="{{ url_for('admin:list', identity='ai-provider') }}">
+        <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Nhà cung cấp
+      </a>
+      <div class="gemini-brand-bar">
+        <span class="gemini-brand-logo" aria-hidden="true">{{ provider_logo(provider.id, 34) }}</span>
+        <div>
+          <div class="d-flex align-items-center gap-3 flex-wrap">
+            <h1 id="gemini-title" class="mb-0 text-nowrap">{{ provider.name }}</h1>
+            {% if provider.id == "google" %}
+              <a class="gemini-ext-link" href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">{{ ai_icon('external') }} Lấy API key</a>
+            {% endif %}
+          </div>
+          <p class="connection-help mb-0">{{ connections|length }} kết nối</p>
+        </div>
       </div>
-      <div class="gemini-actions">
-        <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('admin:list', identity='ai-provider') }}"><i class="fa-solid fa-arrow-left me-1" aria-hidden="true"></i>Nhà cung cấp</a>
-        {% if provider.id == "google" %}<a class="btn btn-sm btn-outline-primary" href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">{{ ai_icon('external') }} Lấy API key</a>{% endif %}
-      </div>
-    </header>{% endif %}
+    </div>
+  {% endif %}
+
   <section class="connection-editor" aria-label="{{ provider.name }}">
     <div class="gemini-body">
       {% if error and not open_add %}<div class="alert alert-danger mb-0" role="alert">{{ error }}</div>{% endif %}
@@ -30,39 +40,38 @@
       {% if not provider or not provider.is_active %}
         <div class="alert alert-warning mb-0" role="status">Bật {{ provider.name }} trong danh sách nhà cung cấp để dùng kết nối trong AIDE.</div>
       {% endif %}
+
       <div class="gemini-row gemini-routing-bar">
+        <h2 class="h4 mb-0 fw-bold">Kết nối</h2>
         <div class="gemini-actions">
-          <h2 class="h3 mb-0 provider-section-title">{{ provider_logo(provider.id, 25) }} Kết nối</h2>
-        </div>
-        <div class="gemini-actions">
-          {% if connections %}{{ action('test_all', 'Kiểm tra lần lượt') }}{% endif %}
+          {% if connections %}{{ action('test_all', 'Kiểm tra lần lượt', css='btn-outline-secondary') }}{% endif %}
           <form method="post" class="gemini-actions gemini-routing-form">
             <input type="hidden" name="csrf_token" value="{{ csrf }}">
             <input type="hidden" name="action" value="routing">
             <label class="form-check form-switch mb-0 d-inline-flex align-items-center gap-2">
-              <input type="checkbox" class="form-check-input m-0" name="rotation" value="1"{% if sticky != '0' %} checked{% endif %}>
               <span class="small fw-semibold">Xoay vòng</span>
+              <input type="checkbox" class="form-check-input m-0" name="rotation" value="1"{% if sticky != '0' %} checked{% endif %} onchange="this.form.submit()">
             </label>
-            <label class="small text-muted mb-0" for="gemini-sticky">Giữ lượt</label>
+            <label class="small text-muted mb-0" for="gemini-sticky">Giữ lượt:</label>
             <input id="gemini-sticky" type="number" min="1" max="100" value="{{ sticky if sticky != '0' else '1' }}" name="sticky" class="form-control form-control-sm" required>
-            <button class="btn btn-sm btn-outline-secondary" type="submit">Lưu</button>
+            <button class="btn btn-sm btn-outline-primary" type="submit">Lưu</button>
           </form>
-          {% if provider.id != 'antigravity' and not fragment %}
-            <button type="button" class="btn btn-sm btn-primary" data-add-provider-key>{{ ai_icon('plus') }} Thêm API key</button>
-          {% else %}
-            <a class="btn btn-sm btn-primary" href="{{ url_for('admin:create', identity='ai-connection') }}?provider={{ provider.id|urlencode }}">{{ ai_icon('plus') }} Thêm kết nối</a>
-          {% endif %}
         </div>
       </div>
+
       <div class="gemini-rows">
         {% for connection in connections %}
           <div class="gemini-row">
-            <div><strong class="provider-section-title">{{ ai_icon('key' if connection.auth_type == 'api_key' else 'link') }} {{ connection.name }}</strong>
-              <p class="connection-help">
-                <span class="provider-status{% if connection.is_active %} provider-status-on{% endif %}">{{ 'active' if connection.is_active else 'inactive' }}</span>
-                · <span class="badge bg-light text-dark border">{{ 'API Key' if connection.auth_type == 'api_key' else connection.auth_type }}</span>
-                · #{{ loop.index }}
-              </p>
+            <div class="d-flex align-items-center gap-2">
+              <span class="text-muted">{{ ai_icon('key' if connection.auth_type == 'api_key' else 'link') }}</span>
+              <div>
+                <strong class="provider-section-title">{{ connection.name }}</strong>
+                <p class="connection-help mb-0 mt-1">
+                  <span class="gemini-status-pill{% if connection.is_active %} is-on{% endif %}">● {{ 'active' if connection.is_active else 'inactive' }}</span>
+                  <span class="badge bg-light text-dark border ms-1">{{ 'API Key' if connection.auth_type == 'api_key' else connection.auth_type }}</span>
+                  <span class="text-muted ms-1">#{{ loop.index }}</span>
+                </p>
+              </div>
             </div>
             <div class="gemini-actions">
               {% if can_sync %}{{ action('sync', 'Đồng bộ model', connection=connection.id, icon_only=True) }}{% endif %}
@@ -83,82 +92,109 @@
               </form>
             </div>
           </div>
-        {% else %}<p class="connection-help">Chưa có kết nối. Thêm kết nối để kiểm tra model.</p>{% endfor %}
+        {% else %}
+          <p class="connection-help py-3 mb-0">Chưa có kết nối. Bấm Thêm để cấu hình API key.</p>
+        {% endfor %}
       </div>
+
+      <div>
+        {% if provider.id != 'antigravity' and not fragment %}
+          <button type="button" class="btn btn-sm btn-primary gemini-add-btn" data-add-provider-key>{{ ai_icon('plus') }} Thêm</button>
+        {% else %}
+          <a class="btn btn-sm btn-primary gemini-add-btn" href="{{ url_for('admin:create', identity='ai-connection') }}?provider={{ provider.id|urlencode }}">{{ ai_icon('plus') }} Thêm</a>
+        {% endif %}
+      </div>
+
       {% if checks %}
-        <div role="status"><h3 class="h4">Kết quả kiểm tra</h3>
+        <div role="status" class="alert alert-light border mb-0">
+          <h3 class="h5 mb-2">Kết quả kiểm tra</h3>
           {% for name, model, ok, detail in checks %}
-            <p class="mb-1"><strong>{{ name }}</strong> · {{ model or 'Chưa chọn model' }} · <span class="{{ 'text-success' if ok else 'text-danger' }}">{{ 'Thành công' if ok else 'Thất bại' }}</span> · {{ detail }}</p>
+            <p class="mb-1 small"><strong>{{ name }}</strong> · {{ model or 'Chưa chọn model' }} · <span class="{{ 'text-success fw-semibold' if ok else 'text-danger fw-semibold' }}">{{ 'Thành công' if ok else 'Thất bại' }}</span> · {{ detail }}</p>
           {% endfor %}
         </div>
       {% endif %}
     </div>
   </section>
+
   <section class="connection-editor" aria-labelledby="provider-model-title">
-    <header class="connection-header">
-      <h2 class="h3 mb-0 provider-section-title" id="provider-model-title">{{ ai_icon('model') }} Danh mục model</h2>
-      {% if models %}<div class="gemini-actions">{{ action('enable_all', 'Bật tất cả', css='btn-outline-success') }}{{ action('disable_all', 'Tắt tất cả', css='btn-outline-secondary') }}</div>{% endif %}
-    </header>
     <div class="gemini-body">
-      <div class="gemini-actions">
-        {% if provider.id == "google" %}
-          <label for="gemini-thinking" class="small text-muted mb-0">Thinking</label>
-          <select id="gemini-thinking" data-provider-thinking class="form-select form-select-sm w-auto">
-            {% for value, label in [('auto','Auto'),('low','Low'),('medium','Medium'),('high','High'),('xhigh','Xhigh'),('minimal','Minimal')] %}
-              <option value="{{ value }}"{% if thinking == value %} selected{% endif %}>{{ label }}</option>
-            {% endfor %}
-          </select>
+      <div class="gemini-row gemini-models-header">
+        <div class="gemini-actions">
+          <h2 class="h4 mb-0 fw-bold" id="provider-model-title">Available Models</h2>
+          {% if provider.id == "google" %}
+            <select id="gemini-thinking" data-provider-thinking class="form-select form-select-sm w-auto gemini-thinking-select" aria-label="Thinking">
+              {% for value, label in [('auto','Thinking: Auto'),('low','Thinking: Low'),('medium','Thinking: Medium'),('high','Thinking: High'),('xhigh','Thinking: Xhigh'),('minimal','Thinking: Minimal')] %}
+                <option value="{{ value }}"{% if thinking == value %} selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          {% endif %}
+        </div>
+        {% if models %}
+          <div class="gemini-actions">
+            {{ action('enable_all', 'Bật tất cả', css='btn-outline-success') }}
+            {{ action('disable_all', 'Tắt tất cả', css='btn-outline-secondary') }}
+          </div>
         {% endif %}
       </div>
-      <div class="gemini-grid">
+
+      <div class="gemini-models-flow">
         {% for model in models if model.is_active %}
-          <article class="gemini-model gemini-model-pill">
-            <div class="gemini-model-info">
-              <div class="provider-model-heading">
-                {{ ai_icon('model') }}
-                <code title="{{ model.model_key }}">{{ model.model_key }}</code>
-              </div>
-              <p class="connection-help mb-0 text-truncate" title="{{ model.label }}">{{ model.label }}</p>
+          <article class="gemini-model-chip">
+            <div class="gemini-model-bot" aria-hidden="true">{{ ai_icon('model') }}</div>
+            <div class="gemini-model-meta">
+              <code title="{{ model.model_key }}">{{ model.model_key }}</code>
+              <span class="gemini-model-sub" title="{{ model.label }}">{{ model.label }}</span>
             </div>
             <div class="gemini-model-actions">
-              {{ action('test_model', 'Kiểm tra model', model=model.id, icon_only=True) }}
-              <button type="button" class="btn btn-sm btn-outline-secondary btn-icon-only btn-icon-copy" data-model-copy="{{ model.model_key }}" title="Sao chép mã" aria-label="Sao chép mã">{{ ai_icon('copy') }}<span class="visually-hidden">Sao chép</span></button>
-              <form method="post" title="Tắt model">
+              <span class="gemini-hover-only">{{ action('test_model', 'Kiểm tra model', model=model.id, icon_only=True) }}</span>
+              <button type="button" class="btn btn-sm btn-icon-ghost" data-model-copy="{{ model.model_key }}" title="Sao chép mã" aria-label="Sao chép mã">{{ ai_icon('copy') }}<span class="visually-hidden">Sao chép</span></button>
+              <form method="post" class="gemini-hover-only" title="Tắt model">
                 <input type="hidden" name="csrf_token" value="{{ csrf }}">
                 <input type="hidden" name="action" value="toggle_model">
                 <input type="hidden" name="model" value="{{ model.id }}">
                 <input type="hidden" name="enabled" value="0">
-                <button type="submit" class="btn btn-sm btn-outline-danger btn-icon-only btn-icon-danger" aria-label="Tắt model"><i class="fa-solid fa-ban" aria-hidden="true"></i></button>
+                <button type="submit" class="btn btn-sm btn-icon-ghost text-danger" aria-label="Tắt model"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
               </form>
             </div>
           </article>
-        {% else %}<p class="connection-help">Chưa có model đang bật.</p>{% endfor %}
+        {% endfor %}
+        <button type="button" class="gemini-add-model-card" onclick="const d=document.getElementById('add-model-box'); d.hidden=!d.hidden; if(!d.hidden) d.querySelector('input[name=model_key]').focus();">
+          {{ ai_icon('plus') }} Thêm model
+        </button>
       </div>
-      <details class="gemini-add-model">
-        <summary class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1">{{ ai_icon('plus') }} Thêm model</summary>
-        <form method="post" class="mt-3 d-grid gap-2 gemini-add-model-form">
-          <input type="hidden" name="csrf_token" value="{{ csrf }}">
-          <input type="hidden" name="action" value="add_model">
-          <div class="row g-2">
-            <div class="col-md-5">
-              <label class="connection-label" for="provider-model-key">Mã model</label>
-              <input class="form-control form-control-sm" id="provider-model-key" name="model_key" maxlength="255" placeholder="vd: gemini-2.5-flash" required>
-            </div>
-            <div class="col-md-5">
-              <label class="connection-label" for="provider-model-label">Tên hiển thị</label>
-              <input class="form-control form-control-sm" id="provider-model-label" name="label" maxlength="255" placeholder="vd: Gemini 2.5 Flash">
-            </div>
-            <div class="col-md-2 d-flex align-items-end">
-              <button class="btn btn-sm btn-primary w-100" type="submit">Thêm</button>
-            </div>
+
+      <form method="post" id="add-model-box" class="gemini-add-model-form" hidden>
+        <input type="hidden" name="csrf_token" value="{{ csrf }}">
+        <input type="hidden" name="action" value="add_model">
+        <div class="row g-2 align-items-end">
+          <div class="col-md-5">
+            <label class="connection-label mb-1" for="provider-model-key">Mã model</label>
+            <input class="form-control form-control-sm" id="provider-model-key" name="model_key" maxlength="255" placeholder="vd: gemini-2.5-flash" required>
           </div>
-        </form>
-      </details>
+          <div class="col-md-5">
+            <label class="connection-label mb-1" for="provider-model-label">Tên hiển thị</label>
+            <input class="form-control form-control-sm" id="provider-model-label" name="label" maxlength="255" placeholder="vd: Gemini 2.5 Flash">
+          </div>
+          <div class="col-md-2">
+            <button class="btn btn-sm btn-primary w-100" type="submit">Thêm</button>
+          </div>
+        </div>
+      </form>
+
       {% set disabled_models = models|rejectattr("is_active")|list %}
       {% if disabled_models %}
-        <div><h3 class="h4 mb-2">Model đã tắt ({{ disabled_models|length }})</h3>
-          <div class="gemini-actions">
-          {% for model in disabled_models %}{{ action('toggle_model', '+ ' ~ model.model_key, model=model.id, enabled='1') }}{% endfor %}
+        <div>
+          <p class="connection-help mb-2">Disabled models ({{ disabled_models|length }}):</p>
+          <div class="gemini-disabled-flow">
+            {% for model in disabled_models %}
+              <form method="post">
+                <input type="hidden" name="csrf_token" value="{{ csrf }}">
+                <input type="hidden" name="action" value="toggle_model">
+                <input type="hidden" name="model" value="{{ model.id }}">
+                <input type="hidden" name="enabled" value="1">
+                <button type="submit" class="btn btn-sm gemini-disabled-pill">+ {{ model.model_key }}</button>
+              </form>
+            {% endfor %}
           </div>
         </div>
       {% endif %}
