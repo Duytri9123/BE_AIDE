@@ -146,7 +146,7 @@
               <span class="gemini-model-sub" title="{{ model.label }}">{{ model.label }}</span>
             </div>
             <div class="gemini-model-actions">
-              <span class="gemini-hover-only">{{ action('test_model', 'Kiểm tra model', model=model.id, icon_only=True) }}</span>
+              {{ action('test_model', 'Kiểm tra model', model=model.id, icon_only=True) }}
               <button type="button" class="btn btn-sm btn-icon-ghost" data-model-copy="{{ model.model_key }}" title="Sao chép mã" aria-label="Sao chép mã">{{ ai_icon('copy') }}<span class="visually-hidden">Sao chép</span></button>
               <form method="post" class="gemini-hover-only" title="Tắt model">
                 <input type="hidden" name="csrf_token" value="{{ csrf }}">

@@ -3,12 +3,23 @@
   if (!panel) return;
   const thinking = panel.querySelector('[data-provider-thinking]');
   panel.addEventListener('submit', event => {
-    if (!thinking || !event.target.elements.action?.value.startsWith('test')) return;
-    const input = document.createElement('input');
-    input.type = 'hidden';
-    input.name = 'thinking';
-    input.value = thinking.value;
-    event.target.append(input);
+    const action = event.target.elements.action?.value || '';
+    if (thinking && action.startsWith('test')) {
+      const input = document.createElement('input');
+      input.type = 'hidden';
+      input.name = 'thinking';
+      input.value = thinking.value;
+      event.target.append(input);
+    }
+    if (action.startsWith('test') || action === 'sync') {
+      const btn = event.target.querySelector('button[type="submit"]');
+      if (btn) {
+        btn.disabled = true;
+        if (btn.classList.contains('btn-icon-only')) {
+          btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>';
+        }
+      }
+    }
   });
 
   panel.addEventListener('click', async event => {
