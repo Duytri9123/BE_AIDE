@@ -303,6 +303,11 @@
           img.alt = '';
           img.onerror = () => { img.remove(); };
           node.append(img);
+        } else {
+          const fallback = document.createElement('i');
+          fallback.className = 'fa-solid fa-server text-primary';
+          fallback.setAttribute('aria-hidden', 'true');
+          node.append(fallback);
         }
         const label = document.createElement('span');
         label.textContent = info.label;
