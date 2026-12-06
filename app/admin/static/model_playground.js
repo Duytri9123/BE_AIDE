@@ -41,6 +41,18 @@
   let providerMetric = 'tokens';
   let modelMetric = 'tokens';
 
+  function formatCompactNumber(val) {
+    if (val >= 1_000_000) return `${(val / 1_000_000).toFixed(val % 1_000_000 === 0 ? 0 : 1)}M`;
+    if (val >= 1_000) return `${(val / 1_000).toFixed(val % 1_000 === 0 ? 0 : 1)}k`;
+    return String(val);
+  }
+
+  function escapeSvg(str) {
+    return String(str ?? '').replace(/[&<>"']/g, ch => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    }[ch]));
+  }
+
   function smoothPath(pts) {
     if (pts.length < 2) return '';
     let d = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
@@ -71,7 +83,11 @@
     const rawMax = Math.max(1, ...vals);
     const niceStep = Math.max(1, Math.ceil(rawMax / 4));
     const maxVal = niceStep * 4;
-    const w = 900, h = 200, padL = 44, padR = 16, padT = 14, padB = 28;
+    const w = Math.max(260, Math.round(wrap.clientWidth || 720));
+    const h = Math.max(170, Math.round(wrap.clientHeight || 200));
+    const maxLabelLen = formatCompactNumber(maxVal).length;
+    const padL = Math.max(36, Math.min(54, 18 + maxLabelLen * 7));
+    const padR = 14, padT = 14, padB = 26;
     const plotW = w - padL - padR;
     const plotH = h - padT - padB;
     const coords = vals.map((v, i) => [
@@ -81,20 +97,25 @@
     const linePath = smoothPath(coords);
     const areaPath = `${linePath} L${coords[23][0].toFixed(1)},${padT + plotH} L${coords[0][0].toFixed(1)},${padT + plotH} Z`;
     const yTicks = [0, 1, 2, 3, 4].map(i => {
-      const val = i * niceStep;
+      const val = formatCompactNumber(i * niceStep);
       const y = padT + plotH - (i / 4) * plotH;
       return `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${w - padR}" y2="${y.toFixed(1)}" stroke="#e2e8f0" stroke-dasharray="3 3" stroke-width="1"/>
         <text x="${padL - 8}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="#94a3b8" font-size="10.5">${val}</text>`;
     }).join('');
-    const xTicks = buckets.map((b, i) => i % 2 === 0
-      ? `<text x="${coords[i][0].toFixed(1)}" y="${h - 8}" text-anchor="middle" fill="#94a3b8" font-size="10.5">${b.label}</text>`
+    const xStep = w >= 620 ? 2 : w >= 400 ? 4 : 6;
+    const xTicks = buckets.map((b, i) => i % xStep === 0
+      ? `<text x="${coords[i][0].toFixed(1)}" y="${h - 7}" text-anchor="middle" fill="#94a3b8" font-size="10.5">${b.label}</text>`
       : '').join('');
-    wrap.innerHTML = `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+    const dots = coords.map(([cx, cy], i) => vals[i] > 0
+      ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3.2" fill="#6366f1" stroke="#fff" stroke-width="1.5"><title>${buckets[i].label}: ${new Intl.NumberFormat('vi-VN').format(vals[i])}</title></circle>`
+      : '').join('');
+    wrap.innerHTML = `<svg viewBox="0 0 ${w} ${h}">
       <defs><linearGradient id="usageGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#6366f1" stop-opacity="0.28"/><stop offset="100%" stop-color="#6366f1" stop-opacity="0.02"/></linearGradient></defs>
       ${yTicks}
       ${xTicks}
       <path d="${areaPath}" fill="url(#usageGrad)"/>
       <path d="${linePath}" fill="none" stroke="#6366f1" stroke-width="2" stroke-linecap="round"/>
+      ${dots}
     </svg>`;
     if (summary) {
       const total = vals.reduce((a, b) => a + b, 0);
@@ -131,17 +152,21 @@
       if (!rows.length) {
         provWrap.innerHTML = '<div class="h-100 d-grid place-items-center text-muted small">Chưa có dữ liệu.</div>';
       } else {
-        const w = 440, h = 200, padL = 40, padR = 12, padT = 12, padB = 28;
-        const plotW = w - padL - padR, plotH = h - padT - padB;
+        const w = Math.max(260, Math.round(provWrap.clientWidth || 440));
+        const h = Math.max(170, Math.round(provWrap.clientHeight || 200));
         const maxVal = Math.max(1, ...rows.map(r => r[providerMetric]));
         const step = Math.max(1, Math.ceil(maxVal / 4));
         const top = step * 4;
+        const padL = Math.max(34, Math.min(50, 16 + formatCompactNumber(top).length * 7));
+        const padR = 12, padT = 12, padB = 28;
+        const plotW = w - padL - padR, plotH = h - padT - padB;
         const slot = plotW / rows.length;
-        const barW = Math.min(72, slot * 0.56);
+        const barW = Math.min(68, Math.max(14, slot * 0.56));
+        const maxChars = Math.max(6, Math.floor(slot / 7));
         const yLines = [0, 1, 2, 3, 4].map(i => {
           const y = padT + plotH - (i / 4) * plotH;
           return `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${w - padR}" y2="${y.toFixed(1)}" stroke="#f1f5f9" stroke-width="1"/>
-            <text x="${padL - 6}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="#94a3b8" font-size="10">${i * step}</text>`;
+            <text x="${padL - 6}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="#94a3b8" font-size="10">${formatCompactNumber(i * step)}</text>`;
         }).join('');
         const barsSvg = rows.map((r, i) => {
           const v = r[providerMetric];
@@ -149,10 +174,11 @@
           const x = padL + i * slot + (slot - barW) / 2;
           const y = padT + plotH - bh;
           const color = BAR_COLORS[i % BAR_COLORS.length];
-          return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="5" fill="${color}"><title>${r.name}: ${v}</title></rect>
-            <text x="${(x + barW / 2).toFixed(1)}" y="${h - 8}" text-anchor="middle" fill="#64748b" font-size="10.5">${r.name.slice(0, 14)}</text>`;
+          const label = r.name.length > maxChars ? r.name.slice(0, maxChars - 1) + '…' : r.name;
+          return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="5" fill="${color}"><title>${escapeSvg(r.name)}: ${new Intl.NumberFormat('vi-VN').format(v)}</title></rect>
+            <text x="${(x + barW / 2).toFixed(1)}" y="${h - 8}" text-anchor="middle" fill="#64748b" font-size="10.5">${escapeSvg(label)}</text>`;
         }).join('');
-        provWrap.innerHTML = `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">${yLines}${barsSvg}</svg>`;
+        provWrap.innerHTML = `<svg viewBox="0 0 ${w} ${h}">${yLines}${barsSvg}</svg>`;
       }
     }
 
@@ -164,28 +190,32 @@
       if (!rows.length) {
         modelWrap.innerHTML = '<div class="h-100 d-grid place-items-center text-muted small">Chưa có dữ liệu.</div>';
       } else {
-        const w = 440, h = 200, padL = 132, padR = 16, padT = 10, padB = 24;
+        const w = Math.max(260, Math.round(modelWrap.clientWidth || 440));
+        const h = Math.max(170, Math.round(modelWrap.clientHeight || 200));
+        const padL = Math.min(148, Math.max(88, Math.round(w * 0.36)));
+        const padR = 16, padT = 10, padB = 24;
         const plotW = w - padL - padR, plotH = h - padT - padB;
         const maxVal = Math.max(1, ...rows.map(r => r[modelMetric]));
         const step = Math.max(1, Math.ceil(maxVal / 4));
         const top = step * 4;
         const rowH = plotH / rows.length;
         const barH = Math.min(22, rowH * 0.62);
+        const maxChars = Math.max(10, Math.floor((padL - 12) / 6.2));
         const xLines = [0, 1, 2, 3, 4].map(i => {
           const x = padL + (i / 4) * plotW;
           return `<line x1="${x.toFixed(1)}" y1="${padT}" x2="${x.toFixed(1)}" y2="${padT + plotH}" stroke="#f1f5f9" stroke-width="1"/>
-            <text x="${x.toFixed(1)}" y="${h - 6}" text-anchor="middle" fill="#94a3b8" font-size="10">${i * step}</text>`;
+            <text x="${x.toFixed(1)}" y="${h - 6}" text-anchor="middle" fill="#94a3b8" font-size="10">${formatCompactNumber(i * step)}</text>`;
         }).join('');
         const barsSvg = rows.map((r, i) => {
           const v = r[modelMetric];
           const bw = Math.max(3, (v / top) * plotW);
           const y = padT + i * rowH + (rowH - barH) / 2;
           const color = BAR_COLORS[i % BAR_COLORS.length];
-          const label = r.name.length > 20 ? r.name.slice(0, 19) + '…' : r.name;
-          return `<text x="${padL - 8}" y="${(y + barH / 2 + 3.5).toFixed(1)}" text-anchor="end" fill="#475569" font-size="10.5">${label}</text>
-            <rect x="${padL}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${barH.toFixed(1)}" rx="4" fill="${color}"><title>${r.name}: ${v}</title></rect>`;
+          const label = r.name.length > maxChars ? r.name.slice(0, maxChars - 1) + '…' : r.name;
+          return `<text x="${padL - 8}" y="${(y + barH / 2 + 3.5).toFixed(1)}" text-anchor="end" fill="#475569" font-size="10.5">${escapeSvg(label)}</text>
+            <rect x="${padL}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${barH.toFixed(1)}" rx="4" fill="${color}"><title>${escapeSvg(r.name)}: ${new Intl.NumberFormat('vi-VN').format(v)}</title></rect>`;
         }).join('');
-        modelWrap.innerHTML = `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">${xLines}${barsSvg}</svg>`;
+        modelWrap.innerHTML = `<svg viewBox="0 0 ${w} ${h}">${xLines}${barsSvg}</svg>`;
       }
     }
 
@@ -236,13 +266,14 @@
     const svgRect = svg.getBoundingClientRect();
     const hubRect = hub.getBoundingClientRect();
     if (!svgRect.width) return;
-    const endX = hubRect.left + hubRect.width / 2 - svgRect.left;
-    const endY = svgRect.height;
+    const scale = flowScale || 1;
+    const endX = (hubRect.left + hubRect.width / 2 - svgRect.left) / scale;
+    const endY = svgRect.height / scale;
     svg.innerHTML = nodes.map(node => {
       const r = node.getBoundingClientRect();
-      const startX = r.left + r.width / 2 - svgRect.left;
+      const startX = (r.left + r.width / 2 - svgRect.left) / scale;
       const active = node.classList.contains('is-active');
-      const color = active ? '#f59e0b' : '#e2e8f0';
+      const color = active ? '#3b82f6' : '#e2e8f0';
       return `<path d="M${startX.toFixed(1)},0 C${startX.toFixed(1)},${(endY * 0.55).toFixed(1)} ${endX.toFixed(1)},${(endY * 0.45).toFixed(1)} ${endX.toFixed(1)},${endY}" stroke="${color}" stroke-width="${active ? 2 : 1.5}" fill="none"/>`;
     }).join('');
   }
@@ -338,12 +369,16 @@
     for (const item of usage.recent) {
       const row = table.insertRow();
       const modelCell = row.insertCell();
+      const modelWrap = document.createElement('div');
+      modelWrap.className = 'usage-recent-model';
       const dot = document.createElement('span');
       dot.className = 'usage-dot ' + (item.success ? 'ok' : 'err');
       const code = document.createElement('span');
-      code.className = 'font-monospace';
+      code.className = 'usage-recent-model-name font-monospace';
+      code.title = item.model;
       code.textContent = item.model;
-      modelCell.append(dot, code);
+      modelWrap.append(dot, code);
+      modelCell.append(modelWrap);
 
       const ioCell = row.insertCell();
       ioCell.className = 'text-end text-nowrap';
@@ -505,6 +540,15 @@
       analytics.querySelectorAll('[data-usage-panel]').forEach(panel => {
         panel.hidden = panel.dataset.usagePanel !== target;
       });
+      if (target === 'overview') {
+        requestAnimationFrame(() => {
+          const filtered = filterByRange(latestUsage, activeRange);
+          renderChart(filtered.recent);
+          renderSubCharts(filtered.recent);
+          const bars = analytics.querySelector('[data-usage-bars]');
+          if (bars) drawFlowLines(bars);
+        });
+      }
     });
   });
 
@@ -576,8 +620,27 @@
       const action = btn.dataset.flowZoom;
       flowScale = action === 'in' ? Math.min(1.4, flowScale + 0.15) : action === 'out' ? Math.max(0.7, flowScale - 0.15) : 1;
       if (flowStage) flowStage.style.transform = `scale(${flowScale})`;
+      const bars = analytics.querySelector('[data-usage-bars]');
+      if (bars) requestAnimationFrame(() => drawFlowLines(bars));
     });
   });
+
+  if (analytics && typeof ResizeObserver !== 'undefined') {
+    let resizeRaf = 0;
+    const ro = new ResizeObserver(() => {
+      const overviewPanel = analytics.querySelector('[data-usage-panel="overview"]');
+      if (overviewPanel?.hidden) return;
+      cancelAnimationFrame(resizeRaf);
+      resizeRaf = requestAnimationFrame(() => {
+        const filtered = filterByRange(latestUsage, activeRange);
+        renderChart(filtered.recent);
+        renderSubCharts(filtered.recent);
+        const bars = analytics.querySelector('[data-usage-bars]');
+        if (bars) drawFlowLines(bars);
+      });
+    });
+    ro.observe(analytics);
+  }
 
   if (choices.length > 0 && !connection.value) {
     connection.value = choices[0].id;

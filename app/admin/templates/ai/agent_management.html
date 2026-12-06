@@ -2,9 +2,9 @@
 
 {% block head_css %}
 {{ super() }}
-<link rel="stylesheet" href="{{ url_for('admin_static', path='ai_connection_form.css') }}">
-<link rel="stylesheet" href="{{ url_for('admin_static', path='model_playground.css') }}">
-<script defer src="{{ url_for('admin_static', path='model_playground.js') }}"></script>
+<link rel="stylesheet" href="{{ url_for('admin_static', path='ai_connection_form.css') }}?v=3">
+<link rel="stylesheet" href="{{ url_for('admin_static', path='model_playground.css') }}?v=3">
+<script defer src="{{ url_for('admin_static', path='model_playground.js') }}?v=3"></script>
 {% endblock %}
 
 {% block content_header %}{% endblock %}
@@ -30,7 +30,7 @@
         <div class="alert alert-success mb-0" role="status">Đã lưu cấu hình agent.</div>
       {% endif %}
       <section aria-labelledby="vision-title">
-        <h2 class="h4 mb-1" id="vision-title">Đọc ảnh sơ đồ</h2>
+        <h2 class="mb-1" style="font-size: 15px; font-weight: 700;" id="vision-title">Đọc ảnh sơ đồ</h2>
         <p class="connection-help mb-3">Bước bắt buộc để trích xuất thiết bị từ ảnh.</p>
         <label for="agent-connection" class="connection-label">Kết nối và mô hình đọc ảnh</label>
         <select id="agent-connection" name="connection_id" class="form-select">

@@ -2,8 +2,8 @@
 {% from "ai/provider_icon_macros.html" import ai_icon with context %}
 {% block head_css %}
 {{ super() }}
-<link rel="stylesheet" href="{{ url_for('admin_static', path='ai_connection_form.css') }}">
-<link rel="stylesheet" href="{{ url_for('admin_static', path='provider_management.css') }}">
+<link rel="stylesheet" href="{{ url_for('admin_static', path='ai_connection_form.css') }}?v=3">
+<link rel="stylesheet" href="{{ url_for('admin_static', path='provider_management.css') }}?v=3">
 {% endblock %}
 {% block content %}
 {% include "ai/provider_icons.html" %}
