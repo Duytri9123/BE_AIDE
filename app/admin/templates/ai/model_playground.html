@@ -109,11 +109,19 @@
     <div class="playground-usage-grid" data-usage-panel="overview">
       <div class="usage-panel-box usage-flow-box">
         <div class="usage-flow-canvas" data-usage-flow>
-          <div class="usage-provider-nodes" data-usage-bars></div>
-          <svg class="usage-flow-lines" viewBox="0 0 300 40" preserveAspectRatio="none" aria-hidden="true">
-            <path d="M150,0 C150,20 150,20 150,40" stroke="#f59e0b" stroke-width="2" fill="none"/>
-          </svg>
-          <div class="usage-router-hub"><i class="fa-solid fa-route me-1" aria-hidden="true"></i>AIDE Router</div>
+          <div class="usage-flow-stage" data-flow-stage>
+            <div class="usage-provider-nodes" data-usage-bars></div>
+            <svg class="usage-flow-lines" data-flow-svg aria-hidden="true"></svg>
+            <div class="usage-router-hub">
+              <span class="usage-router-badge">A</span>
+              <span>AIDE Router</span>
+            </div>
+          </div>
+          <div class="usage-zoom-controls" aria-label="Phóng to thu nhỏ sơ đồ">
+            <button type="button" data-flow-zoom="in" title="Phóng to">+</button>
+            <button type="button" data-flow-zoom="out" title="Thu nhỏ">−</button>
+            <button type="button" data-flow-zoom="reset" title="Vừa khung"><i class="fa-solid fa-expand" aria-hidden="true"></i></button>
+          </div>
         </div>
       </div>
 
@@ -132,6 +140,17 @@
           </table>
         </div>
       </div>
+    </div>
+
+    <div class="usage-panel-box usage-chart-box" data-usage-panel="overview">
+      <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+        <div class="usage-tabs" role="tablist" aria-label="Biểu đồ thống kê">
+          <button type="button" class="usage-tab active" data-chart-mode="tokens">Tokens</button>
+          <button type="button" class="usage-tab" data-chart-mode="requests">Requests</button>
+        </div>
+        <span class="small text-muted" data-chart-summary></span>
+      </div>
+      <div class="usage-chart-wrap" data-usage-chart></div>
     </div>
 
     <div class="usage-panel-box" data-usage-panel="details" hidden>

@@ -106,7 +106,7 @@ async def run_playground_chat(db, user_id: int, payload: PlaygroundRequest):
             reply = None
             error = "Lượt gọi model thất bại. Kiểm tra key, quyền truy cập model hoặc hạn ngạch."
     details = {
-        "provider": provider.name, "model": payload.model, "success": error is None,
+        "provider": provider.name, "provider_id": provider.id, "model": payload.model, "success": error is None,
         "input": usage["prompt_tokens"] if usage["calls"] else None,
         "output": usage["output_tokens"] if usage["calls"] else None,
         "ms": round((time.monotonic() - start) * 1000),

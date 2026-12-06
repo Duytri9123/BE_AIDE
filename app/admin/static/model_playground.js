@@ -36,6 +36,87 @@
     return `${Math.round(diffHr / 24)}d ago`;
   }
 
+  const PROVIDER_LOGOS = {
+    google: 'gemini', codex: 'codex', openai: 'openai', anthropic: 'claude',
+    deepseek: 'deepseek', antigravity: 'antigravity', groq: 'groq',
+    openrouter: 'openrouter', ollama: 'ollama', mistral: 'mistral', xai: 'xai',
+  };
+  const PROVIDER_LABELS = {
+    google: 'Google Gemini', antigravity: 'Google Antigravity', openai: 'OpenAI',
+    anthropic: 'Anthropic Claude', deepseek: 'DeepSeek', codex: 'Codex',
+    groq: 'Groq Cloud', openrouter: 'OpenRouter', ollama: 'Ollama',
+  };
+  function guessProviderId(nameOrId) {
+    const raw = String(nameOrId || '').toLowerCase();
+    if (PROVIDER_LOGOS[raw]) return raw;
+    if (raw.includes('gemini') || raw.includes('google')) return raw.includes('antigravity') ? 'antigravity' : 'google';
+    if (raw.includes('deepseek')) return 'deepseek';
+    if (raw.includes('anthropic') || raw.includes('claude')) return 'anthropic';
+    if (raw.includes('codex')) return 'codex';
+    if (raw.includes('openai')) return 'openai';
+    if (raw.includes('groq')) return 'groq';
+    if (raw.includes('openrouter')) return 'openrouter';
+    if (raw.includes('ollama')) return 'ollama';
+    return '';
+  }
+
+  let chartMode = 'tokens';
+  function renderChart(recent) {
+    const wrap = analytics.querySelector('[data-usage-chart]');
+    const summary = analytics.querySelector('[data-chart-summary]');
+    if (!wrap) return;
+    const points = [...(recent || [])].reverse();
+    if (!points.length) {
+      wrap.innerHTML = '<div class="h-100 d-grid place-items-center text-muted small">Chưa có dữ liệu biểu đồ.</div>';
+      if (summary) summary.textContent = '';
+      return;
+    }
+    const vals = points.map(item => chartMode === 'tokens' ? ((item.input || 0) + (item.output || 0)) : 1);
+    const maxVal = Math.max(1, ...vals);
+    const w = 640, h = 140, padX = 16, padY = 14;
+    const stepX = points.length > 1 ? (w - padX * 2) / (points.length - 1) : 0;
+    const coords = vals.map((v, i) => [
+      points.length === 1 ? w / 2 : padX + i * stepX,
+      h - padY - ((v / maxVal) * (h - padY * 2)),
+    ]);
+    const linePath = coords.map((p, i) => `${i === 0 ? 'M' : 'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
+    const areaPath = points.length > 1
+      ? `${linePath} L${coords[coords.length - 1][0].toFixed(1)},${h - padY} L${coords[0][0].toFixed(1)},${h - padY} Z`
+      : '';
+    const dots = coords.map((p, i) => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.5" fill="#4f46e5"><title>${points[i].model}: ${vals[i]}</title></circle>`).join('');
+    wrap.innerHTML = `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+      <defs><linearGradient id="usageGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#6366f1" stop-opacity="0.28"/><stop offset="100%" stop-color="#6366f1" stop-opacity="0.02"/></linearGradient></defs>
+      <line x1="${padX}" y1="${h - padY}" x2="${w - padX}" y2="${h - padY}" stroke="#e2e8f0" stroke-width="1"/>
+      ${areaPath ? `<path d="${areaPath}" fill="url(#usageGrad)"/>` : ''}
+      ${points.length > 1 ? `<path d="${linePath}" fill="none" stroke="#4f46e5" stroke-width="2.2" stroke-linecap="round"/>` : ''}
+      ${dots}
+    </svg>`;
+    if (summary) {
+      const total = vals.reduce((a, b) => a + b, 0);
+      summary.textContent = `${points.length} lượt gần nhất · Tổng ${new Intl.NumberFormat('vi-VN').format(total)} ${chartMode === 'tokens' ? 'tokens' : 'requests'}`;
+    }
+  }
+
+  function drawFlowLines(bars) {
+    const svg = analytics.querySelector('[data-flow-svg]');
+    const hub = analytics.querySelector('.usage-router-hub');
+    if (!svg || !hub) return;
+    const nodes = Array.from(bars.querySelectorAll('.usage-provider-node'));
+    if (!nodes.length) { svg.innerHTML = ''; return; }
+    const svgRect = svg.getBoundingClientRect();
+    const hubRect = hub.getBoundingClientRect();
+    if (!svgRect.width) return;
+    const endX = hubRect.left + hubRect.width / 2 - svgRect.left;
+    const endY = svgRect.height;
+    svg.innerHTML = nodes.map(node => {
+      const r = node.getBoundingClientRect();
+      const startX = r.left + r.width / 2 - svgRect.left;
+      const active = node.classList.contains('is-active');
+      const color = active ? '#f59e0b' : '#e2e8f0';
+      return `<path d="M${startX.toFixed(1)},0 C${startX.toFixed(1)},${(endY * 0.55).toFixed(1)} ${endX.toFixed(1)},${(endY * 0.45).toFixed(1)} ${endX.toFixed(1)},${endY}" stroke="${color}" stroke-width="${active ? 2 : 1.5}" fill="none"/>`;
+    }).join('');
+  }
+
   function renderUsage(usage) {
     for (const metric of analytics.querySelectorAll('[data-metric]')) {
       const val = usage[metric.dataset.metric] ?? 0;
@@ -48,29 +129,61 @@
     table.replaceChildren();
     if (detailTable) detailTable.replaceChildren();
 
-    if (!usage.requests) {
+    const activeCounts = new Map(usage.providers || []);
+    const mergedProviders = new Map();
+    for (const conn of choices) {
+      const label = PROVIDER_LABELS[conn.provider] || conn.provider;
+      if (!mergedProviders.has(label)) {
+        mergedProviders.set(label, { id: conn.provider, label, count: activeCounts.get(label) || 0 });
+      }
+    }
+    for (const [name, count] of usage.providers || []) {
+      if (!mergedProviders.has(name)) {
+        mergedProviders.set(name, { id: guessProviderId(name), label: name, count });
+      } else {
+        mergedProviders.get(name).count = count;
+      }
+    }
+
+    if (!mergedProviders.size) {
       const emptyNode = document.createElement('span');
       emptyNode.className = 'text-muted small';
-      emptyNode.textContent = 'Chưa có lượt gọi nào.';
+      emptyNode.textContent = 'Chưa có nhà cung cấp nào.';
       bars.append(emptyNode);
+    } else {
+      for (const info of mergedProviders.values()) {
+        const node = document.createElement('div');
+        node.className = 'usage-provider-node' + (info.count > 0 ? ' is-active' : '');
+        const slug = PROVIDER_LOGOS[info.id];
+        if (slug) {
+          const img = document.createElement('img');
+          img.src = `/admin/static/providers/${slug}.png`;
+          img.alt = '';
+          img.onerror = () => { img.remove(); };
+          node.append(img);
+        }
+        const label = document.createElement('span');
+        label.textContent = info.label;
+        node.append(label);
+        if (info.count > 0) {
+          const badge = document.createElement('span');
+          badge.className = 'badge bg-light text-dark border';
+          badge.textContent = `${info.count} req`;
+          node.append(badge);
+        }
+        bars.append(node);
+      }
+    }
+    requestAnimationFrame(() => drawFlowLines(bars));
+
+    if (!usage.requests) {
       const row = table.insertRow();
       const cell = row.insertCell();
       cell.colSpan = 3;
       cell.className = 'text-muted text-center py-3';
       cell.textContent = 'Chưa có yêu cầu.';
+      renderChart([]);
       return;
-    }
-
-    for (const [name, count] of usage.providers) {
-      const node = document.createElement('div');
-      node.className = 'usage-provider-node';
-      const label = document.createElement('span');
-      label.textContent = name;
-      const badge = document.createElement('span');
-      badge.className = 'badge bg-light text-dark border';
-      badge.textContent = `${count} req`;
-      node.append(label, badge);
-      bars.append(node);
     }
 
     const formatter = new Intl.DateTimeFormat('vi-VN', {dateStyle: 'short', timeStyle: 'short'});
@@ -102,6 +215,7 @@
         dRow.insertCell().textContent = formatter.format(new Date(item.time));
       }
     }
+    renderChart(usage.recent);
   }
 
   function appendMessage(role, text) {
@@ -278,6 +392,24 @@
       activeRange = btn.dataset.usageRange;
       analytics.querySelectorAll('[data-usage-range]').forEach(el => el.classList.toggle('active', el === btn));
       renderUsage(filterByRange(latestUsage, activeRange));
+    });
+  });
+
+  analytics?.querySelectorAll('[data-chart-mode]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      chartMode = btn.dataset.chartMode;
+      analytics.querySelectorAll('[data-chart-mode]').forEach(el => el.classList.toggle('active', el === btn));
+      renderChart(filterByRange(latestUsage, activeRange).recent);
+    });
+  });
+
+  let flowScale = 1;
+  const flowStage = analytics?.querySelector('[data-flow-stage]');
+  analytics?.querySelectorAll('[data-flow-zoom]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const action = btn.dataset.flowZoom;
+      flowScale = action === 'in' ? Math.min(1.4, flowScale + 0.15) : action === 'out' ? Math.max(0.7, flowScale - 0.15) : 1;
+      if (flowStage) flowStage.style.transform = `scale(${flowScale})`;
     });
   });
 
