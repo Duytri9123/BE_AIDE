@@ -46,6 +46,8 @@ def quotation_section(device):
 
     # 1. Mọi cụm/mạch chức năng (DOL, Sao-Tam giác, Đảo chiều, Khởi động mềm, Biến tần, ATS, Tụ bù, Chiếu sáng, hoặc cụm AI bóc tách)
     observations = device.get('source_observations') or {}
+    if observations.get('itemized_proposal') and section:
+        return section
     assembly_obs = observations.get('motor_starter') or observations.get('assembly') or {}
     assembly_identity = ' '.join(str(device.get(k) or '') for k in ('name', 'category', 'spec', 'observed_text'))
     starter_type = classify_motor_starter_type(assembly_identity) or classify_assembly_type(assembly_identity) or assembly_obs.get('type')
@@ -217,7 +219,9 @@ def build_quotation_rows(devices, prices, panels=None, panel_code=None, panel_na
                           'CT':'Biến dòng hạ thế','LIGHT':'Đèn báo pha',
                           'INDICATOR':'Đèn báo pha','FUSE':'Cầu chì điều khiển',
                           'METER':'Đồng hồ đa năng','AMMETER':'Ampe kế','VOLTMETER':'Vôn kế'}.get(str(d.get('category') or '').upper(),d.get('name') or 'Thiết bị')
-            if short_name in {'CB','MCCB','MCB','RCBO','RCCB'} and not selected_spec:
+            if (d.get('source_observations') or {}).get('itemized_proposal'):
+                short_name = d['name']
+            elif short_name in {'CB','MCCB','MCB','RCBO','RCCB'} and not selected_spec:
                 short_name += ' dự phòng'
             starter = (d.get('source_observations') or {}).get('motor_starter') or (d.get('source_observations') or {}).get('assembly') or {}
 
@@ -277,7 +281,7 @@ def build_quotation_rows(devices, prices, panels=None, panel_code=None, panel_na
                     origin=acc_origin,unit=a.get('unit') or 'Cái',quantity=aq,
                     unit_price=ap,line_total=aq*ap if ap else None,price_status='confirmed' if ap else 'pending',
                     price_row_id=accessory_match.get('price_row_id') if ap else None,pricebook_match=accessory_match,
-                    inclusion_status='user_selected' if opted_in else 'observed' if evidence else 'needs_confirmation',notes='',
+                    inclusion_status=a.get('inclusion_status', 'user_selected') if opted_in else 'observed' if evidence else 'needs_confirmation',notes='',
                     assembly_proposal_key=a.get('assembly_proposal_key'),
                     assembly_component_key=a.get('assembly_component_key'),
                     design_notes=a.get('notes') or ('Chưa có bằng chứng phụ kiện; cần xác nhận trước khi mua.' if not evidence else '')))

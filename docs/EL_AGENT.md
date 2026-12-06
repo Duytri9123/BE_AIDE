@@ -7,9 +7,10 @@ thực thi API có ràng buộc dự án và worker chạy nền độc lập v�
 ## Tool đã nối
 
 * Một tool đọc ảnh, PDF, DWG/DXF và tài liệu nguồn của dự án.
-* 73 API nghiệp vụ được tìm từ OpenAPI ở thời điểm tích hợp: thông tin dự án,
+* 77 API nghiệp vụ (tính theo `api_tools(app)`) được tìm từ OpenAPI: thông tin dự án,
   file, kết quả bóc tách, thư viện, thiết bị, tính BOM, xuất kết quả và các thao
   tác phân tích/tạo kết quả hiện có. Số lượng được cập nhật theo registry thực tế.
+  Khi `intent == 'conversation'`, backend tự lọc chỉ giữ các tool đọc dự án/phân tích/BOM liên quan để giảm token; các câu chào/cảm ơn thuần túy và lập báo giá trực tiếp từ danh mục bóc tách đi theo fast-path 0 token.
 * Luồng nền chỉ cấp công cụ đọc nguồn và API server, gồm API tạo file CAD.
   Công cụ thao tác trực tiếp trên editor vẫn thuộc luồng CAD trong browser;
   không giả lập editor khi người dùng tắt máy.
@@ -19,6 +20,8 @@ Không tự xuất API quản trị, tài khoản, credentials, thanh toán hay 
 Tool mới ngoài các nhóm đó cần adapter/rule tương ứng, không chỉ thêm tên vào prompt.
 
 ## Cách hoạt động
+
+Với yêu cầu lập cấu hình tủ mới theo mô tả, EL trả danh mục thiết bị đề xuất ngay trong lượt thiết kế. Kết quả lưu ở chế độ `requirements_proposal` cùng các giả định. Ca bơm luân phiên cơ bản tách thiết bị dùng chung và thiết bị của từng bơm. Với yêu cầu riêng như PLC hoặc biến tần, EL lập danh mục vật lý, kiểm số lượng và tag, rồi đối soát chức năng ở một lượt đánh giá độc lập. Nếu còn lỗi sau một lần sửa và kiểm tra lại, EL trả các mục cần rà soát. Xem [quy tắc và ca nghiệm thu tủ bơm](QUY_TAC_BOC_TACH_VA_PHAN_TICH_CHUAN.md).
 
 Frontend gửi một lượt có request_id đến `/chat/el/runs`. Worker `aide_el` chọn
 công cụ, thực thi và lưu checkpoint sau mỗi bước. Browser chỉ theo dõi trạng

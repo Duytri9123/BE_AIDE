@@ -78,7 +78,8 @@ def normalize_scoped_row(row):
                 result[key] = 2
                 numeric_issues[key] = value
                 continue
-            match = re.fullmatch(r'\s*(\d+(?:[.,]\d+)?)\s*(?:' + unit + r')?\s*', value, re.I)
+            unit_pattern = r'A(?:T)?' if unit == 'A' else unit
+            match = re.fullmatch(r'\s*(\d+(?:[.,]\d+)?)\s*(?:' + unit_pattern + r')?\s*', value, re.I)
             if not match:
                 match = re.fullmatch(r'\s*(\d+(?:[.,]\d+)?)\s*', value)
             number = float(match[1].replace(',', '.')) if match else None
@@ -392,9 +393,9 @@ def reconcile_panel_accompanying_accessories(devices, *, get_standard_candidates
                     acc.get('category'),
                     acc.get('spec') or '',
                     acc.get('name') or '',
-                    parent.get('poles'),
-                    parent.get('in_a'),
-                    parent.get('icu_ka'),
+                    acc.get('poles'),
+                    acc.get('in_a'),
+                    acc.get('icu_ka'),
                 )
                 if cands:
                     acc['catalog_candidates'] = cands
@@ -640,9 +641,14 @@ async def extract_confirmed_panels(db, project_id, panels, message, *, input_con
                                            ensure_ascii=False))
                 from app.services.cache_service import cache_service
                 from app.services.ai.cache_policy import ai_cache_enabled
-                # Bóc tách mới trực tiếp từ bản vẽ, không sử dụng lại kết quả cũ trong cache
-                candidate_key = None
-                payload = None
+                fresh_takeoff = bool((input_context or {}).get('fresh_takeoff'))
+                model_key = getattr(connections[0], 'selected_model', '') if connections else ''
+                candidate_key = (
+                    scoped_candidate_key(project_id, file, panel, message, model_key, prompt=prompt)
+                    if ai_cache_enabled() and not fresh_takeoff else None
+                )
+                cached_raw = await cache_service.get(candidate_key) if candidate_key else None
+                payload = json.loads(cached_raw) if isinstance(cached_raw, str) and cached_raw.strip().startswith('{') else None
                 if not payload:
                     from app.services.ai.regional_takeoff import extract_regions
                     source_evidence = native_context.get('evidence') or {}
@@ -822,29 +828,45 @@ async def extract_confirmed_panels(db, project_id, panels, message, *, input_con
             enrich_circuit_context([d for d in result if d['source_file_id']==file.id and d['panel_code']==panel['panel_code']], evidence)
     from app.services.ai.metering_pilot_lights import split_and_normalize_metering_pilot_lights
     result = split_and_normalize_metering_pilot_lights(result)
-    if any(not row.get('technical_analysis') for row in result):
+    from app.services.ai.motor_starter_context import classify_assembly_type, expand_motor_starters_to_devices
+    missing_indices = [
+        idx for idx, row in enumerate(result)
+        if not row.get('technical_analysis')
+        or (
+            not row.get('device_assessment')
+            and classify_assembly_type(
+                ' '.join(str(row.get(k) or '') for k in ('category', 'name', 'spec', 'electrical_function', 'observed_text'))
+            ) is not None
+        )
+    ]
+    if missing_indices:
         from app.services.ai.takeoff_device_assessment import assess_takeoff_devices
-        assessed = [ExtractedDeviceSchema.model_validate(row) for row in result]
+        assessed_targets = [ExtractedDeviceSchema.model_validate(result[idx]) for idx in missing_indices]
         try:
             await run_step('Đang phân tích chức năng và thông số từng thiết bị',
-                           assess_takeoff_devices(assessed, connections, db, message))
+                           assess_takeoff_devices(assessed_targets, connections, db, message))
         except Exception:
             import logging
             logging.getLogger(__name__).exception('Device analysis incomplete; retaining source extraction')
-        for row, device in zip(result, assessed):
+        for idx, device in zip(missing_indices, assessed_targets):
+            row = result[idx]
             if device.device_assessment:
                 row['device_assessment'] = device.device_assessment
                 analysis = ' '.join(str(device.device_assessment.get(key) or '')
                                     for key in ('function', 'assessment')).strip()
+                obs_updates = {'extraction_analysis': row.get('technical_analysis')}
+                if device.device_assessment.get('assembly_components'):
+                    obs_updates['ai_control_components'] = device.device_assessment['assembly_components']
+                if device.device_assessment.get('control_summary'):
+                    obs_updates['ai_control_summary'] = device.device_assessment['control_summary']
+                if analysis or len(obs_updates) > 1:
+                    row['source_observations'] = {**(row.get('source_observations') or {}), **obs_updates}
                 if analysis:
-                    row['source_observations'] = {**(row.get('source_observations') or {}),
-                        'extraction_analysis': row.get('technical_analysis')}
                     row['technical_analysis'] = analysis
             if not row.get('technical_analysis'):
                 row['source_observations'] = {**(row.get('source_observations') or {}),
                     'analysis_review': {'status': 'needs_review', 'reason': 'Chưa hoàn tất phân tích chức năng và quan hệ mạch.'}}
-    from app.services.ai.motor_starter_context import enrich_motor_starters
-    enrich_motor_starters(result)
+    result = expand_motor_starters_to_devices(result)
     # Danh mục các hãng chính hãng có trong catalog / hệ thống báo giá của người dùng
     SYSTEM_CATALOG_BRANDS = {
         'ls', 'ls electric', 'schneider', 'schneider electric', 'chint', 'abb',
@@ -853,7 +875,7 @@ async def extract_confirmed_panels(db, project_id, panels, message, *, input_con
         'idec', 'smartgen', 'risesun', 'nuintek', 'robot'
     }
 
-    # 1. Tự động phân tích & suy luận thông số kỹ thuật (spec) từ sơ đồ nguyên lý khi bản vẽ không ghi rõ:
+    # 1. Chỉ áp dụng quy tắc người dùng đã chốt hoặc suy luận từ thiết bị đo được thực tế trên bản vẽ (không bịa spec cứng khi thiếu):
     for row in result:
         cat_u = str(row.get('category') or '').upper().strip()
         name_l = str(row.get('name') or '').lower().strip()
@@ -865,60 +887,29 @@ async def extract_confirmed_panels(db, project_id, panels, message, *, input_con
             if not current_spec or current_spec.lower() in {'chưa xác định', 'không ghi', 'không rõ'}:
                 row['spec'] = '2A'
                 row['in_a'] = 2.0
-                row['voltage_v'] = 220.0
                 if not row.get('technical_analysis'):
-                    row['technical_analysis'] = 'Đèn báo pha 2A 220VAC giám sát sự hiện diện điện áp các pha R-Y-B nguồn tổng.'
+                    row['technical_analysis'] = 'Đèn báo pha 2A giám sát trạng thái hiện diện điện áp trên tủ.'
 
-        # Cuộn cắt Shunt Trip (S/T): Phụ kiện ngắt liên động cho MCCB tổng
-        elif (
-            cat_u in {'SHUNT_TRIP', 'SHT', 'TRIP'} or 'cuộn cắt' in name_l or 'shunt' in name_l or
-            tag_l in {'s/t', 'sht', 'mx'} or 'cuộn ngắt' in name_l
-        ):
-            if not current_spec:
-                row['spec'] = '200-240VAC'
-                row['voltage_v'] = 230.0
-
-        # Rơ le rò đất (ELR):
-        elif cat_u in {'ELR', 'EFR'} or 'rò đất' in name_l or 'chạm đất' in name_l:
-            if not current_spec:
-                row['spec'] = '0.03-30A 220VAC'
-                row['voltage_v'] = 220.0
-
-        # Biến dòng thứ tự không (ZCT):
-        elif cat_u == 'ZCT' or 'zct' in name_l or 'thứ tự không' in name_l:
-            if not current_spec:
-                row['spec'] = 'Ø80mm'
-
-        # Biến dòng đo lường (CT): Suy luận từ MCCB/ACB tổng của tủ
+        # Biến dòng đo lường (CT): Chỉ suy luận tỷ số khi thực sự tìm thấy MCB/MCCB/ACB đầu vào có in_a rõ ràng trong cùng tủ
         elif cat_u == 'CT' or 'biến dòng' in name_l:
-            if not current_spec:
-                incomer = next((d for d in result if str(d.get('panel_code')) == str(row.get('panel_code')) and str(d.get('category')).upper() in {'ACB', 'MCCB'}), None)
-                in_rating = int(incomer.get('in_a')) if incomer and incomer.get('in_a') else 150
-                row['spec'] = f'{in_rating}/5A'
-                row['in_a'] = float(in_rating)
-
-        # Chuyển mạch đo điện áp (VSS / SELECTOR):
-        elif cat_u in {'SELECTOR_SWITCH', 'SELECTOR', 'VSS', 'VOLT_SELECTOR'} or 'chuyển mạch' in name_l:
-            if not current_spec:
-                row['spec'] = '4 vị trí 0-5A' if ('ampe' in name_l or 'ass' in tag_l) else '7 vị trí 0-500V'
-
-        # Đồng hồ đo điện áp (VOLTMETER):
-        elif cat_u in {'VOLTMETER', 'METER'} or 'đồng hồ' in name_l or 'vôn kế' in name_l:
-            if not current_spec:
-                row['spec'] = '0-150A' if 'ampe' in name_l else '0-500V'
-
-        # Timer hẹn giờ:
-        elif cat_u == 'TIMER' or 'timer' in name_l or 'hẹn giờ' in name_l:
-            if not current_spec or current_spec.upper() == '24H':
-                row['spec'] = '24h 220VAC 16A'
-                row['in_a'] = 16.0
-                row['voltage_v'] = 220.0
-
-        # Cầu chì đo lường:
-        elif cat_u in {'FUSE', 'FUSE_HOLDER'} or 'cầu chì' in name_l:
-            if not current_spec:
-                row['spec'] = '2A 500V'
-                row['in_a'] = 2.0
+            if not current_spec or current_spec.lower() in {'chưa xác định', 'không ghi', 'không rõ'}:
+                incomer = next(
+                    (
+                        d for d in result
+                        if str(d.get('panel_code')) == str(row.get('panel_code'))
+                        and str(d.get('category')).upper() in {'ACB', 'MCCB', 'MCB'}
+                        and d.get('in_a')
+                    ),
+                    None,
+                )
+                if incomer and incomer.get('in_a'):
+                    in_rating = int(float(incomer.get('in_a')))
+                    row['spec'] = f'{in_rating}/5A'
+                    row['in_a'] = float(inrating)
+                    row['source_observations'] = {
+                        **(row.get('source_observations') or {}),
+                        'spec_derived_from': f"incomer:{incomer.get('tag') or incomer.get('name') or in_rating}",
+                    }
 
     from app.services.ai.standard_device_catalog import get_standard_candidates
     for row in result:
@@ -975,7 +966,7 @@ async def extract_confirmed_panels(db, project_id, panels, message, *, input_con
         elif cat_u in {'TIMER'} or 'timer' in name_l:
             row['section'] = 'Điều khiển & Chiếu sáng'
             if not row.get('technical_analysis'):
-                row['technical_analysis'] = f"Timer 24h hẹn giờ tự động đóng ngắt cho mạch chiếu sáng / biển hiệu ({row.get('tag') or 'chiếu sáng'})."
+                row['technical_analysis'] = f"Rơ le thời gian (Timer) điều khiển đóng ngắt theo thời gian cho nhánh ({row.get('tag') or row.get('name') or 'điều khiển'})."
         elif any(k in name_l for k in ('đo lường', 'đồng hồ', 'biến dòng', 'đèn báo', 'chuyển mạch', 'cầu chì')) or cat_u in {'CT', 'METER', 'VOLTMETER', 'AMMETER', 'FUSE', 'LIGHT'}:
             row['section'] = 'Đo lường & Giám sát'
     reconcile_panel_accompanying_accessories(result, get_standard_candidates_fn=get_standard_candidates)

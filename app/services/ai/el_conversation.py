@@ -90,6 +90,20 @@ async def resolve_request(db, message, context):
             'new_quotation': True
         }
 
+    # Fast-path 0 token cho các câu chào hỏi, hỏi danh tính, tính năng, tạm biệt, cảm ơn thuần túy
+    # (loại trừ các câu xác nhận ngắn như "ok", "vâng", "dạ", "chuẩn rồi" khi đang có câu hỏi chờ từ trợ lý).
+    from app.api.v1.endpoints.el_agent import detect_simple_conversational_response
+    if not re.fullmatch(r'(?:ok|okay|okie|oki|oke|duoc roi|chuan roi|chuan|da|vang|da vang|vang a)', normalized):
+        fast_reply = detect_simple_conversational_response(message)
+        if fast_reply:
+            return {
+                'original': message,
+                'effective': message,
+                'intent': 'conversation',
+                'fast_conversational': True,
+                'fast_reply': fast_reply,
+            }
+
     brand = requested_brand(message)
     if context.get('iteration_id') and brand and re.fullmatch(
             r'(?:(?:toi muon|toi can|hay|vui long|giup toi)\s+)?'
@@ -102,6 +116,9 @@ async def resolve_request(db, message, context):
         return cached
     history = conversation_history(context, message)
     if not context.get('iteration_id') and not any(m['role'] == 'assistant' for m in history):
+        from app.services.ai.cabinet_proposal import requests_cabinet_bom
+        if not context.get('file_ids') and requests_cabinet_bom(message):
+            return {'original': message, 'effective': message, 'intent': 'takeoff'}
         return {'original': message, 'effective': message}
     prompt = '''Bạn là AI phân tích ngữ cảnh hội thoại kỹ thuật điện và điều hướng công cụ (intent router).
 Nhiệm vụ: Đọc toàn bộ lịch sử hội thoại (history) và câu yêu cầu hiện tại (current_request) để:
@@ -123,7 +140,7 @@ QUY TẮC HIỂU NGỮ CẢNH VÀ ĐIỀU HƯỚNG Ý ĐỊNH (INTENT):
      BẮT BUỘC đặt intent là "takeoff_update". Giữ nguyên các thiết bị khác, chỉ áp dụng thay đổi được chỉ định.
 
 4. CÁC Ý ĐỊNH KHÁC:
-   - "takeoff": Khi người dùng yêu cầu bóc tách MỚI hoặc bóc tách lại từ file nguồn bản vẽ.
+   - "takeoff": Khi người dùng yêu cầu lập danh mục cho tủ mới theo mô tả, bóc tách mới hoặc bóc lại từ bản vẽ.
    - "quotation": Khi người dùng yêu cầu lập bảng báo giá dự toán hoặc chỉnh sửa giá, thuế VAT, chiết khấu.
    - "catalog_update": Khi người dùng yêu cầu đổi hãng/chọn catalog cho thiết bị.
    - "cad": Khi người dùng yêu cầu thao tác trực tiếp trên bản vẽ CAD.

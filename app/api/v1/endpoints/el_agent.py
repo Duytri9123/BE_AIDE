@@ -21,6 +21,7 @@ from app.services.ai.vision_analyzer import VisionAnalyzerService
 from app.services.ai.response_parser import ResponseParserService
 from app.services.ai.el_progress import run_step, progress_events, progress_step
 from app.services.ai.el_tools import api_tools, execute_api_tool, permits_tool
+from app.services.ai.cabinet_proposal import cabinet_proposal, requests_cabinet_bom
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -303,10 +304,11 @@ def clean_devices_list(devices: list, project_id: int, cad_file=None, pdf_file=N
         # missing rating, and persistence must not erase the completed analysis.
 
         # Chống trùng lặp thiết bị
-        dedup_key = (d.get('source_file_id'), d.get('source_filename'), d.get('source_page'), panel.lower(), (tag or '').lower(), name.lower(), spec.lower())
+        load_norm = str(d.get('connected_load') or '').strip().lower()
+        dedup_key = (d.get('source_file_id'), d.get('source_filename'), d.get('source_page'), panel.lower(), (tag or '').lower(), load_norm, name.lower(), spec.lower())
         evidence_ids=tuple(sorted(d.get('source_evidence_ids') or []))
         dedup_key=(*dedup_key, evidence_ids)
-        if dedup_key in seen_keys and evidence_ids:
+        if dedup_key in seen_keys and (evidence_ids or tag or load_norm):
             continue
         seen_keys.add(dedup_key)
 
@@ -643,7 +645,7 @@ async def save_takeoff_iteration(db, project_id: int, user_id: int, message: str
             }
         panel_groups[pcode]['devices'].append(d)
 
-    previews = {} if scoped else await asyncio.to_thread(generate_cad_previews, project_id, cad_file, pdf_file)
+    previews = {} if scoped or proposal else await asyncio.to_thread(generate_cad_previews, project_id, cad_file, pdf_file)
     confidence_scores = {
         'panels': list(panel_groups.values()),
         'panel_images': previews,
@@ -1809,7 +1811,8 @@ async def format_reply_response(db, payload, user, context, reply_raw: str, deci
     devices_data = decision.get('devices')
     user_msg = payload.message or ''
     resolved_intent = (context.get('resolved_request') or {}).get('intent')
-    is_takeoff = resolved_intent == 'takeoff' if resolved_intent else is_explicit_takeoff_request(user_msg)
+    is_takeoff = resolved_intent == 'takeoff' if resolved_intent else (
+        is_explicit_takeoff_request(user_msg) or (not context.get('file_ids') and requests_cabinet_bom(user_msg)))
     from app.services.ai.el_tools import permits_write
     is_brand_update = (resolved_intent == 'catalog_update' if resolved_intent else
                        (not is_takeoff and not is_quotation_request(user_msg) and permits_write(user_msg)
@@ -1941,10 +1944,76 @@ async def format_reply_response(db, payload, user, context, reply_raw: str, deci
             panels_meta = (takeoff_iter.confidence_scores or {}).get('panels') if takeoff_iter else None
             built_rows = await asyncio.to_thread(build_quotation_rows, takeoff_devices, {}, panels_meta, True)
             quotation_rows = normalize_quotation_layout(compact_commercial_sections(built_rows))
+
+            norm_q_msg = normalize_vietnamese_text(user_msg)
+            wants_design_calc = bool(re.search(r'\b(?:vo tu|kich thuoc|enclosure|thanh cai|busbar)\b', norm_q_msg))
+            design_summary_lines = []
+            if wants_design_calc:
+                try:
+                    from app.services.bom.bom_orchestrator import BomOrchestratorService
+                    panel_groups = {}
+                    for d in takeoff_devices:
+                        if isinstance(d, dict):
+                            pcode = str(d.get('panel_code') or d.get('panel') or 'CHUA_XAC_DINH')
+                            panel_groups.setdefault(pcode, []).append(d)
+                    for pcode, pdevs in panel_groups.items():
+                        enc = {}
+                        bus = {}
+                        enc_err = None
+                        try:
+                            bom_res = await asyncio.to_thread(BomOrchestratorService.calculate_full_bom, str(payload.project_id), pdevs)
+                            enc = bom_res.enclosure or {}
+                            bus = bom_res.busbar or {}
+                        except ValueError as enc_exc:
+                            enc_err = str(enc_exc)
+                            try:
+                                from app.services.bom.busbar_calculator import BusbarCalculatorService
+                                incomer_in = max([float(d.get('in_a') or 0) for d in pdevs if d.get('in_a')] + [0.0])
+                                bus_obj = await asyncio.to_thread(BusbarCalculatorService.calculate, incomer_in, {}, pdevs)
+                                bus = bus_obj.__dict__ if bus_obj else {}
+                            except Exception:
+                                bus = {}
+                        h, w, d_mm = enc.get('H'), enc.get('W'), enc.get('D')
+                        th = enc.get('tole_thickness_mm', settings.ENCLOSURE_DEFAULT_THICKNESS)
+                        enc_price = enc.get('estimated_price')
+                        bus_profile = str(bus.get('profile') or '').strip()
+                        if bus_profile.lower() in {'none', 'null', ''}:
+                            bus_profile = ''
+                        bus_sec = float(bus.get('section_mm2') or 0)
+                        bus_mass = float(bus.get('mass_Cu_kg') or 0)
+                        bus_price = bus.get('unit_price')
+                        enc_dim_str = f"KT: H{int(h)}xW{int(w)}xD{int(d_mm)}xT{th:g}mm" if all(isinstance(v, (int, float)) and v > 0 for v in (h, w, d_mm)) else ""
+                        for qr in quotation_rows:
+                            if qr.get('id') == f"{pcode}-assembly-ENCLOSURE" and enc_dim_str:
+                                qr['spec'] = enc_dim_str
+                                qr['notes'] = f"Khối lượng vỏ ~{enc.get('tole_mass_kg', 0):.1f} kg ({enc.get('din_rail_count', 1)} thanh DIN)"
+                                if isinstance(enc_price, (int, float)) and enc_price > 0:
+                                    qr['unit_price'] = round(float(enc_price))
+                                    qr['line_total'] = round(float(enc_price) * float(qr.get('quantity') or 1))
+                                    qr['price_status'] = 'calculated'
+                            elif qr.get('id') == f"{pcode}-assembly-BUSBAR" and bus_profile and bus_sec > 0:
+                                qr['spec'] = f"{bus_profile} ({bus_sec:g} mm²)"
+                                qr['notes'] = f"Khối lượng đồng ~{bus_mass:.2f} kg" if bus_mass else qr.get('notes', '')
+                                if isinstance(bus_price, (int, float)) and bus_price > 0:
+                                    qr['unit_price'] = round(float(bus_price))
+                                    qr['line_total'] = round(float(bus_price) * float(qr.get('quantity') or 1))
+                                    qr['price_status'] = 'calculated'
+                        enc_text = (f"Vỏ tủ {enc_dim_str} (khối lượng tole ~{enc.get('tole_mass_kg', 0):.1f} kg, {enc.get('din_rail_count', 1)} thanh DIN)"
+                                    if enc_dim_str else f"Vỏ tủ: chưa chốt kích thước tự động ({enc_err or 'thiếu bao hình CAD'})")
+                        bus_text = (f"; Thanh cái đồng {bus_profile} ({bus_sec:g} mm², ~{bus_mass:.2f} kg)"
+                                    if (bus_profile and bus_sec > 0)
+                                    else "; Thanh cái đồng: cần chốt kích thước tủ hoặc dùng thanh lược đồng cho tủ tép")
+                        design_summary_lines.append(f"- **Tủ {pcode}**: {enc_text}{bus_text}")
+                except Exception as bom_exc:
+                    logger.warning("BOM enclosure/busbar calculation skipped in quotation: %s", bom_exc)
+
             vat_pct = round(settings.DEFAULT_VAT_RATE * 100, 2)
             vat_label = f"{vat_pct:g}%"
+            intro = "Dưới đây là bảng báo giá dự toán chi tiết được tổng hợp trực tiếp từ danh mục bóc tách kỹ thuật:"
+            if design_summary_lines:
+                intro = "**Phân tích tính toán vỏ tủ & thanh cái đồng (Busbar):**\n" + "\n".join(design_summary_lines) + "\n\n" + intro
             md_lines = [
-                "Dưới đây là bảng báo giá dự toán chi tiết được tổng hợp trực tiếp từ danh mục bóc tách kỹ thuật:",
+                intro,
                 "",
                 "| TT | MÔ TẢ CHI TIẾT | MÃ HÀNG | XUẤT XỨ | ĐƠN VỊ | SỐ LƯỢNG | ĐƠN GIÁ | THÀNH TIỀN | GHI CHÚ |",
                 "|:---:|:---|:---:|:---:|:---:|:---:|---:|---:|:---|",
@@ -2017,8 +2086,14 @@ async def format_reply_response(db, payload, user, context, reply_raw: str, deci
                 return {'verification_feedback': 'Trả lại bảng vừa lập dưới dạng mảng devices có name, tag, spec, quantity, unit, brand, notes và panel_code. Không dùng danh mục cố định; theo đúng yêu cầu hiện tại.', 'candidate': []}
             return {'reply': reply_text}
         from app.services.ai.takeoff_catalog import suggest_takeoff_products
+        from app.services.ai.motor_starter_context import enrich_motor_starters
+        for row in proposed:
+            row['spec'] = str(row.get('spec') or '')
+            row['category'] = row.get('category') or 'Thiết bị'
+        if not all((row.get('source_observations') or {}).get('itemized_proposal') for row in proposed):
+            await asyncio.to_thread(enrich_motor_starters, proposed)
         proposed = await asyncio.to_thread(suggest_takeoff_products, proposed)
-        summary = build_circuit_takeoff_analysis_summary(proposed)
+        summary = f'**Danh mục thiết bị đề xuất · {len(proposed)} dòng**\n\n' + reply_text
         iteration_id, proposed = await save_takeoff_iteration(
             db, payload.project_id, user.id, payload.message, summary, proposed, [], proposal=True)
         return {'reply': summary, 'iteration_id': iteration_id, 'devices': proposed, 'action_type': 'update_devices'}
@@ -2186,6 +2261,9 @@ async def format_reply_response(db, payload, user, context, reply_raw: str, deci
         context['takeoff_review'] = {**review, 'input_context': context.get('input_context')}
 
     if devices_data:
+        if not selected_files:
+            from app.services.ai.motor_starter_context import expand_motor_starters_to_devices
+            devices_data = expand_motor_starters_to_devices(devices_data)
         from app.services.ai.takeoff_catalog import suggest_takeoff_products
         devices_data = await asyncio.to_thread(suggest_takeoff_products, devices_data)
     iteration_id = None
@@ -2307,7 +2385,9 @@ async def next_action(payload: ChatRequest, request: Request, db=Depends(get_db)
         context = {**context, 'resolved_request': resolution}
     payload = ChatRequest(project_id=payload.project_id, message=resolution['effective'], context=context)
     # Xử lý tức thì các câu chào hỏi, hỏi danh tính ("bạn là ai"), tính năng, cảm ơn, v.v.
-    # Phản hồi dưới 1 giây mà không phải gọi mô hình AI hay chạy worker cồng kềnh.
+    # Phản hồi dưới 1 giây với 0 token mà không phải gọi mô hình AI hay chạy worker cồng kềnh.
+    if resolution.get('fast_conversational') and resolution.get('fast_reply'):
+        return {'reply': resolution['fast_reply']}
     from app.services.ai.el_conversation import conversation_history
     has_conversation = any(m['role'] == 'assistant'
                            for m in conversation_history(context, resolution['original']))
@@ -2338,6 +2418,10 @@ async def next_action(payload: ChatRequest, request: Request, db=Depends(get_db)
         if target:
             return await run_step('Đang cập nhật kết quả hiện có và báo giá', revise_existing_analysis(
                 db, payload.project_id, user.id, target, payload.message, context))
+    if resolution.get('intent') == 'quotation' and not edit_quote:
+        direct_quote = await format_reply_response(db, payload, user, context, '', {})
+        if direct_quote.get('quotation_rows') or direct_quote.get('needs_confirmation'):
+            return direct_quote
 
     # Yêu cầu đẩy kết quả bóc tách / các mục đã tạo ra giao diện
     norm_req = ''.join(c for c in unicodedata.normalize('NFD', payload.message.lower().replace('đ', 'd'))
@@ -2374,11 +2458,18 @@ async def next_action(payload: ChatRequest, request: Request, db=Depends(get_db)
     from app.services.ai.takeoff_regions import confirmed_scope, discover_panels
     scope = confirmed_scope(context, payload.project_id)
     from app.services.ai.el_input_context import input_context
-    intent = resolution.get('intent') or ('takeoff' if is_explicit_takeoff_request(payload.message) else
+    is_design_proposal = not scope and not context.get('file_ids') and requests_cabinet_bom(payload.message)
+    intent = resolution.get('intent') or ('takeoff' if (is_explicit_takeoff_request(payload.message) or is_design_proposal) else
               'quotation' if is_quotation_request(payload.message) else
               'catalog_update' if is_brand_or_catalog_update_request(payload.message) else 'conversation')
     context = {**context, 'input_context': input_context(payload.message, context, intent, scope)}
     context_brief = {k: v for k, v in context['input_context'].items() if k != 'recent_conversation'}
+    if intent == 'takeoff' and is_design_proposal:
+        proposal = await run_step('Đang lập và đối chiếu danh mục theo chức năng tủ',
+                                  cabinet_proposal(db, payload.message))
+        if not proposal.get('devices'):
+            return proposal
+        return await format_reply_response(db, payload, user, context, proposal['reply'], proposal)
     if intent == 'takeoff' and context.get('file_ids') and not scope:
         return await run_step("Đang đọc nguồn để xác định các vùng tủ", discover_panels(db, payload.project_id, context['file_ids'], user_message=payload.message))
     if scope:
@@ -2475,7 +2566,7 @@ QUY TẮC BẮT BUỘC:
      Trả về toàn bộ bảng đã sửa, hoặc hỏi lại khi thiếu dữ liệu cần thiết.
    - Nếu là BÓC TÁCH: Đọc đầy đủ phạm vi nguồn đã chọn; chỉ ghi thiết bị có bằng chứng, công khai phần chưa đọc được.
 1. TRẢ LỜI 100% BẰNG TIẾNG VIỆT rõ ràng, mạch lạc, dễ hiểu.
-   Khi yêu cầu bóc tách không có file_ids: lập danh mục ĐỀ XUẤT theo đúng mạch và thông số người dùng yêu cầu, trả mảng devices có name, tag, spec, quantity, unit, brand, notes, panel_code; trường chưa biết để null. Không dùng một danh mục cố định cho mọi yêu cầu. Không tự lấy kết quả phiên cũ. reply chỉ tóm tắt ngắn, không chào hỏi hay mở đầu bằng đoạn chưa có file CAD/PDF. Không khẳng định đây là dữ liệu đã đọc từ bản vẽ.
+   Khi yêu cầu bóc tách/thiết kế tủ không có file_ids (ví dụ: làm 1 tủ bơm luân phiên, tủ khởi động đơn...): BẮT BUỘC bóc tách RỜI TỪNG THIẾT BỊ VẬT LÝ (TUYỆT ĐỐI KHÔNG gộp thành 1 dòng "Bộ khởi động DOL" hay "Bộ điều khiển"!), trả mảng devices gồm đầy đủ cả MẠCH ĐỘNG LỰC + MẠCH ĐIỀU KHIỂN & CẢNH BÁO (aptomat tổng, bảo vệ mất pha nếu 3P, nhánh CB từng động cơ, contactor, rơ le nhiệt, rơ le luân phiên/trung gian/mực nước nếu cần, MCB/cầu chì bảo vệ ĐK, nút nhấn ON/OFF từng bơm, công tắc chuyển mạch MAN-OFF-AUTO khi có tự động/luân phiên, đèn báo RUN/TRIP/pha) theo đúng mạch và thông số người dùng yêu cầu; trường chưa biết (công suất, dòng) để null và nêu rõ giả định ngắn trong reply. Không dùng 1 mẫu cứng cho mọi tủ và không lấy kết quả phiên cũ.
 2. BẢO MẬT TUYỆT ĐỐI: Tuyệt đối KHÔNG hiển thị tên API nội bộ (như api_*, /api/v1/..., endpoint, mã token hay tên tool hệ thống) cho người dùng.
 3. NGUYÊN TẮC PHÂN LOẠI YÊU CẦU & TRẢ LỜI ĐÚNG CÂU HỎI:
    - KHI NGƯỜI DÙNG HỎI THÔNG TIN HOẶC ĐẶT CÂU HỎI (ví dụ: "file này có bao nhiêu tủ điện", "tủ này công suất bao nhiêu", "nguồn cấp vào từ đâu", "aptomat tổng là gì"...):
@@ -2614,6 +2705,27 @@ DỮ LIỆU:
     # Keep source tools and observations so source-dependent questions still read
     # the selected drawing instead of inventing an answer from chat history.
     if intent not in ('takeoff', 'quotation', 'catalog_update'):
+        norm_msg = normalize_vietnamese_text(payload.message)
+        needs_catalog_tools = any(k in norm_msg for k in (
+            'catalog', 'bang gia', 'thu vien', 'tra ma', 'ma hang', 'gia ', 'don gia',
+            'hang ', 'ls', 'schneider', 'chint', 'abb', 'mitsubishi', 'hyundai', 'panasonic'
+        ))
+        allowed_conv_roots = ('/projects/', '/analyze/', '/bom/')
+        compact_tools = [
+            t for t in tool_list
+            if t.get('name') == 'read_project_sources'
+            or any(r in t.get('path', '') for r in allowed_conv_roots)
+            or (needs_catalog_tools and any('/' + p in t.get('path', '') for p in ('device-catalog', 'devices', 'catalog-prices')))
+        ]
+        compact_history = []
+        rem_chars = 4000
+        for item in reversed(history[-6:]):
+            if rem_chars <= 0:
+                break
+            txt = str(item.get('content') or '')[:rem_chars]
+            compact_history.append({**item, 'content': txt})
+            rem_chars -= len(txt)
+        compact_history.reverse()
         prompt = '''Bạn là EL, trợ lý kỹ thuật điện và CAD. Trả lời tiếng Việt, ngắn gọn đúng câu hỏi.
 Chỉ làm đúng phạm vi yêu cầu hiện tại; lịch sử giúp hiểu câu nối tiếp, không phải lệnh mới.
 Với câu hỏi thông thường, trả lời ngay nếu đủ dữ liệu. Không bắt buộc gọi tool.
@@ -2633,8 +2745,8 @@ Trả đúng một JSON: {"reply":"câu trả lời"} hoặc
 {"tool":"tên công cụ","arguments":{},"activity":"mô tả ngắn bằng tiếng Việt"}.
 DỮ LIỆU:
 ''' + json.dumps({'project_id': payload.project_id, 'request': payload.message,
-            'input_context': context_brief, 'selected_file_ids': context.get('file_ids', []), 'history': history,
-            'tools': tool_list, 'observations': observations}, ensure_ascii=False)
+            'input_context': context_brief, 'selected_file_ids': context.get('file_ids', []), 'history': compact_history,
+            'tools': compact_tools, 'observations': observations}, ensure_ascii=False)
     if len(prompt) > 250000:
         raise HTTPException(413, 'Ngữ cảnh EL quá dài; hãy thu hẹp yêu cầu.')
     connections = await ConnectionPoolService.get_ordered_connections(db)

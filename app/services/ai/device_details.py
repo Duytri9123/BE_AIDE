@@ -11,6 +11,8 @@ class DeviceDetails(BaseModel):
     assessment: str = Field(max_length=1600)
     suitable_product: str = Field(max_length=1200)
     missing_information: list[str] = Field(default_factory=list, max_length=8)
+    control_summary: str = Field(default='', max_length=600)
+    assembly_components: list[dict] = Field(default_factory=list, max_length=12)
 
 
 def details_prompt(device, requirement=''):
@@ -62,5 +64,22 @@ def parse_details(response):
                 block['missing_information'] = [missing.strip()] if missing.strip() else []
             elif missing is None:
                 block['missing_information'] = []
+            block['control_summary'] = readable_detail(block.get('control_summary'))
+            raw_comps = block.get('assembly_components')
+            if isinstance(raw_comps, list):
+                cleaned_comps = []
+                for item in raw_comps[:12]:
+                    if isinstance(item, dict) and item.get('name'):
+                        cleaned_comps.append({
+                            'category': str(item.get('category') or 'CONTROL').upper().strip(),
+                            'name': readable_detail(item.get('name')),
+                            'spec': readable_detail(item.get('spec')) or None,
+                            'quantity': item.get('quantity'),
+                            'unit': readable_detail(item.get('unit')) or 'Cái',
+                            'reason': readable_detail(item.get('reason')),
+                        })
+                block['assembly_components'] = cleaned_comps
+            else:
+                block['assembly_components'] = []
             return DeviceDetails.model_validate(block).model_dump()
     raise ValueError('AI chưa trả đủ đánh giá thiết bị.')

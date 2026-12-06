@@ -49,11 +49,14 @@ def materialize_selected_accessories(devices):
             if review.get('blocking') is True and review.get('status') == 'needs_review':
                 sets = None
             quantity = per_set * sets if per_set is not None and sets is not None else None
+            if proposal.get('quantity_basis') == 'per_panel':
+                quantity = per_set
             product = proposal.get('selected_product') or {}
             accessories.append({**proposal, 'assembly_proposal_key': f'component:{component_key}' if component_key else str(proposal.get('category')),
                 'assembly_component_key': component_key,
                 'use_in_quotation': True,
-                'basis': 'user_request', 'included_in_total': True, 'inclusion_status': 'user_selected',
+                'basis': proposal.get('basis') if component_key else 'user_request', 'included_in_total': True,
+                'inclusion_status': 'proposed' if proposal.get('basis') == 'circuit_completion' else 'user_selected',
                 'category': product.get('category') or proposal.get('category'),
                 'quantity_per_assembly': per_set, 'quantity': quantity,
                 'brand': proposal.get('brand') or product.get('brand') or device.get('brand') or '',

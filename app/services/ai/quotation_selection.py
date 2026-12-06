@@ -64,7 +64,7 @@ def select_quotation_devices(devices, preferred_brand=None, rows=None):
         observations.pop('quotation_replacement', None)
         for key, pattern in (
             ('poles', r'(?<!\w)([1-4])\s*P\b'),
-            ('in_a', r'(?<![\w./])(\d+(?:[.,]\d+)?)\s*A\b'),
+            ('in_a', r'(?<![\w./])(\d+(?:[.,]\d+)?)\s*A(?:T\b|\b)'),
             ('icu_ka', r'(?<![\w.])(\d+(?:[.,]\d+)?)\s*k\s*A\b'),
         ):
             if device.get(key) is None and (value := re.search(pattern, str(device.get('spec') or ''), re.I)):

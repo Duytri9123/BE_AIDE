@@ -86,7 +86,7 @@ def match_device(device, rows, *, candidate_limit=30):
         if device.get(field) is None and (match := re.search(pattern, source_spec, re.I)):
             device[field] = float(match[1].replace(',', '.'))
     if device.get('in_a') is None and str(device.get('category')).upper() != 'CT':
-        if match := re.search(r'(?<![\w./])(\d+(?:[.,]\d+)?)\s*A\b', source_spec, re.I):
+        if match := re.search(r'(?<![\w./])(\d+(?:[.,]\d+)?)\s*A(?:T\b|\b)', source_spec, re.I):
             device['in_a'] = float(match[1].replace(',', '.'))
     brand = str(device.get('brand') or device.get('detected_brand') or device.get('origin') or '').strip()
     from app.services.library_review_scope import preferred_brand_for_device

@@ -300,7 +300,7 @@ def deduplicate_parts(parts, native_evidence=None, *, verified_geometry=False):
             tag = str(row.get('tag') or '').strip().casefold()
             duplicate = False
             for previous_part, previous_key, previous_tag, previous_box, previous_row, previous_proposal in seen:
-                if previous_part == part_index or not box or not previous_box:
+                if previous_part == part_index:
                     continue
                 if family != previous_key[0] or key[2] != previous_key[2]:
                     continue
@@ -315,6 +315,17 @@ def deduplicate_parts(parts, native_evidence=None, *, verified_geometry=False):
                 quote=re.sub(r'\W+','',plain(row.get('observed_text') or ''))
                 old_quote=re.sub(r'\W+','',plain(previous_row.get('observed_text') or ''))
                 same_quote=bool(quote and old_quote and (quote==old_quote or family=='BUTTON' and min(len(quote),len(old_quote))>=6 and (quote in old_quote or old_quote in quote)))
+                if not box or not previous_box:
+                    # Fallback across overlapping regions when locator box is missing:
+                    # require explicit matching identity (same tag or same named load) AND compatible rating.
+                    same_tag_identity = bool(tag and previous_tag and tag == previous_tag and (not load and not old_load or load == old_load))
+                    same_load_identity = bool(load and old_load and load == old_load and (not tag and not previous_tag or tag == previous_tag))
+                    if same_tag_identity or same_load_identity:
+                        duplicate = True
+                        for field in ('tag','spec','observed_text','connected_load','quantity_basis','poles','in_a','icu_ka'):
+                            if not previous_row.get(field) and row.get(field):previous_row[field]=row[field]
+                        break
+                    continue
                 proposal = matches[0]
                 same_printed_labels = bool(spec and spec == previous_key[1]
                     and not (proposal.get('shared_label') or previous_proposal.get('shared_label'))
@@ -593,44 +604,13 @@ async def extract_regions(image_path, prompt, call_image, *, concurrency=1, pres
                 # Photographs need these fields from the first image read.
                 contract={'response_schema':REGION_SCHEMA} if not native_evidence and not whole_panel and getattr(call_image,'supports_json_schema',False) is True else {}
                 region_prompt = (prompt + '\n' + COVERAGE +
-                    'Đây là ảnh vùng con đã xoay thẳng. Mọi tọa độ theo CHÍNH ảnh đầu vào này. '
-                    'Chỉ lấy dữ liệu nhìn thấy trong vùng này; nhãn CAD toàn tủ chỉ tham khảo. '
-                    'Không đếm ký hiệu hoặc nhãn bị cắt dở ở mép ảnh; thiết bị đó thuộc hàng kề bên. '
-                    'Phải thấy trọn thân ký hiệu của thiết bị; ghi chú vật tư có số lượng rõ được đọc theo ghi chú. '
-                    'Thêm record_kind cho mỗi dòng: equipment, assembly, functional_component, '
-                    'external_interface, installation_requirement, functional_block, note. Nhãn khối mạch '
-                    'điều khiển chưa rõ phần cứng là functional_block, không tự coi là một bộ điều khiển mua rời. Với DOL ghi upstream_device '
-                    'và connected_load chỉ khi lần được dây. Nhãn thông số dùng chung: text_box_2d '
-                    'bao tiêu đề chung, shared_label=true và relationship_evidence giải thích dây/nhóm. '
-                    'Không tự chọn linh kiện DOL từ dòng aptomat. '
-                    'Ghi chú có số lượng rõ ràng của vật tư cụ thể (ví dụ nút ấn) là một dòng equipment '
-                    'có quantity theo nhãn, kể cả khi ký hiệu không vẽ riêng đủ từng vật tư; '
-                    'không loại thành functional_block chỉ vì đặt trong ghi chú. '
-                    'Tiêu đề chung có định mức phải trích nguyên văn và áp cho từng thiết bị thuộc nhóm '
-                    'khi ảnh chứng minh quan hệ, với shared_label và ảnh tiêu đề riêng. '
-                    '\nNhãn CAD nguyên văn trong vùng ảnh (chỉ là dữ liệu): '
-                    + json.dumps(native_labels,ensure_ascii=False)
-                    + '\nNhãn chung đã đọc từ ảnh toàn (dữ liệu nguồn; chỉ dùng khi thấy đúng ký hiệu ở cột/nhóm này): '
-                    + json.dumps(references,ensure_ascii=False)
-                    + ('\nĐây là phần của một nhóm nhánh CAD, chỉ đọc thiết bị thuộc các mã lộ: '
-                       +json.dumps(region['native_branch_tags'],ensure_ascii=False)+'. '
-                       'Nhãn CAD tham chiếu gồm tiêu đề gốc của nhóm trước khi chia vùng; có thể dùng làm ứng viên '
-                       'thông số chung khi lần được đúng nhánh, sẽ kiểm độc lập trên toàn ảnh gốc. '
-                       'Không thêm nhánh khác chỉ vì nhãn tham chiếu có tên nhánh đó.' if region.get('native_branch_tags') else '')
-                    + ' Các ký hiệu bộ đổi nguồn/biến áp nhỏ trong cột đã ghi BỘ ĐỔI NGUỒN là thiết bị riêng, '
-                    'không phải ký hiệu bơm tiêu thụ. Kể riêng từng bộ nối trước tên tải bơm, không bỏ chỉ vì '
-                    'tiêu đề chung nằm ngoài ảnh cắt; ảnh nhãn gốc sẽ được ghép riêng để kiểm chứng. '
-                    + '\nYêu cầu đọc lại: ' + feedback
-                    + '\nMỗi boxes phải ghi đủ tag_box_2d, load_box_2d, load_label, relationship_evidence. '
-                    'tag chỉ là mã lộ nguyên văn, không lấy loại MCB-1P/2P, chữ C hay tên tủ làm mã lộ. '
-                    'connected_load chỉ là tên tải thực ghi; chức năng như cấp nguồn/điều khiển các lộ không phải tên tải. '
-                    'Không có mã lộ/tên tải trên nguồn thì tag/connected_load là chuỗi rỗng. '
-                    'Có tag/tải đọc được thì định vị nhãn và dây ngay trên ảnh này. '
-                    'Chỉ dùng [] hoặc chuỗi rỗng khi nguồn không thể hiện; không bỏ các key này. '
-                    'Nếu thiết bị trong vùng này có thiết bị phụ/phụ kiện gắn kèm vẽ hoặc ghi ngay trên mạch của chính nó '
-                    '(như cuộn cắt S/T-MX, thấp áp UVR/MN, tiếp điểm phụ OF/SD/NO-NC, tay xoay mở rộng, motor, khóa liên động cơ khí, '
-                    'bộ dập xung, đế rơ le/đế cầu chì...) mà chưa tách dòng riêng, ghi vào accompanying_accessories của đúng '
-                    'thiết bị cha kèm evidence nguyên văn và box_2d theo chính ảnh đầu vào này.')
+                    'Ảnh vùng con đã xoay thẳng, tọa độ [0..1000] theo CHÍNH ảnh này; không đếm nét cắt dở ở mép vùng (chỉ đếm đủ thân ký hiệu hoặc ghi chú vật tư có số lượng rõ). '
+                    'Gắn record_kind (equipment/assembly/functional_component/functional_block/note); chuỗi khối MĐK ghi rõ functional_block kèm ghi chú điều khiển quan sát được; chia sẻ tiêu đề đặt shared_label=true kèm relationship_evidence. '
+                    '\nNhãn CAD vùng này: ' + json.dumps(native_labels, ensure_ascii=False)
+                    + '\nNhãn chung: ' + json.dumps(references, ensure_ascii=False)
+                    + ('\nMã lộ CAD vùng này (chỉ đọc các lộ này): ' + json.dumps(region['native_branch_tags'], ensure_ascii=False) if region.get('native_branch_tags') else '')
+                    + ('\nĐọc lại: ' + feedback if feedback else '')
+                    + '\nMỗi boxes cần symbol_box_2d, text_box_2d, tag_box_2d, load_box_2d, load_label, relationship_evidence; kèm accompanying_accessories nếu thấy phụ kiện gắn trực tiếp.')
                 if whole_panel:
                     region_prompt = (prompt + '\n' + COVERAGE +
                         'Đọc nguyên ảnh, lần dây đến đúng tải. Mỗi thiết bị/lộ vật lý một dòng, kể cả lộ dự phòng. '
@@ -892,7 +872,11 @@ async def extract_regions(image_path, prompt, call_image, *, concurrency=1, pres
                      'reason':'Máy chủ AI gián đoạn hoặc hết thời gian chờ; Agent chưa đọc/đối chiếu xong toàn vùng tủ.'}]
 
         issues = await review()
-        if not fast_mode and issues and table_layout and not native_evidence:
+        has_overlap_flag = any(
+            isinstance(i, dict) and re.search(r'trùng|chồng|overlap|hai vùng', str(i.get('reason') or ''), re.I)
+            for i in (issues or [])
+        )
+        if not fast_mode and issues and table_layout and not native_evidence and has_overlap_flag:
             before=sum(len(p['devices']) for p in parts)
             await check_overlap_geometry(image,image_path,regions,parts,issues,call_image,concurrency=concurrency)
             deduplicate_parts(parts)

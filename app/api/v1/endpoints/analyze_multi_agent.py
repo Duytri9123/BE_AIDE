@@ -24,7 +24,9 @@ except ImportError:
     QuotationTemplate = None
 
 from app.schemas.ai import AnalyzeStartRequest
-from app.services.ai.multi_agent_orchestrator import MultiAgentOrchestrator
+from app.services.ai.agent_configuration import load_agent_configuration
+from app.services.ai.multi_agent_orchestrator import AgentRole, MultiAgentOrchestrator
+from app.services.ai.vision_analyzer import VisionAnalyzerService
 from app.core.config import settings
 from app.core.logging_config import get_logger
 
@@ -53,7 +55,11 @@ async def start_multi_agent_analysis(
     logger.info(f"Starting multi-agent analysis for project {request.project_id}")
     
     # 1. Load project
-    proj_stmt = select(Project).where(Project.id == request.project_id)
+    proj_stmt = select(Project).where(
+        Project.id == request.project_id,
+        Project.user_id == current_user.id,
+        Project.deleted_at.is_(None),
+    )
     proj_res = await db.execute(proj_stmt)
     project = proj_res.scalar_one_or_none()
     if not project:
@@ -69,10 +75,12 @@ async def start_multi_agent_analysis(
             ~ProjectFile.filename.like("BanVe_%"),
             ~ProjectFile.filename.like("PhacThao_%")
         )
-    files_res = await db.execute(files_stmt)
+    files_res = await db.execute(files_stmt.order_by(ProjectFile.id))
     project_files = files_res.scalars().all()
     if not project_files and not request.file_id:
-        all_res = await db.execute(select(ProjectFile).where(ProjectFile.project_id == request.project_id))
+        all_res = await db.execute(
+            select(ProjectFile).where(ProjectFile.project_id == request.project_id).order_by(ProjectFile.id)
+        )
         project_files = all_res.scalars().all()
     
     if not project_files:
@@ -96,14 +104,24 @@ async def start_multi_agent_analysis(
     
     # 3. Load AI connection (Connection Pool - Priority ordered)
     from app.services.ai.connection_pool import ConnectionPoolService
+    configuration, _ = await load_agent_configuration(db)
     all_connections = await ConnectionPoolService.get_ordered_connections(db)
+    if configuration.connection_id:
+        all_connections = [connection for connection in all_connections
+                           if str(connection.id) == configuration.connection_id]
     active_ai = all_connections[0] if all_connections else None
     
     if not active_ai:
         raise HTTPException(
             status_code=400,
-            detail="Chưa cấu hình AI Provider. Vui lòng cấu hình trong Admin."
+            detail="Kết nối đọc ảnh hiện không khả dụng. Kiểm tra cấu hình trong Quản lý agent."
         )
+
+    async def read_image(**kwargs):
+        response, _ = await ConnectionPoolService.call_with_fallback(
+            db, all_connections, VisionAnalyzerService.analyze_image, **kwargs
+        )
+        return response
     
     # 4. Load templates (optional)
     cad_template = None
@@ -140,14 +158,18 @@ async def start_multi_agent_analysis(
             image_path=image_file.file_path,
             project_name=project.name,
             cad_templates=[cad_template.template_data] if cad_template else None,
-            quotation_template=quotation_template.template_structure if quotation_template else None
+            quotation_template=quotation_template.template_structure if quotation_template else None,
+            enabled_agents=configuration.enabled_agents,
+            vision_call=read_image,
         )
     except Exception as e:
         logger.error(f"Multi-agent orchestration failed: {str(e)}")
         raise HTTPException(
             status_code=500,
-            detail=f"Lỗi trong quá trình phân tích: {str(e)}"
+            detail="Luồng multi-agent gặp lỗi trong quá trình phân tích."
         )
+    if AgentRole.VISION_EXTRACTOR not in result.completed_agents:
+        raise HTTPException(status_code=502, detail="Agent đọc ảnh không hoàn thành. Kiểm tra kết nối và mô hình đọc ảnh.")
     
     # 6. Deduct tokens
     tokens_used = getattr(result, "total_tokens_used", None)
@@ -176,7 +198,8 @@ async def start_multi_agent_analysis(
         "analysis_result": {
             "complexity": None,
             "total_iterations": result.iteration + 1,
-            "final_confidence": result.confidence_score,
+            "final_confidence": result.confidence_score if AgentRole.QUALITY_CHECKER in result.completed_agents else None,
+            "completed_agents": list(dict.fromkeys(role.value for role in result.completed_agents)),
             "device_count": len(result.devices),
             "panel_count": len(result.panels),
             "devices": result.devices,

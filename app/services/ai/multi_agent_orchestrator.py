@@ -3,7 +3,7 @@ Multi-Agent Orchestrator cho BOM Extraction
 Sử dụng nhiều agent chuyên biệt chạy iteratively để cải thiện kết quả
 """
 import logging
-from typing import List, Dict, Optional, Tuple
+from typing import Awaitable, Callable, List, Dict, Optional, Tuple
 from dataclasses import dataclass, field
 from enum import Enum
 
@@ -116,7 +116,10 @@ class MultiAgentOrchestrator:
         project_name: str,
         catalog_data: Optional[Dict] = None,
         cad_templates: Optional[List[Dict]] = None,
-        quotation_template: Optional[Dict] = None
+        quotation_template: Optional[Dict] = None,
+        *,
+        enabled_agents: frozenset[str] | None = None,
+        vision_call: Callable[..., Awaitable[str]] | None = None,
     ) -> ExtractionState:
         """
         Main orchestration flow - chạy các agents theo sequence
@@ -132,6 +135,8 @@ class MultiAgentOrchestrator:
             ExtractionState với kết quả cuối cùng sau các iterations
         """
         state = ExtractionState()
+        def enabled(role: AgentRole) -> bool:
+            return enabled_agents is None or role.value in enabled_agents
         
         with LogContext(project_name=project_name, image_path=image_path):
             logger.info(f"Starting multi-agent orchestration, max_iterations={self.max_iterations}")
@@ -143,19 +148,20 @@ class MultiAgentOrchestrator:
                 # Step 1: Vision Extraction (hoặc re-extraction với feedback)
                 if iteration == 0 or state.confidence_score < self.confidence_threshold:
                     state = await self._run_vision_extractor(
-                        state, image_path, project_name
+                        state, image_path, project_name, vision_call
                     )
                 
                 # Step 2: Spec Validation
-                if AgentRole.VISION_EXTRACTOR in state.completed_agents:
+                extracted = AgentRole.VISION_EXTRACTOR in state.completed_agents
+                if extracted and enabled(AgentRole.SPEC_VALIDATOR):
                     state = await self._run_spec_validator(state)
                 
                 # Step 3: Catalog Matching
-                if AgentRole.SPEC_VALIDATOR in state.completed_agents:
+                if extracted and enabled(AgentRole.CATALOG_MATCHER):
                     state = await self._run_catalog_matcher(state, catalog_data or {})
                 
                 # Step 4: Quality Check
-                if AgentRole.CATALOG_MATCHER in state.completed_agents:
+                if extracted and enabled(AgentRole.QUALITY_CHECKER):
                     state = await self._run_quality_checker(state)
                     
                     # Nếu đạt confidence threshold → proceed to final steps
@@ -171,6 +177,8 @@ class MultiAgentOrchestrator:
                             f"Confidence below threshold: {state.confidence_score:.2f} < {self.confidence_threshold}",
                             extra={"iteration": iteration}
                         )
+                elif extracted:
+                    break
             
             # Final Steps: Build outputs
             # Step 4.5: Detect multiple panels
@@ -188,7 +196,7 @@ class MultiAgentOrchestrator:
             )
             
             # Step 5: Quotation Building
-            if quotation_template:
+            if quotation_template and AgentRole.VISION_EXTRACTOR in state.completed_agents:
                 if len(state.panels) == 1:
                     # Single panel → 1 quotation
                     state = await self._run_quotation_builder(
@@ -201,7 +209,7 @@ class MultiAgentOrchestrator:
                     )
             
             # Step 6: CAD Generation
-            if cad_templates:
+            if cad_templates and AgentRole.VISION_EXTRACTOR in state.completed_agents:
                 state = await self._run_cad_generator(
                     state, project_name, cad_templates
                 )
@@ -222,7 +230,8 @@ class MultiAgentOrchestrator:
         self,
         state: ExtractionState,
         image_path: str,
-        project_name: str
+        project_name: str,
+        vision_call: Callable[..., Awaitable[str]] | None = None,
     ) -> ExtractionState:
         """
         Agent 1: Vision Extractor
@@ -238,13 +247,13 @@ class MultiAgentOrchestrator:
         
         try:
             # Call AI Vision API
-            response = await VisionAnalyzerService.analyze_image(
-                image_path=image_path,
-                prompt=prompt,
-                provider=self.provider,
-                api_key=self.api_key,
-                model=self.model
-            )
+            if vision_call is not None:
+                response = await vision_call(image_path=image_path, prompt=prompt)
+            else:
+                response = await VisionAnalyzerService.analyze_image(
+                    image_path=image_path, prompt=prompt, provider=self.provider,
+                    api_key=self.api_key, model=self.model,
+                )
             
             # Parse response
             from app.services.ai.response_parser import ResponseParserService

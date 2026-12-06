@@ -120,8 +120,9 @@ def cad_transcript(evidence, max_chars=55000):
 def signature(text):
     text=plain(text).replace(',', '.')
     result={}
-    for value,unit in re.findall(r'(?<![\w.])(\d+(?:\.\d+)?)\s*(KA|MA|A|V|KV|P)(?!\w)',text):
-        result.setdefault(unit,set()).add(float(value))
+    for value,unit in re.findall(r'(?<![\w.])(\d+(?:\.\d+)?)\s*(KA|MA|AT|A|V|KV|P)(?!\w)',text):
+        canonical_unit = 'A' if unit == 'AT' else unit
+        result.setdefault(canonical_unit,set()).add(float(value))
     return result
 
 
