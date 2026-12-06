@@ -9,11 +9,12 @@
   .gemini-routing-form { padding: 4px 10px; border: 1px solid var(--admin-border); border-radius: 10px; background: var(--admin-bg); }
   .gemini-rows { display: grid; gap: 0; border-top: 1px solid var(--admin-border); }
   .gemini-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--admin-border); overflow-wrap: anywhere; }
-  .gemini-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; }
-  .gemini-model { display: flex; flex-direction: column; justify-content: space-between; gap: 12px; padding: 14px; border: 1px solid var(--admin-border); border-radius: 10px; background: var(--admin-card-bg); overflow-wrap: anywhere; }
+  .gemini-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 10px; }
+  .gemini-model { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border: 1px solid var(--admin-border); border-radius: 10px; background: var(--admin-card-bg); min-width: 0; }
+  .gemini-model-info { min-width: 0; flex: 1; }
   .gemini-model-info .provider-model-heading code { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-  .gemini-model-actions { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
-  .gemini-model-actions .btn { white-space: nowrap; font-size: 12px; padding: 4px 10px; }
+  .gemini-model-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  .btn-icon-only { width: 30px; height: 30px; padding: 0 !important; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; }
   .gemini-add-model summary { list-style: none; cursor: pointer; }
   .gemini-add-model summary::-webkit-details-marker { display: none; }
   .gemini-add-model-form { padding: 14px; border: 1px dashed var(--admin-border); border-radius: 10px; background: var(--admin-bg); }

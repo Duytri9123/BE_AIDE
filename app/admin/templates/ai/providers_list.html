@@ -80,12 +80,13 @@
               <div class="flex-grow-1">
                 <h5 class="fw-bold mb-1 text-dark" style="font-size: 15.5px;">{{ row.name }}</h5>
                 <div class="d-flex align-items-center gap-2">
+                  {% set provider_url = gemini_management_url.include_query_params(provider=row.id) if gemini_management_url else '/admin/ai-connection/list?search=' ~ row.id %}
                   {% if conn_count > 0 %}
-                    <a href="/admin/ai-connection/list?search={{ row.id }}" class="badge text-decoration-none fw-bold d-inline-flex align-items-center gap-1.5" style="background:#d1fae5;color:#065f46;font-size: 11px; padding: 3px 8px; border-radius: 6px;">
+                    <a href="{{ provider_url }}" class="badge text-decoration-none fw-bold d-inline-flex align-items-center gap-1.5" style="background:#d1fae5;color:#065f46;font-size: 11px; padding: 3px 8px; border-radius: 6px;">
                       <i class="fa-solid fa-link"></i> <span>{{ conn_count }} kết nối</span>
                     </a>
                   {% else %}
-                    <a href="/admin/ai-connection/list?search={{ row.id }}" class="badge text-decoration-none fw-semibold d-inline-flex align-items-center gap-1.5" style="background:#f1f5f9;color:#64748b;font-size: 11px; padding: 3px 8px; border-radius: 6px;">
+                    <a href="{{ provider_url }}" class="badge text-decoration-none fw-semibold d-inline-flex align-items-center gap-1.5" style="background:#f1f5f9;color:#64748b;font-size: 11px; padding: 3px 8px; border-radius: 6px;">
                       <i class="fa-solid fa-link-slash opacity-50"></i> <span>0 kết nối</span>
                     </a>
                   {% endif %}

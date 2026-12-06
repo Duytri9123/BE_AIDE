@@ -1,13 +1,13 @@
 {% from "ai/provider_icon_macros.html" import ai_icon, provider_logo with context %}
-{% macro action(name, label, css='btn-outline-secondary', connection='', model='', enabled='') %}
+{% macro action(name, label, css='btn-outline-secondary', connection='', model='', enabled='', icon_only=False) %}
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf }}">
     <input type="hidden" name="action" value="{{ name }}">
     {% if connection %}<input type="hidden" name="connection" value="{{ connection }}">{% endif %}
     {% if model %}<input type="hidden" name="model" value="{{ model }}">{% endif %}
     {% if enabled %}<input type="hidden" name="enabled" value="{{ enabled }}">{% endif %}
-    {% set icon = {'sync':'refresh','test':'test','test_all':'test','test_model':'test'}.get(name) %}
-    <button type="submit" class="btn btn-sm {{ css }}">{% if icon %}{{ ai_icon(icon) }}{% endif %} {{ label }}</button>
+    {% set icon = {'sync':'refresh','test':'test','test_all':'test','test_model':'test','toggle_model':'power','toggle_connection':'power'}.get(name) %}
+    <button type="submit" class="btn btn-sm {{ css }}{% if icon_only %} btn-icon-only{% endif %}" title="{{ label }}" aria-label="{{ label }}">{% if icon %}{{ ai_icon(icon) }}{% endif %}{% if not icon_only %} <span>{{ label }}</span>{% endif %}</button>
   </form>
 {% endmacro %}
 
@@ -15,11 +15,11 @@
     {% if not fragment %}<header class="connection-header">
       <div class="connection-heading">
         <span class="connection-emblem" aria-hidden="true">{{ provider_logo(provider.id, 28) }}</span>
-        <div><h1 id="gemini-title">{{ provider.name }}</h1><p>{{ connections|length }} kết nối</p></div>
+        <div><h1 id="gemini-title" class="text-nowrap">{{ provider.name }}</h1><p>{{ connections|length }} kết nối</p></div>
       </div>
       <div class="gemini-actions">
-        <a class="btn btn-outline-secondary" href="{{ url_for('admin:list', identity='ai-provider') }}">Nhà cung cấp</a>
-        {% if provider.id == "google" %}<a class="btn btn-outline-primary" href="https://aistudio.google.com/app/apikey">Lấy API key</a>{% endif %}
+        <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('admin:list', identity='ai-provider') }}"><i class="fa-solid fa-arrow-left me-1" aria-hidden="true"></i>Nhà cung cấp</a>
+        {% if provider.id == "google" %}<a class="btn btn-sm btn-outline-primary" href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">{{ ai_icon('external') }} Lấy API key</a>{% endif %}
       </div>
     </header>{% endif %}
   <section class="connection-editor" aria-label="{{ provider.name }}">
@@ -64,15 +64,21 @@
               </p>
             </div>
             <div class="gemini-actions">
-              {% if can_sync %}{{ action('sync', 'Đồng bộ model', connection=connection.id) }}{% endif %}
-              {{ action('test', 'Kiểm tra', connection=connection.id) }}
-              {{ action('toggle_connection', 'Tắt' if connection.is_active else 'Bật', connection=connection.id, enabled='0' if connection.is_active else '1') }}
-              <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('admin:edit', identity='ai-connection', pk=connection.id) }}?provider={{ provider.id|urlencode }}">Sửa</a>
+              {% if can_sync %}{{ action('sync', 'Đồng bộ model', connection=connection.id, icon_only=True) }}{% endif %}
+              {{ action('test', 'Kiểm tra kết nối', connection=connection.id, icon_only=True) }}
+              <a class="btn btn-sm btn-outline-secondary btn-icon-only" href="{{ url_for('admin:edit', identity='ai-connection', pk=connection.id) }}?provider={{ provider.id|urlencode }}" title="Sửa" aria-label="Sửa"><i class="fa-regular fa-pen-to-square" aria-hidden="true"></i></a>
               <form method="post" onsubmit="return confirm('Xóa kết nối {{ connection.name }}?');">
                 <input type="hidden" name="csrf_token" value="{{ csrf }}">
                 <input type="hidden" name="action" value="delete_connection">
                 <input type="hidden" name="connection" value="{{ connection.id }}">
-                <button type="submit" class="btn btn-sm btn-outline-danger">Xóa</button>
+                <button type="submit" class="btn btn-sm btn-outline-danger btn-icon-only" title="Xóa" aria-label="Xóa"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button>
+              </form>
+              <form method="post" class="form-check form-switch m-0 ms-1" title="{{ 'Đang bật — bấm để tắt' if connection.is_active else 'Đang tắt — bấm để bật' }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf }}">
+                <input type="hidden" name="action" value="toggle_connection">
+                <input type="hidden" name="connection" value="{{ connection.id }}">
+                <input type="hidden" name="enabled" value="{{ '0' if connection.is_active else '1' }}">
+                <input class="form-check-input m-0" type="checkbox" role="switch" aria-label="{{ 'Tắt' if connection.is_active else 'Bật' }}" {% if connection.is_active %}checked{% endif %} onchange="this.form.submit()">
               </form>
             </div>
           </div>
@@ -95,29 +101,34 @@
     <div class="gemini-body">
       <div class="gemini-actions">
         {% if provider.id == "google" %}
-          <label for="gemini-thinking">Thinking khi kiểm tra</label>
-          <select id="gemini-thinking" data-provider-thinking class="form-select w-auto">
+          <label for="gemini-thinking" class="small text-muted mb-0">Thinking</label>
+          <select id="gemini-thinking" data-provider-thinking class="form-select form-select-sm w-auto">
             {% for value, label in [('auto','Auto'),('low','Low'),('medium','Medium'),('high','High'),('xhigh','Xhigh'),('minimal','Minimal')] %}
               <option value="{{ value }}"{% if thinking == value %} selected{% endif %}>{{ label }}</option>
             {% endfor %}
           </select>
         {% endif %}
-        {% if provider.id == "google" %}<a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Lấy API key</a>{% endif %}
       </div>
       <div class="gemini-grid">
         {% for model in models if model.is_active %}
-          <article class="gemini-model">
+          <article class="gemini-model gemini-model-pill">
             <div class="gemini-model-info">
               <div class="provider-model-heading">
                 {{ ai_icon('model') }}
                 <code title="{{ model.model_key }}">{{ model.model_key }}</code>
               </div>
-              <p class="connection-help mb-0">{{ model.label }} · <span class="provider-status provider-status-on">Đang bật</span></p>
+              <p class="connection-help mb-0 text-truncate" title="{{ model.label }}">{{ model.label }}</p>
             </div>
             <div class="gemini-model-actions">
-              {{ action('test_model', 'Kiểm tra', model=model.id) }}
-              <button type="button" class="btn btn-sm btn-outline-secondary" data-model-copy="{{ model.model_key }}" title="Sao chép mã">{{ ai_icon('copy') }} <span>Sao chép</span></button>
-              {{ action('toggle_model', 'Tắt', css='btn-outline-danger', model=model.id, enabled='0') }}
+              {{ action('test_model', 'Kiểm tra model', model=model.id, icon_only=True) }}
+              <button type="button" class="btn btn-sm btn-outline-secondary btn-icon-only" data-model-copy="{{ model.model_key }}" title="Sao chép mã" aria-label="Sao chép mã">{{ ai_icon('copy') }}<span class="visually-hidden">Sao chép</span></button>
+              <form method="post" title="Tắt model">
+                <input type="hidden" name="csrf_token" value="{{ csrf }}">
+                <input type="hidden" name="action" value="toggle_model">
+                <input type="hidden" name="model" value="{{ model.id }}">
+                <input type="hidden" name="enabled" value="0">
+                <button type="submit" class="btn btn-sm btn-outline-danger btn-icon-only" aria-label="Tắt model"><i class="fa-solid fa-ban" aria-hidden="true"></i></button>
+              </form>
             </div>
           </article>
         {% else %}<p class="connection-help">Chưa có model đang bật.</p>{% endfor %}
