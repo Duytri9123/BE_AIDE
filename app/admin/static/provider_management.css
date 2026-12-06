@@ -25,6 +25,7 @@
   .gemini-models-flow { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; }
   .gemini-model-chip { display: inline-flex; align-items: center; gap: 10px; min-height: 54px; padding: 8px 12px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; transition: border-color .15s ease, background .15s ease, box-shadow .15s ease; }
   .gemini-model-chip:hover { border-color: #93c5fd; background: #f8faff; box-shadow: 0 2px 8px rgba(37, 99, 235, .07); }
+  .gemini-model-chip.is-failed { border-color: #fca5a5; background: #fef2f2; }
   .gemini-model-bot { font-size: 18px; color: #1e293b; flex-shrink: 0; display: grid; place-items: center; }
   .gemini-model-meta { display: grid; gap: 2px; min-width: 0; }
   .gemini-model-meta code { font-size: 12.5px; background: #f3f0ea; color: #334155; padding: 1px 7px; border-radius: 5px; font-weight: 600; white-space: nowrap; }

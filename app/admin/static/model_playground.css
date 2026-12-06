@@ -1,12 +1,32 @@
-.playground-editor { margin-bottom: 20px; overflow: hidden; }
-.playground-header { gap: 14px; }
+.playground-editor,
+.agent-config-editor {
+  width: 100%;
+  max-width: none !important;
+  margin-bottom: 20px;
+  overflow: hidden;
+}
+
+.playground-header { gap: 14px; flex-wrap: wrap; }
 .playground-emblem { background: linear-gradient(135deg, #2563eb, #4f46e5); color: #fff; }
-.playground-header-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.playground-select-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.playground-select-group .form-select { min-width: 170px; max-width: 240px; border-radius: 8px; font-size: 13px; }
+.playground-header-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.playground-ctrl {
+  height: 36px !important;
+  min-height: 36px !important;
+  border-radius: 9px !important;
+  font-size: 13px !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+select.playground-ctrl { min-width: 175px; max-width: 240px; }
 
 .playground-thread {
-  min-height: 240px;
+  min-height: 260px;
   max-height: 440px;
   overflow-y: auto;
   display: flex;
@@ -45,12 +65,12 @@
   flex-direction: row-reverse;
 }
 .playground-avatar {
-  flex: 0 0 30px;
-  height: 30px;
-  border-radius: 8px;
+  flex: 0 0 32px;
+  height: 32px;
+  border-radius: 9px;
   display: grid;
   place-items: center;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   background: #e2e8f0;
   color: #334155;
@@ -65,6 +85,7 @@
   border: 1px solid #c7d2fe;
 }
 .playground-bubble {
+  min-width: 90px;
   padding: 10px 14px;
   border: 1px solid var(--admin-border);
   border-radius: 12px;
@@ -82,7 +103,7 @@
   gap: 10px;
   margin-bottom: 4px;
 }
-.playground-bubble-head strong { font-size: 12px; color: #475569; }
+.playground-bubble-head strong { font-size: 12px; color: #475569; white-space: nowrap; }
 .playground-bubble p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13.5px; line-height: 1.55; color: #0f172a; }
 .playground-copy-btn {
   border: 0;
@@ -94,35 +115,92 @@
 }
 .playground-copy-btn:hover { color: #2563eb; }
 
+/* Modern Chat Composer */
 .playground-composer {
-  padding: 14px var(--editor-padding);
+  padding: 16px var(--editor-padding);
   background: var(--admin-card-bg);
 }
-.playground-input-wrap {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 10px;
-  align-items: end;
+.playground-composer-box {
+  border: 1px solid #cbd5e1;
+  border-radius: 14px;
+  background: #fff;
+  padding: 12px 14px 10px;
+  transition: border-color .15s ease, box-shadow .15s ease;
 }
-.playground-input-wrap textarea {
+.playground-composer-box:focus-within {
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, .12);
+}
+.playground-textarea {
+  width: 100%;
+  border: 0;
+  outline: 0;
   resize: none;
-  min-height: 42px;
-  max-height: 140px;
-  border-radius: 10px;
-  padding: 10px 14px;
+  background: transparent;
+  min-height: 44px;
+  max-height: 150px;
   font-size: 13.5px;
+  line-height: 1.5;
+  color: #0f172a;
 }
-.playground-send-btn {
+.playground-composer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #f1f5f9;
+}
+.playground-composer-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.playground-plus-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #475569;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.playground-plus-btn:hover { background: #e2e8f0; color: #0f172a; }
+.playground-active-model-pill {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 42px;
-  padding-inline: 16px;
-  border-radius: 10px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  font-size: 12px;
   font-weight: 600;
+  color: #334155;
 }
+.playground-send-circle {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 0;
+  background: #2563eb;
+  color: #fff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background .15s ease, opacity .15s ease;
+}
+.playground-send-circle:disabled { opacity: .45; cursor: not-allowed; }
+.playground-send-circle:not(:disabled):hover { background: #1d4ed8; }
 
 /* Usage & Analytics (9Router style) */
+.usage-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 18px var(--editor-padding) 0;
+}
 .usage-tabs {
   display: inline-flex;
   padding: 3px;
@@ -146,7 +224,7 @@
   box-shadow: 0 1px 3px rgba(15, 23, 42, .08);
 }
 
-.playground-usage-body { padding: 20px var(--editor-padding); display: grid; gap: 18px; }
+.playground-usage-body { padding: 18px var(--editor-padding) 22px; display: grid; gap: 18px; }
 .playground-metrics {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -171,7 +249,7 @@
 
 .playground-usage-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
   gap: 16px;
 }
 .usage-panel-box {
@@ -185,19 +263,20 @@
   font-weight: 700;
   letter-spacing: .04em;
   color: #64748b;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 .usage-flow-canvas {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 14px;
-  min-height: 220px;
-  padding: 16px;
+  gap: 0;
+  min-height: 250px;
+  padding: 20px;
   border-radius: 10px;
   background: radial-gradient(#e2e8f0 1px, transparent 1px) 0 0 / 16px 16px #fafafa;
 }
+.usage-flow-lines { width: 120px; height: 34px; display: block; }
 .usage-router-hub {
   padding: 8px 18px;
   border-radius: 10px;
@@ -220,7 +299,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  min-width: 140px;
+  min-width: 145px;
   padding: 8px 12px;
   border-radius: 10px;
   border: 1px solid #e2e8f0;

@@ -2,24 +2,28 @@
   const panel = document.querySelector('.gemini-page');
   if (!panel) return;
   const thinking = panel.querySelector('[data-provider-thinking]');
+  function syncThinkingModelLabels() {
+    if (!thinking) return;
+    const mode = thinking.value;
+    panel.querySelectorAll('[data-model-chip]').forEach(chip => {
+      if (chip.dataset.providerId !== 'google') return;
+      const base = chip.dataset.modelKey;
+      const formatted = mode === 'auto' ? `gemini/${base}` : `gemini/${base}(${mode})`;
+      const code = chip.querySelector('[data-model-code]');
+      const copyBtn = chip.querySelector('[data-model-copy]');
+      if (code) { code.textContent = formatted; code.title = formatted; }
+      if (copyBtn) copyBtn.dataset.modelCopy = formatted;
+    });
+  }
+  thinking?.addEventListener('change', syncThinkingModelLabels);
+  syncThinkingModelLabels();
   panel.addEventListener('submit', event => {
-    const action = event.target.elements.action?.value || '';
-    if (thinking && action.startsWith('test')) {
-      const input = document.createElement('input');
-      input.type = 'hidden';
-      input.name = 'thinking';
-      input.value = thinking.value;
-      event.target.append(input);
-    }
-    if (action.startsWith('test') || action === 'sync') {
-      const btn = event.target.querySelector('button[type="submit"]');
-      if (btn) {
-        btn.disabled = true;
-        if (btn.classList.contains('btn-icon-only')) {
-          btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>';
-        }
-      }
-    }
+    if (!thinking || !event.target.elements.action?.value.startsWith('test')) return;
+    const input = document.createElement('input');
+    input.type = 'hidden';
+    input.name = 'thinking';
+    input.value = thinking.value;
+    event.target.append(input);
   });
 
   panel.addEventListener('click', async event => {

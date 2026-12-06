@@ -139,15 +139,27 @@
 
       <div class="gemini-models-flow">
         {% for model in models if model.is_active %}
-          <article class="gemini-model-chip">
-            <div class="gemini-model-bot" aria-hidden="true">{{ ai_icon('model') }}</div>
+          {% set failed_model = checks|selectattr('1', 'equalto', model.model_key)|rejectattr('2')|list|length > 0 %}
+          {% set display_code = ('gemini/' ~ model.model_key ~ ('(' ~ thinking ~ ')' if thinking != 'auto' else '')) if provider.id == 'google' else (provider.id ~ '/' ~ model.model_key) %}
+          <article class="gemini-model-chip{% if failed_model %} is-failed{% endif %}" data-model-chip data-provider-id="{{ provider.id }}" data-model-key="{{ model.model_key }}">
+            <div class="gemini-model-bot" aria-hidden="true">
+              {% if failed_model %}
+                <i class="fa-regular fa-circle-xmark text-danger"></i>
+              {% else %}
+                {{ ai_icon('model') }}
+              {% endif %}
+            </div>
             <div class="gemini-model-meta">
-              <code title="{{ model.model_key }}">{{ model.model_key }}</code>
-              <span class="gemini-model-sub" title="{{ model.label }}">{{ model.label }}</span>
+              <code data-model-code title="{{ display_code }}">{{ display_code }}</code>
+              <span class="gemini-model-sub" title="{{ model.label }}">
+                <span>{{ model.label }}</span>
+                <i class="fa-regular fa-eye ms-1 opacity-75" title="Vision"></i>
+                <i class="fa-solid fa-brain ms-1 opacity-75" title="Thinking"></i>
+              </span>
             </div>
             <div class="gemini-model-actions">
-              {{ action('test_model', 'Kiểm tra model', model=model.id, icon_only=True) }}
-              <button type="button" class="btn btn-sm btn-icon-ghost" data-model-copy="{{ model.model_key }}" title="Sao chép mã" aria-label="Sao chép mã">{{ ai_icon('copy') }}<span class="visually-hidden">Sao chép</span></button>
+              <span class="gemini-hover-only">{{ action('test_model', 'Kiểm tra model', model=model.id, icon_only=True) }}</span>
+              <button type="button" class="btn btn-sm btn-icon-ghost" data-model-copy="{{ display_code }}" title="Sao chép mã" aria-label="Sao chép mã">{{ ai_icon('copy') }}<span class="visually-hidden">Sao chép</span></button>
               <form method="post" class="gemini-hover-only" title="Tắt model">
                 <input type="hidden" name="csrf_token" value="{{ csrf }}">
                 <input type="hidden" name="action" value="toggle_model">

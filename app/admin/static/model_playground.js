@@ -12,6 +12,7 @@
   const status = chat.querySelector('[data-chat-status]');
   const send = form.querySelector('button[type=submit]');
   const clear = chat.querySelector('[data-clear-chat]');
+  const modelPill = chat.querySelector('[data-active-model-pill] span');
   const history = [];
   let busy = false;
 
@@ -20,6 +21,9 @@
     connection.disabled = busy;
     model.disabled = busy || !connection.value;
     clear.disabled = busy;
+    if (modelPill) {
+      modelPill.textContent = model.value ? model.value : 'Chưa chọn model';
+    }
   }
 
   function formatRelativeTime(iso) {
@@ -173,6 +177,13 @@
     refreshControls();
   });
   clear.addEventListener('click', () => { resetChat(); message.focus(); });
+  chat.querySelectorAll('[data-quick-prompt]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      message.value = btn.dataset.quickPrompt || '';
+      message.dispatchEvent(new Event('input'));
+      message.focus();
+    });
+  });
   message.addEventListener('keydown', event => {
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
@@ -201,7 +212,10 @@
         body: JSON.stringify({connection_id: connection.value, model: model.value, messages: tail})
       });
       const data = await response.json();
-      if (data.usage) renderUsage(data.usage);
+      if (data.usage) {
+        latestUsage = data.usage;
+        renderUsage(filterByRange(latestUsage, activeRange));
+      }
       if (!response.ok) throw new Error(data.error || 'Yêu cầu thất bại.');
       appendMessage('assistant', data.reply);
       history.push(turn, {role: 'assistant', text: data.reply.slice(0, 6000)});
@@ -231,10 +245,46 @@
     });
   });
 
+  let latestUsage = JSON.parse(analytics.querySelector('[data-playground-usage]').textContent);
+  let activeRange = 'today';
+
+  function filterByRange(usage, range) {
+    if (!usage || !Array.isArray(usage.recent) || range === 'all') return usage;
+    const now = Date.now();
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    const cutoff = {
+      today: startOfToday.getTime(),
+      '24h': now - 24 * 3600 * 1000,
+      '7d': now - 7 * 24 * 3600 * 1000,
+      '30d': now - 30 * 24 * 3600 * 1000,
+    }[range] ?? 0;
+    const filtered = usage.recent.filter(item => new Date(item.time).getTime() >= cutoff);
+    const providers = {};
+    for (const item of filtered) providers[item.provider] = (providers[item.provider] || 0) + 1;
+    return {
+      requests: filtered.length,
+      input: filtered.reduce((s, r) => s + (r.input || 0), 0),
+      cached: filtered.reduce((s, r) => s + (r.cached || 0), 0),
+      output: filtered.reduce((s, r) => s + (r.output || 0), 0),
+      errors: filtered.filter(r => !r.success).length,
+      providers: Object.entries(providers).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])),
+      recent: filtered,
+    };
+  }
+
+  analytics?.querySelectorAll('[data-usage-range]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      activeRange = btn.dataset.usageRange;
+      analytics.querySelectorAll('[data-usage-range]').forEach(el => el.classList.toggle('active', el === btn));
+      renderUsage(filterByRange(latestUsage, activeRange));
+    });
+  });
+
   if (choices.length > 0 && !connection.value) {
     connection.value = choices[0].id;
     populateModels();
   }
-  renderUsage(JSON.parse(analytics.querySelector('[data-playground-usage]').textContent));
+  renderUsage(filterByRange(latestUsage, activeRange));
   refreshControls();
 })();
