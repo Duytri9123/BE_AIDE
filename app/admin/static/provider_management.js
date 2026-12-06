@@ -17,13 +17,60 @@
   }
   thinking?.addEventListener('change', syncThinkingModelLabels);
   syncThinkingModelLabels();
-  panel.addEventListener('submit', event => {
-    if (!thinking || !event.target.elements.action?.value.startsWith('test')) return;
-    const input = document.createElement('input');
-    input.type = 'hidden';
-    input.name = 'thinking';
-    input.value = thinking.value;
-    event.target.append(input);
+  panel.addEventListener('submit', async event => {
+    const form = event.target;
+    const actionVal = form.elements.action?.value || '';
+    if (!actionVal.startsWith('test')) return;
+    event.preventDefault();
+    const btn = form.querySelector('button[type="submit"]');
+    const origHtml = btn ? btn.innerHTML : '';
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>';
+    }
+    const fd = new FormData(form);
+    if (thinking) fd.set('thinking', thinking.value);
+    try {
+      const resp = await fetch(window.location.href, {
+        method: 'POST',
+        headers: {'X-Requested-With': 'fetch'},
+        body: fd,
+      });
+      const data = await resp.json();
+      let box = panel.querySelector('[data-check-results]');
+      if (!box) {
+        box = document.createElement('div');
+        box.setAttribute('role', 'status');
+        box.setAttribute('data-check-results', '');
+        box.className = 'alert alert-light border mb-0';
+        const targetBody = panel.querySelector('.gemini-body');
+        if (targetBody) targetBody.append(box);
+      }
+      if (!resp.ok || data.error) {
+        box.className = 'alert alert-danger mb-0';
+        box.textContent = data.error || 'Kiểm tra thất bại.';
+        return;
+      }
+      box.className = 'alert alert-light border mb-0';
+      const rows = data.checks || [];
+      box.innerHTML = '<h3 class="h6 mb-2 fw-bold">Kết quả kiểm tra</h3>' + rows.map(c =>
+        `<p class="mb-1 small"><strong>${c.name}</strong> · ${c.model || 'Chưa chọn model'} · <span class="${c.ok ? 'text-success' : 'text-danger'} fw-semibold">${c.ok ? 'Thành công' : 'Thất bại'}</span> · ${c.detail}</p>`
+      ).join('');
+      for (const c of rows) {
+        const chip = Array.from(panel.querySelectorAll('[data-model-chip]')).find(el => el.dataset.modelKey === c.model);
+        if (chip) {
+          chip.classList.toggle('is-failed', !c.ok);
+          chip.classList.toggle('is-passed', c.ok);
+        }
+      }
+    } catch {
+      // Fallback: ignore network error quietly
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+      }
+    }
   });
 
   panel.addEventListener('click', async event => {

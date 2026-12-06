@@ -1,6 +1,10 @@
 
-  .gemini-page { display: grid; gap: 18px; width: 100%; }
+  .gemini-page { display: grid; gap: 18px; width: 100%; max-width: none; }
   .gemini-page .connection-editor { width: 100%; max-width: none; min-width: 0; }
+  .gemini-model-chip { display: inline-flex; align-items: center; gap: 10px; min-height: 54px; min-width: 260px; padding: 8px 14px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; transition: border-color .15s ease, background .15s ease, box-shadow .15s ease; }
+  .gemini-model-chip:hover { border-color: #93c5fd; background: #f8faff; box-shadow: 0 2px 8px rgba(37, 99, 235, .07); }
+  .gemini-model-chip.is-failed { border-color: #fca5a5; background: #fef2f2; }
+  .gemini-model-chip.is-passed { border-color: #86efac; background: #f0fdf4; }
   .gemini-top-nav { display: grid; gap: 10px; }
   .gemini-back-link { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--admin-text-muted); text-decoration: none; width: fit-content; }
   .gemini-back-link:hover { color: var(--admin-primary); }

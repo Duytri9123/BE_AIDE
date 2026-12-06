@@ -4,7 +4,7 @@ import httpx
 from sqlalchemy import select
 from sqladmin import BaseView, expose
 from starlette.exceptions import HTTPException
-from starlette.responses import RedirectResponse
+from starlette.responses import JSONResponse, RedirectResponse
 
 from app.api.v1.endpoints.admin_helpers import (
     _call_anthropic, _call_antigravity, _call_codex, _call_google_gemini, _call_openai_compatible,
@@ -163,6 +163,10 @@ class GeminiManagementView(BaseView):
                                 checks.append((key.name, model_name, False, f"Không kết nối được với {provider.name}."))
                             except (ValueError, RuntimeError) as exc:
                                 checks.append((key.name, model_name, False, str(exc)))
+                        if request.headers.get("x-requested-with") == "fetch":
+                            return JSONResponse({
+                                "checks": [{"name": n, "model": m, "ok": ok, "detail": d} for n, m, ok, d in checks],
+                            })
                     elif action != "sync":
                         raise HTTPException(400, "Thao tác không hợp lệ.")
                     else:
@@ -174,6 +178,8 @@ class GeminiManagementView(BaseView):
                 except ValueError as exc:
                     error = str(exc)
                     open_add = action == "add_connection"
+                    if request.headers.get("x-requested-with") == "fetch":
+                        return JSONResponse({"error": error}, status_code=400)
 
             sticky = policy.value if policy and policy.value else "0"
             template = "ai/provider_management_panel.html" if fragment else "ai/gemini_management.html"

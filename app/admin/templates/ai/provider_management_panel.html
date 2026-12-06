@@ -106,7 +106,7 @@
       </div>
 
       {% if checks %}
-        <div role="status" class="alert alert-light border mb-0">
+        <div role="status" data-check-results class="alert alert-light border mb-0">
           <h3 class="h5 mb-2">Kết quả kiểm tra</h3>
           {% for name, model, ok, detail in checks %}
             <p class="mb-1 small"><strong>{{ name }}</strong> · {{ model or 'Chưa chọn model' }} · <span class="{{ 'text-success fw-semibold' if ok else 'text-danger fw-semibold' }}">{{ 'Thành công' if ok else 'Thất bại' }}</span> · {{ detail }}</p>
