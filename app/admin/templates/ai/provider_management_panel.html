@@ -20,14 +20,11 @@
       </a>
       <div class="gemini-brand-bar">
         <span class="gemini-brand-logo" aria-hidden="true">{{ provider_logo(provider.id, 34) }}</span>
-        <div>
-          <div class="d-flex align-items-center gap-2 flex-wrap">
-            <h1 id="gemini-title" class="mb-0 text-nowrap">{{ provider.name }}</h1>
-            {% if provider.id == "google" %}
-              <a class="gemini-ext-link" href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">{{ ai_icon('external') }} Lấy API key</a>
-            {% endif %}
-          </div>
-          <p class="connection-help mb-0">{{ connections|length }} kết nối</p>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+          <h1 id="gemini-title" class="mb-0 text-nowrap">{{ provider.name }}</h1>
+          {% if provider.learn_more_url %}
+            <a class="gemini-ext-link" href="{{ provider.learn_more_url }}" target="_blank" rel="noopener">{{ ai_icon('external') }} Lấy API key</a>
+          {% endif %}
         </div>
       </div>
     </div>
@@ -101,8 +98,11 @@
         {% endfor %}
       </div>
 
-      <div>
-        {% if provider.id != 'antigravity' and not fragment %}
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        {% if supports_device_oauth and not fragment %}
+          <button type="button" class="btn btn-sm btn-outline-secondary gemini-add-btn" data-nous-oauth-open><i class="fa-solid fa-lock" aria-hidden="true"></i> OAuth</button>
+          <button type="button" class="btn btn-sm btn-primary gemini-add-btn" data-add-provider-key>{{ ai_icon('key') }} API Key</button>
+        {% elif provider.api_type != 'antigravity_engine' and not fragment %}
           <button type="button" class="btn btn-sm btn-primary gemini-add-btn" data-add-provider-key>{{ ai_icon('plus') }} Thêm</button>
         {% else %}
           <a class="btn btn-sm btn-primary gemini-add-btn" href="{{ url_for('admin:create', identity='ai-connection') }}?provider={{ provider.id|urlencode }}">{{ ai_icon('plus') }} Thêm</a>
@@ -125,7 +125,7 @@
       <div class="gemini-row gemini-models-header">
         <div class="gemini-actions">
           <h2 class="gemini-section-title mb-0" id="provider-model-title">Available Models</h2>
-          {% if provider.id == "google" %}
+          {% if provider.api_type == "google_gemini" %}
             <select id="gemini-thinking" data-provider-thinking class="form-select form-select-sm w-auto gemini-thinking-select" aria-label="Thinking">
               {% for value, label in [('auto','Thinking: Auto'),('low','Thinking: Low'),('medium','Thinking: Medium'),('high','Thinking: High'),('xhigh','Thinking: Xhigh'),('minimal','Thinking: Minimal')] %}
                 <option value="{{ value }}"{% if thinking == value %} selected{% endif %}>{{ label }}</option>
@@ -144,8 +144,8 @@
       <div class="gemini-models-flow">
         {% for model in models if model.is_active %}
           {% set failed_model = checks|selectattr('1', 'equalto', model.model_key)|rejectattr('2')|list|length > 0 %}
-          {% set display_code = ('gemini/' ~ model.model_key ~ ('(' ~ thinking ~ ')' if thinking != 'auto' else '')) if provider.id == 'google' else (provider.id ~ '/' ~ model.model_key) %}
-          <article class="gemini-model-chip{% if failed_model %} is-failed{% endif %}" data-model-chip data-provider-id="{{ provider.id }}" data-model-key="{{ model.model_key }}">
+          {% set display_code = ('gemini/' ~ model.model_key ~ ('(' ~ thinking ~ ')' if thinking != 'auto' else '')) if provider.api_type == 'google_gemini' else (provider.id ~ '/' ~ model.model_key) %}
+          <article class="gemini-model-chip{% if failed_model %} is-failed{% endif %}" data-model-chip data-provider-id="{{ provider.id }}" data-provider-api-type="{{ provider.api_type }}" data-model-key="{{ model.model_key }}">
             <div class="gemini-model-bot" aria-hidden="true">
               {% if failed_model %}
                 <i class="fa-regular fa-circle-xmark text-danger"></i>
@@ -218,7 +218,7 @@
   </section>
 </div>
 
-{% if provider.id != 'antigravity' and not fragment %}
+{% if provider.api_type != 'antigravity_engine' and not fragment %}
 <dialog id="provider-key-dialog" class="provider-manager-dialog provider-key-dialog" aria-labelledby="provider-key-title"
         data-provider="{{ provider.id }}"{% if open_add %} data-open-on-load{% endif %}>
   <header class="provider-manager-header">
@@ -244,5 +244,43 @@
       <button type="submit" class="btn btn-primary">Lưu</button>
     </footer>
   </form>
+</dialog>
+{% endif %}
+
+{% if supports_device_oauth and not fragment %}
+<dialog id="nous-oauth-dialog" class="provider-manager-dialog provider-key-dialog" aria-labelledby="nous-oauth-title"
+        data-csrf="{{ csrf }}">
+  <header class="provider-manager-header">
+    <h2 class="m-0 provider-section-title" style="font-size: 16px; font-weight: 700;" id="nous-oauth-title">{{ provider_logo(provider.id, 22) }} Kết nối {{ provider.name }} OAuth</h2>
+    <button type="button" class="btn-close" data-close-nous-oauth aria-label="Đóng"></button>
+  </header>
+  <div class="provider-manager-content provider-key-form">
+    <p class="connection-help mb-0">Đăng nhập tài khoản miễn phí qua {{ provider.name }} Portal theo chuẩn OAuth Device Code (tự tạo và làm mới agent key).</p>
+    <div>
+      <label class="connection-label" for="nous-oauth-name">Tên kết nối</label>
+      <input id="nous-oauth-name" class="form-control" maxlength="255" value="{{ provider.name }} OAuth #{{ connections|length + 1 }}" placeholder="{{ provider.name }} OAuth">
+    </div>
+    <div id="nous-oauth-step-start">
+      <button type="button" class="btn btn-primary w-100" data-nous-start>
+        <i class="fa-solid fa-lock" aria-hidden="true"></i> Lấy mã xác thực Nous
+      </button>
+    </div>
+    <div id="nous-oauth-step-code" hidden class="d-grid gap-2">
+      <div class="p-3 rounded-3 text-center" style="background: #f8fafc;">
+        <div class="small text-muted mb-1">Mã xác thực của bạn</div>
+        <div class="d-flex align-items-center justify-content-center gap-2">
+          <strong id="nous-user-code" class="font-monospace" style="font-size: 20px; letter-spacing: 2px; color: var(--admin-primary);"></strong>
+          <button type="button" class="btn btn-sm btn-icon-ghost" data-nous-copy title="Sao chép mã">{{ ai_icon('copy') }}</button>
+        </div>
+      </div>
+      <a id="nous-verify-link" href="https://portal.nousresearch.com/device" target="_blank" rel="noopener" class="btn btn-outline-primary w-100">
+        {{ ai_icon('external') }} Mở Nous Portal để xác nhận
+      </a>
+    </div>
+    <p id="nous-oauth-status" class="connection-help mb-0" role="status"></p>
+    <footer class="gemini-actions justify-content-end">
+      <button type="button" class="btn btn-outline-secondary" data-close-nous-oauth>Đóng</button>
+    </footer>
+  </div>
 </dialog>
 {% endif %}

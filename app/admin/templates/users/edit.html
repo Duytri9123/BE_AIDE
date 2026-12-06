@@ -7,19 +7,19 @@
     
     <!-- Top Header -->
     <div class="card modern-admin-card shadow-sm border-0 mb-3">
-      <div class="card-header bg-transparent d-flex flex-column flex-sm-row align-items-start align-items-sm-center justify-content-between py-3 px-4 gap-2.5">
-        <div class="d-flex align-items-center gap-3">
-          <div class="rounded-circle d-flex align-items-center justify-content-center bg-primary-soft text-primary" style="width: 40px; height: 40px;">
-            <i class="fa-solid fa-user-pen fs-5"></i>
+      <div class="card-header card-header-inline bg-transparent d-flex align-items-center justify-content-between py-3 px-4 gap-2.5">
+        <div class="d-flex align-items-center gap-3 min-w-0">
+          <div class="rounded-circle d-flex align-items-center justify-content-center bg-primary-soft text-primary flex-shrink-0" style="width: 38px; height: 38px;">
+            <i class="fa-solid fa-user-pen"></i>
           </div>
-          <div>
-            <h4 class="card-title fw-bold m-0 text-dark" style="font-size: 1.15rem;">
+          <div class="min-w-0">
+            <h4 class="card-title fw-bold m-0 text-dark" style="font-size: 1.05rem;">
               Chỉnh sửa Người dùng <span class="text-primary">#{{ obj.id }}</span>
             </h4>
             <span class="text-muted fs-8">{{ obj.name or obj.email }} · Tham gia {{ obj.created_at.strftime('%d/%m/%Y') if obj.created_at else '' }}</span>
           </div>
         </div>
-        <div class="d-flex align-items-center gap-2">
+        <div class="d-flex align-items-center gap-2 flex-shrink-0">
           <a href="{{ url_for('admin:list', identity=model_view.identity) }}" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center fw-semibold px-3 py-1.5" style="border-radius: 8px; font-size: 12.5px; gap: 6px;">
             <i class="fa-solid fa-arrow-left"></i> <span>Quay lại danh sách</span>
           </a>
@@ -38,15 +38,15 @@
       <!-- Cột 1: Thông tin tài khoản người dùng -->
       <div class="col-12 col-lg-7">
         <div class="card modern-admin-card shadow-sm border-0 h-100">
-          <div class="card-header bg-transparent py-3 px-4 border-bottom d-flex align-items-center justify-content-between">
+          <div class="card-header card-header-inline bg-transparent py-3 px-4 border-bottom d-flex align-items-center justify-content-between">
             <h5 class="fw-bold m-0 text-dark fs-6 d-flex align-items-center gap-2">
               <i class="fa-solid fa-id-badge text-primary"></i>
               Thông tin Tài khoản
             </h5>
-            <span class="badge bg-light text-muted border fs-8">ID #{{ obj.id }}</span>
+            <span class="text-muted fw-semibold fs-8">#{{ obj.id }}</span>
           </div>
 
-          <div class="card-body p-4">
+          <div class="card-body p-3 p-md-4">
             <fieldset class="form-fieldset border-0 p-0 mb-2">
               {{ render_form_fields(form, form_opts=form_opts, ajax_lookup_url=url_for('admin:ajax_lookup', identity=model_view.identity)) }}
             </fieldset>
@@ -77,7 +77,7 @@
 
           <!-- Card Gói Cước Hiện Tại -->
           <div class="card modern-admin-card shadow-sm border-0">
-            <div class="card-header bg-transparent py-3 px-4 border-bottom d-flex align-items-center justify-content-between">
+            <div class="card-header card-header-inline bg-transparent py-3 px-4 border-bottom d-flex align-items-center justify-content-between">
               <h5 class="fw-bold m-0 text-dark fs-6 d-flex align-items-center gap-2">
                 <i class="fa-solid fa-id-card text-success"></i>
                 Gói Dịch Vụ / Gói Cước Hiện Tại

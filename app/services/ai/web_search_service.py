@@ -1,6 +1,6 @@
 """
 WebSearch Service - Hệ thống tìm kiếm trực tuyến và AI Search Grounding.
-Được thiết kế dựa trên kiến trúc 9router (open-sse/handlers/search):
+Được thiết kế theo kiến trúc search grounding:
 - Antigravity Grounding qua `v1internal:generateContent` kèm tool `googleSearch`
 - Google Gemini Grounding qua `generativelanguage.googleapis.com` kèm tool `google_search`
 - OpenAI Web Search qua tool `web_search`
@@ -40,7 +40,7 @@ class WebSearchService:
 
     @staticmethod
     def _expand_segment(text: str, segment: Dict[str, Any], before: int = 150, after: int = 250) -> str:
-        """Mở rộng đoạn text trích dẫn về các câu xung quanh trong câu trả lời (giống expandSegment của 9router)."""
+        """Mở rộng đoạn text trích dẫn về các câu xung quanh trong câu trả lời."""
         start_idx = segment.get("startIndex")
         end_idx = segment.get("endIndex")
         if not text or not isinstance(start_idx, int) or not isinstance(end_idx, int):

@@ -31,6 +31,7 @@
       {% endfor %}
     </div>
   </div>
+  {% block detail_extra %}{% endblock %}
 
   {% if model_view.identity == 'article' %}
   <div class="detail-card article-preview">
@@ -110,6 +111,7 @@
     {% with confirmation_message = model_view._custom_actions_confirmation[custom_action], custom_action=custom_action, url=model_view._url_for_action(request, custom_action) + '?pks=' + (get_object_identifier(model) | string) %}{% include 'sqladmin/modals/details_action_confirmation.html' %}{% endwith %}
   {% endif %}
 {% endfor %}
+{% block detail_scripts %}{% endblock %}
 {% endblock %}
 
 {% block head_css %}

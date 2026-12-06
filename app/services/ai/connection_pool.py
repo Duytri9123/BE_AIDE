@@ -74,7 +74,11 @@ async def call_connection_request(call_fn, connection, model, call_args):
                              {'timeout': timeout, 'stage': 'account_queue'}) from exc
     try:
         async with asyncio.timeout(timeout):
-            active_token=await TokenRefreshService.get_active_token(connection.api_key)
+            if str(connection.provider).strip().lower() == "nous":
+                from app.services.ai.nous_direct import get_nous_active_token
+                active_token = await get_nous_active_token(connection)
+            else:
+                active_token = await TokenRefreshService.get_active_token(connection.api_key)
             return await call_fn(provider=connection.provider,api_key=active_token,
                                  model=model,**call_args)
     except TimeoutError as exc:

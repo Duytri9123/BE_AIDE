@@ -6,7 +6,7 @@
     if (!thinking) return;
     const mode = thinking.value;
     panel.querySelectorAll('[data-model-chip]').forEach(chip => {
-      if (chip.dataset.providerId !== 'google') return;
+      if (chip.dataset.providerApiType !== 'google_gemini') return;
       const base = chip.dataset.modelKey;
       const formatted = mode === 'auto' ? `gemini/${base}` : `gemini/${base}(${mode})`;
       const code = chip.querySelector('[data-model-code]');
@@ -136,4 +136,94 @@
       if (pending === request) button.disabled = false;
     }
   });
+
+  const nousDialog = document.getElementById('nous-oauth-dialog');
+  if (nousDialog) {
+    const openBtn = document.querySelector('[data-nous-oauth-open]');
+    const startBtn = nousDialog.querySelector('[data-nous-start]');
+    const stepStart = nousDialog.querySelector('#nous-oauth-step-start');
+    const stepCode = nousDialog.querySelector('#nous-oauth-step-code');
+    const codeEl = nousDialog.querySelector('#nous-user-code');
+    const copyBtn = nousDialog.querySelector('[data-nous-copy]');
+    const linkEl = nousDialog.querySelector('#nous-verify-link');
+    const statusEl = nousDialog.querySelector('#nous-oauth-status');
+    const nameInput = nousDialog.querySelector('#nous-oauth-name');
+    let pollTimer = null;
+
+    function stopPolling() {
+      if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+    }
+
+    openBtn?.addEventListener('click', () => {
+      stopPolling();
+      stepStart.hidden = false;
+      stepCode.hidden = true;
+      statusEl.textContent = '';
+      statusEl.classList.remove('text-danger', 'text-success');
+      if (startBtn) startBtn.disabled = false;
+      nousDialog.showModal();
+    });
+
+    nousDialog.querySelectorAll('[data-close-nous-oauth]').forEach(el => {
+      el.addEventListener('click', () => nousDialog.close());
+    });
+    nousDialog.addEventListener('close', stopPolling);
+
+    copyBtn?.addEventListener('click', async () => {
+      if (!codeEl?.textContent) return;
+      try { await navigator.clipboard.writeText(codeEl.textContent); } catch {}
+    });
+
+    async function pollNous(deviceCode, intervalSec) {
+      if (!nousDialog.open) return;
+      const fd = new FormData();
+      fd.set('csrf_token', nousDialog.dataset.csrf);
+      fd.set('action', 'nous_poll_token');
+      fd.set('device_code', deviceCode);
+      fd.set('name', (nameInput?.value || '').trim());
+      try {
+        const resp = await fetch(window.location.href, { method: 'POST', body: fd });
+        const data = await resp.json();
+        if (data.status === 'authorized') {
+          statusEl.textContent = 'Đăng nhập Nous OAuth thành công! Đang tải lại…';
+          statusEl.classList.add('text-success');
+          setTimeout(() => window.location.reload(), 600);
+          return;
+        }
+        if (data.status === 'pending') {
+          const waitSec = Math.max(3, Number(data.interval || intervalSec || 5));
+          pollTimer = setTimeout(() => pollNous(deviceCode, waitSec), waitSec * 1000);
+          return;
+        }
+        statusEl.textContent = data.detail || 'Xác thực Nous OAuth thất bại.';
+        statusEl.classList.add('text-danger');
+      } catch {
+        pollTimer = setTimeout(() => pollNous(deviceCode, intervalSec || 5), 5000);
+      }
+    }
+
+    startBtn?.addEventListener('click', async () => {
+      startBtn.disabled = true;
+      statusEl.textContent = 'Đang lấy mã xác thực từ Nous Portal…';
+      statusEl.classList.remove('text-danger', 'text-success');
+      const fd = new FormData();
+      fd.set('csrf_token', nousDialog.dataset.csrf);
+      fd.set('action', 'nous_device_code');
+      try {
+        const resp = await fetch(window.location.href, { method: 'POST', body: fd });
+        const data = await resp.json();
+        if (!resp.ok || !data.device_code) throw new Error(data.error || 'Không lấy được mã xác thực.');
+        codeEl.textContent = data.user_code || '';
+        linkEl.href = data.verification_uri_complete || data.verification_uri || 'https://portal.nousresearch.com/device';
+        stepStart.hidden = true;
+        stepCode.hidden = false;
+        statusEl.textContent = 'Bấm "Mở Nous Portal để xác nhận", đăng nhập rồi chờ hệ thống tự kết nối…';
+        pollNous(data.device_code, data.interval || 5);
+      } catch (err) {
+        statusEl.textContent = err.message;
+        statusEl.classList.add('text-danger');
+        startBtn.disabled = false;
+      }
+    });
+  }
 })();

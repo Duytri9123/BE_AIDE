@@ -14,7 +14,21 @@ from app.models.ai_provider import AiProvider
 from app.models.ai_provider_model import AiProviderModel
 from app.models.system_setting import SystemSetting
 from app.services.ai.gemini_direct import gemini_model_id, provider_rotation_key
-from app.services.ai.provider_model_discovery import DEEPSEEK_API, DISCOVERABLE_PROVIDERS, discover_provider_models
+from app.services.ai.nous_direct import (
+    get_nous_active_token,
+    is_nous_endpoint,
+    poll_nous_device_token,
+    request_nous_device_code,
+)
+from app.services.ai.provider_model_discovery import can_discover_provider, discover_provider_models
+
+
+def _supports_device_oauth(provider: AiProvider) -> bool:
+    return is_nous_endpoint(getattr(provider, "base_url", "") or "")
+
+
+def _is_nous_connection(connection: AiConnection) -> bool:
+    return isinstance(connection.quotas, dict) and bool(connection.quotas.get("nous_refresh_token"))
 
 
 class GeminiManagementView(BaseView):
@@ -27,7 +41,15 @@ class GeminiManagementView(BaseView):
 
     @expose("/gemini", methods=["GET", "POST"])
     async def gemini_management(self, request):
-        provider_id = request.query_params.get("provider", "google")
+        if request.method == "GET" and not request.query_params.get("fragment"):
+            target = request.url_for("admin:view-provider_management")
+            provider_param = request.query_params.get("provider", "google")
+            return RedirectResponse(target.include_query_params(provider=provider_param), status_code=302)
+        return await self.provider_management(request)
+
+    @expose("/providers", methods=["GET", "POST"])
+    async def provider_management(self, request):
+        provider_id = request.query_params.get("provider", "")
         fragment = request.query_params.get("fragment") == "1"
         return_url = request.url.replace_query_params(provider=provider_id, **({"fragment": "1"} if fragment else {}))
         csrf = request.session.setdefault("provider_management_csrf", token_urlsafe(32))
@@ -38,7 +60,12 @@ class GeminiManagementView(BaseView):
         open_add = False
         save_models = False
         async with self._admin_ref.session_maker() as db:
-            provider = await db.get(AiProvider, provider_id)
+            if not provider_id:
+                first_prov = (await db.scalars(
+                    select(AiProvider).order_by(AiProvider.sort_order, AiProvider.id).limit(1)
+                )).first()
+                provider_id = first_prov.id if first_prov else ""
+            provider = await db.get(AiProvider, provider_id) if provider_id else None
             if provider is None:
                 raise HTTPException(404, "Nhà cung cấp không tồn tại.")
             connections = list(await db.scalars(
@@ -59,9 +86,44 @@ class GeminiManagementView(BaseView):
                 connection = next((c for c in connections if str(c.id) == form.get("connection")), None)
                 model = next((m for m in models if str(m.id) == form.get("model")), None)
                 try:
+                    if action == "nous_device_code" and _supports_device_oauth(provider):
+                        try:
+                            device_info = await request_nous_device_code()
+                            return JSONResponse(device_info)
+                        except Exception as exc:
+                            return JSONResponse({"error": str(exc) or type(exc).__name__}, status_code=502)
+                    if action == "nous_poll_token" and _supports_device_oauth(provider):
+                        device_code = str(form.get("device_code", "")).strip()
+                        conn_name = str(form.get("name", "")).strip() or f"{provider.name} OAuth #{len(connections) + 1}"
+                        if not device_code:
+                            return JSONResponse({"status": "error", "detail": "Thiếu device_code."}, status_code=400)
+                        poll_res = await poll_nous_device_token(device_code)
+                        if poll_res.get("status") == "authorized":
+                            quotas = {
+                                "nous_refresh_token": poll_res.get("refresh_token") or "",
+                                "nous_expires_at": poll_res.get("expires_at") or "",
+                            }
+                            if poll_res.get("agent_key_id"):
+                                quotas["nous_agent_key_id"] = poll_res["agent_key_id"]
+                            if poll_res.get("agent_key_expires_at"):
+                                quotas["nous_agent_key_expires_at"] = poll_res["agent_key_expires_at"]
+                            new_conn = AiConnection(
+                                provider=provider.id,
+                                name=conn_name[:255],
+                                api_key=poll_res["api_key"],
+                                priority=1,
+                                auth_type="oauth",
+                                is_active=True,
+                                status="active",
+                                quotas=quotas,
+                            )
+                            db.add(new_conn)
+                            await db.commit()
+                            return JSONResponse({"status": "authorized", "name": new_conn.name})
+                        return JSONResponse(poll_res)
                     if action == "add_connection":
-                        if provider_id == "antigravity":
-                            raise ValueError("Dùng luồng đăng nhập Google cho Antigravity.")
+                        if provider.api_type == "antigravity_engine":
+                            raise ValueError("Dùng luồng đăng nhập OAuth cho Antigravity.")
                         name = str(form.get("name", "")).strip()
                         api_key = str(form.get("api_key", "")).strip()
                         chosen_model = str(form.get("selected_model", "")).strip()
@@ -70,7 +132,7 @@ class GeminiManagementView(BaseView):
                             raise ValueError("Nhập tên kết nối và API key hợp lệ.")
                         if not priority.isascii() or not priority.isdecimal() or not 1 <= int(priority) <= 99:
                             raise ValueError("Độ ưu tiên phải từ 1 đến 99.")
-                        if provider_id == "google":
+                        if provider.api_type == "google_gemini":
                             if api_key.startswith(("1//", "ya29.", "sess-")):
                                 raise ValueError("Gemini dùng API key từ Google AI Studio.")
                             if chosen_model:
@@ -110,7 +172,7 @@ class GeminiManagementView(BaseView):
                     if action == "add_model":
                         key = str(form.get("model_key", "")).strip()
                         label = str(form.get("label", "")).strip()
-                        if provider_id == "google":
+                        if provider.api_type == "google_gemini":
                             key = gemini_model_id(key)
                         if not key or len(key) > 255 or len(label) > 255:
                             raise ValueError("Nhập mã model hợp lệ và tên tối đa 255 ký tự.")
@@ -120,9 +182,14 @@ class GeminiManagementView(BaseView):
                         await db.commit()
                         return RedirectResponse(return_url, status_code=303)
                     if action == "sync" and connection and connection.api_key:
-                        discovered = await discover_provider_models(provider_id, connection.api_key)
+                        if _is_nous_connection(connection):
+                            sync_key = await get_nous_active_token(connection)
+                            save_models = True
+                        else:
+                            sync_key = connection.api_key
+                        discovered = await discover_provider_models(provider, sync_key)
                         registered = {
-                            m.model_key.removeprefix("models/").removeprefix("gemini/") if provider_id == "google" else m.model_key
+                            m.model_key.removeprefix("models/").removeprefix("gemini/") if provider.api_type == "google_gemini" else m.model_key
                             for m in models
                         }
                         additions = [
@@ -153,6 +220,9 @@ class GeminiManagementView(BaseView):
                             try:
                                 if not key.api_key or not model_name:
                                     raise ValueError("Kết nối cần API key và model để kiểm tra.")
+                                if _is_nous_connection(key):
+                                    await get_nous_active_token(key)
+                                    save_models = True
                                 info = await check_provider(provider, key, model_name, thinking)
                                 if not info["text"].strip():
                                     raise ValueError("API không trả về nội dung văn bản.")
@@ -164,6 +234,9 @@ class GeminiManagementView(BaseView):
                             except (ValueError, RuntimeError) as exc:
                                 checks.append((key.name, model_name, False, str(exc)))
                         if request.headers.get("x-requested-with") == "fetch":
+                            if save_models:
+                                await db.commit()
+                                save_models = False
                             return JSONResponse({
                                 "checks": [{"name": n, "model": m, "ok": ok, "detail": d} for n, m, ok, d in checks],
                             })
@@ -182,10 +255,11 @@ class GeminiManagementView(BaseView):
                         return JSONResponse({"error": error}, status_code=400)
 
             sticky = policy.value if policy and policy.value else "0"
-            template = "ai/provider_management_panel.html" if fragment else "ai/gemini_management.html"
+            template = "ai/provider_management_panel.html" if fragment else "ai/provider_management.html"
             response = await self.templates.TemplateResponse(request, template, {
                 "title": provider.name, "csrf": csrf, "provider": provider, "connections": connections,
-                "can_sync": provider_id in DISCOVERABLE_PROVIDERS, "thinking": thinking, "fragment": fragment, "open_add": open_add,
+                "can_sync": can_discover_provider(provider), "supports_device_oauth": _supports_device_oauth(provider),
+                "thinking": thinking, "fragment": fragment, "open_add": open_add,
                 "models": models, "sticky": sticky, "checks": checks, "message": message, "error": error,
             })
             if save_models:
@@ -196,15 +270,14 @@ class GeminiManagementView(BaseView):
 async def check_provider(provider, connection, model: str, thinking: str):
     prompt = "Reply with OK."
     key = connection.api_key
-    if provider.id == "google":
+    api_type = (provider.api_type or "openai_compatible").strip().lower()
+    if api_type == "google_gemini":
         return await _call_google_gemini(key, model, prompt, thinking=thinking)
-    if provider.id == "anthropic":
+    if api_type == "anthropic":
         return await _call_anthropic(key, model, prompt)
-    if provider.id == "deepseek":
-        return await _call_openai_compatible(DEEPSEEK_API, key, model, prompt)
-    if provider.id == "antigravity":
+    if api_type == "antigravity_engine":
         return await _call_antigravity(key, model, prompt)
-    if provider.id == "codex":
+    if api_type == "openai_codex" or (key or "").strip().startswith("sess-") or "chatgpt.com/backend-api/codex" in (provider.base_url or ""):
         return await _call_codex(key, model, prompt, base_url=provider.base_url)
     if not provider.base_url:
         raise ValueError("Nhà cung cấp chưa có địa chỉ API.")

@@ -197,6 +197,21 @@ DEFAULT_PROVIDERS = [
             {"model_key": "grok-4.20-reasoning", "label": "Grok 4.20 Reasoning (Suy luận sâu)", "sort_order": 2},
         ]
     },
+    {
+        "id": "nous",
+        "name": "Nous Research",
+        "slug": "nous",
+        "api_type": "openai_compatible",
+        "base_url": "https://inference-api.nousresearch.com/v1",
+        "description": "Nous Research Portal — OAuth Device Code miễn phí hoặc API Key; hỗ trợ Upstage Solar Mini 4 & 4.5",
+        "icon": "/admin/static/providers/nous.png",
+        "is_active": True,
+        "sort_order": 10,
+        "models": [
+            {"model_key": "upstage/solar-mini-4-5:free", "label": "Upstage: Solar Mini 4.5 (Free)", "sort_order": 1},
+            {"model_key": "upstage/solar-mini4:free", "label": "Upstage: Solar Mini 4 (Free)", "sort_order": 2},
+        ]
+    },
 ]
 
 async def update_provider_icons():

@@ -180,16 +180,18 @@ class UserAdmin(ModelView, model=User):
         return select(User).options(selectinload(User.subscriptions).selectinload(Subscription.plan))
 
     def details_query(self, request: Request):
-        from sqlalchemy import select
         from sqlalchemy.orm import selectinload
         from app.models.subscription import Subscription
-        return select(User).options(selectinload(User.subscriptions).selectinload(Subscription.plan))
+        return super().details_query(request).options(
+            selectinload(User.subscriptions).selectinload(Subscription.plan)
+        )
 
     def form_edit_query(self, request: Request):
-        from sqlalchemy import select
         from sqlalchemy.orm import selectinload
         from app.models.subscription import Subscription
-        return select(User).options(selectinload(User.subscriptions).selectinload(Subscription.plan))
+        return super().form_edit_query(request).options(
+            selectinload(User.subscriptions).selectinload(Subscription.plan)
+        )
 
     async def edit_context(self, request: Request) -> dict[str, Any]:
         pk = request.path_params.get("pk")

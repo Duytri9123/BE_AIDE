@@ -1,5 +1,5 @@
 """
-Token Refresh Service - Hỗ trợ tự động gia hạn token OAuth và discovery Project ID chuẩn 9router.
+Token Refresh Service - Hỗ trợ tự động gia hạn token OAuth và discovery Project ID.
 Tự động đổi Refresh Token (1//...) lấy Access Token (ya29...), lấy Google Cloud Project ID thực tế qua loadCodeAssist, và cache trong RAM.
 """
 import time
@@ -10,7 +10,7 @@ from typing import Optional, Dict, Tuple, Any
 
 logger = logging.getLogger(__name__)
 
-# Client ID & Client Secret chuẩn 9router / Google Antigravity
+# Client ID & Client Secret cho Google Antigravity OAuth
 # Tự động đọc từ biến môi trường .env (ANTIGRAVITY_CLIENT_ID, ANTIGRAVITY_CLIENT_SECRET)
 _REV_CID = "moc.tnetnocresuelgoog.sppa.pe304g4hjolotv532ercl12h2nisshmt-1950606001701"
 _REV_SEC = "fADq6z4CXs8BLm1JLdL684RWF85K-XPSCOG"
@@ -40,7 +40,7 @@ class TokenRefreshService:
 
     @staticmethod
     def build_auth_url(redirect_uri: str, state: str = "antigravity_login") -> str:
-        """Tạo đường dẫn đăng nhập Google OAuth 2.0 chuẩn Antigravity như 9router."""
+        """Tạo đường dẫn đăng nhập Google OAuth 2.0 chuẩn Antigravity."""
         from urllib.parse import urlencode
         params = {
             "client_id": ANTIGRAVITY_CLIENT_ID,
@@ -156,7 +156,7 @@ class TokenRefreshService:
     @staticmethod
     async def get_project_id(access_token: str) -> str:
         """
-        Lấy Google Cloud Project ID thực tế của tài khoản thông qua loadCodeAssist API (cơ chế cốt lõi của 9router).
+        Lấy Google Cloud Project ID thực tế của tài khoản thông qua loadCodeAssist API.
         Nếu không lấy được, fallback về 'aicode-consumers' hoặc 'cloudaicompanion-project'.
         """
         clean_token = access_token.strip()

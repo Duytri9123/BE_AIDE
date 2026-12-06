@@ -28,7 +28,12 @@
   align-items: center;
   gap: 6px;
 }
-select.playground-ctrl { min-width: 175px; max-width: 240px; }
+select.playground-ctrl {
+  width: auto !important;
+  min-width: 165px;
+  max-width: 240px;
+  padding: 4px 28px 4px 10px !important;
+}
 
 .playground-thread {
   min-height: 260px;
@@ -225,7 +230,7 @@ select.playground-ctrl { min-width: 175px; max-width: 240px; }
 .playground-send-circle:disabled { opacity: .45; cursor: not-allowed; }
 .playground-send-circle:not(:disabled):hover { background: #1d4ed8; }
 
-/* Usage & Analytics (9Router style) */
+/* Usage & Analytics */
 .usage-topbar {
   display: flex;
   align-items: center;
@@ -486,7 +491,7 @@ select.playground-ctrl { min-width: 175px; max-width: 240px; }
   .playground-header h1 { font-size: 1.05rem !important; }
   .playground-header p { font-size: 12px !important; }
   .playground-header-controls { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); }
-  select.playground-ctrl { width: 100%; max-width: none; min-width: 0; height: 36px !important; font-size: 12.5px !important; }
+  select.playground-ctrl { width: 100% !important; max-width: none; min-width: 0; height: 36px !important; font-size: 12.5px !important; }
   .playground-ctrl { height: 36px !important; font-size: 12.5px !important; justify-content: center; }
   .playground-thread { min-height: 190px; padding: 14px; gap: 10px; }
   .playground-msg-row { max-width: 94%; }

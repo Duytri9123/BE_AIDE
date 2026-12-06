@@ -45,15 +45,15 @@
 .gemini-actions form { margin: 0; }
 .gemini-actions .form-switch { padding-left: 0 !important; min-height: 0; display: inline-flex; align-items: center; }
 .gemini-actions .form-control {
-  width: 44px !important;
-  height: 28px !important;
-  min-height: 28px !important;
-  padding: 2px 4px;
+  width: 42px !important;
+  height: 26px !important;
+  min-height: 26px !important;
+  padding: 2px 4px !important;
   text-align: center;
-  font-size: 12.5px;
-  border-radius: 7px;
-  border-color: #cbd5e1;
-  background: #fff;
+  font-size: 12px !important;
+  border-radius: 7px !important;
+  border: 1px solid #cbd5e1 !important;
+  background: #fff !important;
 }
 .gemini-routing-bar, .gemini-models-header {
   padding-top: 0;
@@ -147,14 +147,17 @@
   font-weight: 600;
 }
 .gemini-thinking-select {
-  height: 32px;
-  border-radius: 8px;
-  font-size: 12.5px;
-  border: 0;
-  background-color: #f1f5f9;
-  color: var(--admin-text-dark);
-  font-weight: 600;
-  padding-inline: 10px 28px;
+  width: auto !important;
+  min-width: 0 !important;
+  height: 30px !important;
+  min-height: 30px !important;
+  border-radius: 8px !important;
+  font-size: 12px !important;
+  border: 0 !important;
+  background-color: #f1f5f9 !important;
+  color: var(--admin-text-dark) !important;
+  font-weight: 600 !important;
+  padding: 0 24px 0 10px !important;
 }
 
 /* Uniform aligned grid instead of uneven chips */
@@ -268,15 +271,15 @@
 
 @media (max-width: 640px) {
   .gemini-page { gap: 12px; }
-  .gemini-body { padding: 14px; gap: 12px; }
-  .gemini-brand-logo { width: 36px; height: 36px; }
-  .gemini-brand-bar h1 { font-size: 1.05rem !important; }
-  .gemini-ext-link { font-size: 12px; }
-  .gemini-section-title { font-size: 14px; }
-  .gemini-routing-bar { gap: 8px; }
+  .gemini-body { padding: 12px; gap: 10px; }
+  .gemini-brand-logo { width: 34px; height: 34px; }
+  .gemini-brand-bar h1 { font-size: 1rem !important; }
+  .gemini-ext-link { font-size: 11.5px; }
+  .gemini-section-title { font-size: 12.5px; }
+  .gemini-routing-bar { gap: 6px; }
   .gemini-routing-bar > .gemini-actions { display: contents; }
   .gemini-routing-bar > .gemini-actions > form:first-child { order: 2; margin-left: auto; }
-  .gemini-btn-subtle { height: 30px; min-height: 30px !important; padding: 0 10px; font-size: 12px; }
+  .gemini-btn-subtle { height: 26px; min-height: 26px !important; padding: 0 7px; gap: 4px; font-size: 11px; border-radius: 6px; }
   .gemini-routing-form {
     order: 3;
     width: 100%;
@@ -284,21 +287,38 @@
     border-left: 0;
     justify-content: space-between;
     gap: 6px;
-    font-size: 12px;
+    font-size: 11.5px;
   }
-  .gemini-row-conn .gemini-actions { width: 100%; justify-content: flex-end; gap: 4px; }
-  .gemini-models-header { gap: 8px; }
-  .gemini-models-header > .gemini-actions:first-child { width: 100%; justify-content: space-between; flex-wrap: nowrap; }
-  .gemini-models-header > .gemini-actions:last-child { width: 100%; }
-  .gemini-thinking-select { height: 30px; font-size: 12px; }
+  .gemini-row-conn { flex-wrap: nowrap; align-items: center; gap: 8px; padding: 10px 0; }
+  .gemini-row-conn > div:first-child { flex: 1 1 auto; min-width: 0; }
+  .gemini-conn-title { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+  .gemini-conn-meta { font-size: 10.5px; gap: 4px; margin-top: 2px; white-space: nowrap; }
+  .gemini-row-conn .gemini-actions { flex: 0 0 auto; flex-wrap: nowrap; width: auto; justify-content: flex-end; gap: 2px; }
+  .gemini-row-conn .btn-icon-only { width: 24px; height: 24px; min-height: 24px !important; font-size: 11.5px; }
+  .gemini-row-conn .form-switch { margin-left: 2px !important; }
+  .gemini-row-conn .form-check-input { width: 28px !important; height: 16px !important; }
+  .gemini-models-header { flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+  .gemini-models-header > .gemini-actions { flex-wrap: nowrap; gap: 6px; min-width: 0; }
+  .gemini-models-header > .gemini-actions:first-child { width: 100%; justify-content: space-between; gap: 8px; }
+  .gemini-models-header > .gemini-actions:last-child { width: 100%; justify-content: flex-start; }
+  .gemini-models-header .gemini-section-title { font-size: 13px; }
+  .gemini-models-header .gemini-btn-subtle { height: 28px; min-height: 28px !important; padding: 0 10px; gap: 5px; font-size: 11.5px; }
+  .gemini-thinking-select {
+    height: 28px !important;
+    min-height: 28px !important;
+    max-width: none !important;
+    font-size: 11.5px !important;
+    padding: 0 26px 0 10px !important;
+    border-radius: 7px !important;
+  }
   .gemini-models-flow { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  .gemini-model-chip { min-height: 44px; padding: 7px 10px; gap: 8px; }
-  .gemini-model-meta code { font-size: 12px; }
+  .gemini-model-chip { min-height: 42px; padding: 6px 10px; gap: 8px; }
+  .gemini-model-meta code { font-size: 11.5px; }
   .gemini-model-sub { font-size: 10.5px; }
   .gemini-model-actions { margin-left: 2px; gap: 2px; }
   .gemini-model-actions .btn-icon-only, .gemini-model-actions .btn-icon-ghost { width: 26px; height: 26px; min-height: 26px !important; }
   .gemini-hover-only { display: inline-flex; }
-  .gemini-add-model-card { min-height: 40px; font-size: 12.5px; }
+  .gemini-add-model-card { min-height: 38px; font-size: 12px; }
   .gemini-disabled-pill { font-size: 11px; padding: 3px 8px; }
 }
 

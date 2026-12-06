@@ -39,14 +39,15 @@ class CredentialCheckRequest(BaseModel):
 
 
 @router.post("/verify-provider-key")
-async def verify_provider_key(payload: CredentialCheckRequest):
+async def verify_provider_key(payload: CredentialCheckRequest, db: AsyncSession = Depends(get_db)):
     from app.services.ai.provider_model_discovery import discover_provider_models
 
     api_key = payload.api_key.strip()
     if not api_key or len(api_key) > 1000:
         raise HTTPException(400, "Nhập API key hợp lệ.")
+    provider = await db.get(AiProvider, payload.provider_id)
     try:
-        models = await discover_provider_models(payload.provider_id, api_key)
+        models = await discover_provider_models(provider or payload.provider_id, api_key)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     except httpx.HTTPStatusError as exc:
@@ -114,20 +115,31 @@ async def _refresh_google_oauth_token(refresh_token: str, client_id: str = None,
 
 
 async def _call_openai_compatible(base_url: str, api_key: str, model: str, prompt: str) -> dict:
+    from app.services.ai.nous_direct import apply_nous_attribution, is_nous_endpoint, normalize_nous_model
+
     url = f"{base_url.rstrip('/')}/chat/completions"
     headers = {
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
     }
-    payload = {
-        "model": model,
+    req_model = normalize_nous_model(model) if is_nous_endpoint(url) else model
+    payload = apply_nous_attribution({
+        "model": req_model,
         "messages": [{"role": "user", "content": prompt}],
-    }
+    }, url)
     start = time.time()
     async with httpx.AsyncClient(timeout=25.0) as client:
         resp = await client.post(url, headers=headers, json=payload)
         elapsed = int((time.time() - start) * 1000)
-        resp.raise_for_status()
+        if not resp.is_success:
+            try:
+                err_data = resp.json()
+                err_msg = err_data.get("error", {}).get("message") or err_data.get("message") or resp.text[:250]
+            except Exception:
+                err_msg = resp.text[:250]
+            if resp.status_code == 400:
+                raise ValueError(f"HTTP 400: {err_msg}")
+            resp.raise_for_status()
         data = resp.json()
         text = data.get("choices", [{}])[0].get("message", {}).get("content", "")
         return {"text": text, "latency_ms": elapsed}
@@ -161,7 +173,7 @@ async def _call_antigravity(api_key: str, model: str, prompt: str) -> dict:
         "User-Agent": ANTIGRAVITY_IDE_USER_AGENT,
         "x-request-source": "local",
     }
-    # Lấy Google Cloud Project ID thực tế qua loadCodeAssist (chuẩn 9router)
+    # Lấy Google Cloud Project ID thực tế qua loadCodeAssist
     pid = "aicode-consumers"
     try:
         real_pid = await TokenRefreshService.get_project_id(clean_key)
@@ -368,7 +380,12 @@ async def test_ai_connection(
         if not conn:
             raise HTTPException(status_code=404, detail="Không tìm thấy connection")
         if not api_key:
-            api_key = conn.api_key
+            if isinstance(conn.quotas, dict) and conn.quotas.get("nous_refresh_token"):
+                from app.services.ai.nous_direct import get_nous_active_token
+                api_key = await get_nous_active_token(conn)
+                await db.commit()
+            else:
+                api_key = conn.api_key
         if not provider_id:
             provider_id = conn.provider
         if not model:
@@ -439,6 +456,7 @@ async def test_ai_connection(
             "anthropic": "claude-sonnet-5-5",
             "groq": "meta-llama/llama-4-maverick-17b-128e-instruct",
             "openrouter": "google/gemini-3.8-flash",
+            "nous": "upstage/solar-mini-4-5:free",
             "ollama": "llama3.2",
             "mistral": "mistral-large-latest",
             "xai": "grok-4.7",
@@ -473,7 +491,12 @@ async def test_ai_connection(
             )
             active_conn = conn_res.scalars().first()
         if active_conn and active_conn.api_key:
-            api_key = active_conn.api_key
+            if isinstance(active_conn.quotas, dict) and active_conn.quotas.get("nous_refresh_token"):
+                from app.services.ai.nous_direct import get_nous_active_token
+                api_key = await get_nous_active_token(active_conn)
+                await db.commit()
+            else:
+                api_key = active_conn.api_key
 
     if not api_key:
         # Kiểm tra env key
@@ -521,11 +544,11 @@ async def test_ai_connection(
     prompt = req.prompt or settings.AI_CONNECTION_TEST_PROMPT
 
     try:
-        if api_type == "antigravity_engine" or provider_id == "antigravity":
+        if api_type == "antigravity_engine":
             result_data = await _call_antigravity(api_key, model, prompt)
-        elif provider_id == "codex":
+        elif api_type == "openai_codex" or (api_key and api_key.strip().startswith("sess-")) or "chatgpt.com/backend-api/codex" in (base_url or ""):
             result_data = await _call_codex(api_key, model, prompt, base_url=base_url)
-        elif api_type == "google_gemini" or provider_id == "google":
+        elif api_type == "google_gemini":
             if not model:
                 from app.services.ai.gemini_direct import list_gemini_models
 
@@ -534,10 +557,10 @@ async def test_ai_connection(
                 if not model:
                     raise ValueError("Google không trả về model Gemini khả dụng cho key này.")
             result_data = await _call_google_gemini(api_key, model, prompt)
-        elif api_type == "anthropic" or provider_id == "anthropic":
+        elif api_type == "anthropic":
             result_data = await _call_anthropic(api_key, model, prompt)
         else:
-            # openai_compatible (OpenAI, DeepSeek, OpenRouter, Groq, Mistral, Ollama, xAI, Custom, etc.)
+            # openai_compatible (OpenAI, DeepSeek, OpenRouter, Nous, Groq, Mistral, Ollama, xAI, Custom, etc.)
             result_data = await _call_openai_compatible(base_url, api_key, model, prompt)
 
         success_msg = f"Đã làm mới OAuth Token và kết nối thành công với {provider_name}!" if was_refreshed else f"Kết nối thành công với {provider_name}!"
@@ -730,7 +753,7 @@ async def test_web_search(
     req: TestWebSearchRequest,
     db: AsyncSession = Depends(get_db)
 ):
-    """Kiểm tra tìm kiếm trực tuyến và AI Grounding qua WebSearchService (chuẩn 9router)."""
+    """Kiểm tra tìm kiếm trực tuyến và AI Grounding qua WebSearchService."""
     provider_id = (req.provider_id or "antigravity").lower().strip()
     api_key = None
     model = req.model
@@ -761,7 +784,12 @@ async def test_web_search(
         )
         active_conn = conn_res.scalars().first()
         if active_conn and active_conn.api_key:
-            api_key = active_conn.api_key
+            if isinstance(active_conn.quotas, dict) and active_conn.quotas.get("nous_refresh_token"):
+                from app.services.ai.nous_direct import get_nous_active_token
+                api_key = await get_nous_active_token(active_conn)
+                await db.commit()
+            else:
+                api_key = active_conn.api_key
             if not model:
                 model = active_conn.selected_model
 
@@ -798,7 +826,7 @@ async def test_web_search(
 
 @router.post("/detect-key", response_model=DetectKeyResponse)
 async def detect_ai_key(req: DetectKeyRequest):
-    """Tự động phát hiện loại API Key / OAuth Token (tương tự 9router) và đề xuất Provider, Model phù hợp."""
+    """Tự động phát hiện loại API Key / OAuth Token và đề xuất Provider, Model phù hợp."""
     raw = req.get_raw_key()
     if not raw:
         return DetectKeyResponse(
@@ -921,7 +949,7 @@ async def detect_ai_key(req: DetectKeyRequest):
             format_name="OpenAI / ChatGPT OAuth Bearer Token (Codex Responses API)",
             suggested_model="gpt-6.2-sol",
             base_url="https://chatgpt.com/backend-api/codex/responses",
-            note="Token phiên ChatGPT tương tự cơ chế 9router."
+            note="Token phiên ChatGPT (Codex Responses API)."
         )
 
     # 10. DeepSeek hoặc OpenAI standard sk-...
@@ -989,7 +1017,7 @@ async def get_providers_summary(db: AsyncSession = Depends(get_db)):
 
 @router.get("/antigravity/auth-url")
 async def get_antigravity_auth_url(request: Request, admin=Depends(get_current_admin_session_or_token)):
-    """Tạo URL đăng nhập Google OAuth 2.0 Antigravity trực tiếp tương tự 9router."""
+    """Tạo URL đăng nhập Google OAuth 2.0 Antigravity trực tiếp."""
     # Chuẩn Desktop OAuth Client ID yêu cầu redirect_uri là localhost
     redirect_uri = ANTIGRAVITY_REDIRECT_URI
     state = await create_state(admin.id)

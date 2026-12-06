@@ -10,13 +10,9 @@
 {% include "ai/provider_icons.html" %}
 {% set action_url = model_view._build_url_for('admin:edit', request, obj) if obj else url_for('admin:create', identity=model_view.identity) %}
 {% set requested_provider = request.query_params.get('provider') %}
-{% set cur_prov = form.provider.data if form.provider is defined and form.provider.data else (obj.provider if obj else requested_provider or 'antigravity') %}
+{% set cur_prov = form.provider.data if form.provider is defined and form.provider.data else (obj.provider if obj else requested_provider or (db_providers[0].id if db_providers else '')) %}
 {% set cur_key = form.api_key.data if form.api_key is defined and form.api_key.data else (obj.api_key if obj else '') %}
-{% set providers = [
-  ('antigravity', 'Google Antigravity'), ('google', 'Google Gemini'), ('deepseek', 'DeepSeek'),
-  ('codex', 'Codex / ChatGPT'), ('anthropic', 'Anthropic Claude'), ('openai', 'OpenAI'),
-  ('groq', 'Groq Cloud'), ('openrouter', 'OpenRouter'), ('ollama', 'Ollama / Local AI')
-] %}
+{% set providers = db_providers|map(attribute='id')|list if db_providers else [] %}
 
 <section class="connection-editor" aria-labelledby="connection-title">
   <header class="connection-header">
@@ -44,10 +40,10 @@
             <span class="connection-label" id="provider-label">Nhà cung cấp AI <span class="text-danger">*</span></span>
           </div>
           <div class="provider-grid" id="provider-selector-group">
-            {% for key, label in providers %}
-              <button type="button" class="btn-provider-chip{% if cur_prov == key %} active{% endif %}"
-                      data-provider="{{ key }}" aria-pressed="{{ 'true' if cur_prov == key else 'false' }}"
-                      onclick="selectProvider('{{ key }}')">{{ provider_logo(key, 18) }} <span>{{ label }}</span></button>
+            {% for p in db_providers %}
+              <button type="button" class="btn-provider-chip{% if cur_prov == p.id %} active{% endif %}"
+                      data-provider="{{ p.id }}" aria-pressed="{{ 'true' if cur_prov == p.id else 'false' }}"
+                      onclick="selectProvider('{{ p.id }}')">{{ provider_logo(p.id, 18) }} <span>{{ p.name }}</span></button>
             {% endfor %}
           </div>
           <input type="hidden" name="provider" id="input_provider" value="{{ cur_prov or 'antigravity' }}">
@@ -272,6 +268,14 @@ const DEFAULT_PRESET_MAP = {
     tag: 'OpenRouter',
     placeholder: 'Dán OpenRouter Key (sk-or-v1-...)',
     helper: 'Hỗ trợ tổng hợp 200+ mô hình AI từ nhiều hãng khác nhau.'
+  },
+  nous: {
+    name: 'Nous Research',
+    auth_type: 'api_key',
+    base_url: 'https://inference-api.nousresearch.com/v1',
+    tag: 'Nous Portal',
+    placeholder: 'Dán Nous API Key từ portal.nousresearch.com/api-keys...',
+    helper: 'Hỗ trợ API Key hoặc đăng nhập OAuth miễn phí tại trang Quản lý Nous Research.'
   },
   ollama: {
     name: 'Ollama Local Host',
@@ -860,6 +864,7 @@ function applyDetected(provider, authType) {
 // KIỂM TRA KẾT NỐI THỰC TẾ (LIVE TEST)
 const PROVIDER_KEY_LINKS = {
   google: 'https://aistudio.google.com/app/apikey',
+  nous: 'https://portal.nousresearch.com/api-keys',
   codex: 'https://platform.openai.com/api-keys',
   openai: 'https://platform.openai.com/api-keys',
   anthropic: 'https://platform.claude.com/settings/keys',

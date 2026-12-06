@@ -1,0 +1,456 @@
+{% extends "sqladmin/details.html" %}
+
+{% block detail_extra %}
+{% set proj = model.project if model.project is defined else none %}
+{% set uploader = proj.user if proj and proj.user is defined else none %}
+
+<div class="detail-card file-viewer-card mb-3">
+  <div class="file-viewer-topbar">
+    <div class="file-viewer-meta">
+      <div class="file-viewer-name" title="{{ model.filename }}">
+        <i class="fa-regular fa-file-lines text-primary me-1" aria-hidden="true"></i>
+        <span>{{ model.filename }}</span>
+        <span class="file-viewer-ext">{{ viewer_ext }}</span>
+      </div>
+      <div class="file-viewer-sub">
+        {% if uploader %}
+          <span>
+            <i class="fa-regular fa-user me-1" aria-hidden="true"></i>Người tải lên:
+            <a href="/admin/user/details/{{ uploader.id }}" class="fw-semibold text-primary text-decoration-none">{{ uploader.name or uploader.email }}</a>
+            {% if uploader.email %}<span class="text-muted">({{ uploader.email }})</span>{% endif %}
+          </span>
+        {% else %}
+          <span><i class="fa-regular fa-user me-1" aria-hidden="true"></i>Chưa rõ người tải lên</span>
+        {% endif %}
+        {% if proj %}
+          <span aria-hidden="true">·</span>
+          <span>
+            Dự án:
+            <a href="/admin/project/details/{{ proj.id }}" class="fw-semibold text-dark text-decoration-none">#{{ proj.id }} {{ proj.name }}</a>
+          </span>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if viewer_exists %}
+      <div class="file-viewer-actions">
+        {% if viewer_kind == 'image' %}
+          <div class="file-viewer-zoom" aria-label="Phóng to thu nhỏ">
+            <button type="button" data-fv-zoom="out" title="Thu nhỏ">−</button>
+            <button type="button" data-fv-zoom="reset" title="Vừa khung">100%</button>
+            <button type="button" data-fv-zoom="in" title="Phóng to">+</button>
+          </div>
+        {% elif viewer_kind == 'cad' %}
+          <button type="button" class="btn btn-sm btn-outline-secondary file-viewer-btn" data-fv-fullscreen>
+            <i class="fa-solid fa-expand" aria-hidden="true"></i>
+            <span>Toàn màn hình</span>
+          </button>
+        {% endif %}
+        <a href="{{ viewer_raw_url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary file-viewer-btn">
+          <i class="fa-solid fa-up-right-from-square" aria-hidden="true"></i>
+          <span>Mở tab mới</span>
+        </a>
+        <a href="{{ viewer_download_url }}" class="btn btn-sm btn-primary file-viewer-btn">
+          <i class="fa-solid fa-download" aria-hidden="true"></i>
+          <span>Tải về</span>
+        </a>
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="file-viewer-stage" id="file-viewer-stage"
+       data-kind="{{ viewer_kind }}"
+       data-filename="{{ model.filename }}"
+       data-exists="{{ '1' if viewer_exists else '0' }}"
+       data-raw-url="{{ viewer_raw_url }}"
+       data-preview-url="{{ viewer_preview_url }}"
+       data-cad-cached="{{ '1' if viewer_cad_cached else '0' }}">
+    {% if not viewer_exists %}
+      <div class="file-viewer-empty">
+        <i class="fa-regular fa-circle-xmark text-danger mb-2" style="font-size: 26px;"></i>
+        <p class="mb-1 fw-semibold text-dark">Không tìm thấy tập tin vật lý trên máy chủ</p>
+        <p class="small text-muted mb-0">Đường dẫn lưu: <code>{{ model.file_path }}</code></p>
+      </div>
+    {% elif viewer_kind == 'image' %}
+      <div class="file-viewer-canvas" data-fv-canvas>
+        <img src="{{ viewer_raw_url }}" alt="{{ model.filename }}" class="file-viewer-img" data-fv-target loading="eager">
+      </div>
+    {% elif viewer_kind == 'pdf' %}
+      <div class="file-viewer-pdf-wrap">
+        <iframe src="{{ viewer_raw_url }}#view=FitH" title="{{ model.filename }}" class="file-viewer-pdf"></iframe>
+      </div>
+    {% elif viewer_kind == 'cad' %}
+      <div class="file-viewer-cad-wrap" data-fv-cad-wrap>
+        <div class="file-viewer-cad-loading" data-fv-loading>
+          <div class="spinner-border spinner-border-sm text-info mb-2" role="status"></div>
+          <p class="small mb-0" style="color: #cbd5e1;">Đang mở bản vẽ bằng CAD Viewer…</p>
+        </div>
+        <button type="button" class="file-viewer-cad-exit" data-fv-exit-fullscreen hidden>
+          <i class="fa-solid fa-compress" aria-hidden="true"></i> Thu nhỏ
+        </button>
+        <iframe class="file-viewer-cad-frame" data-fv-cad-frame src="/cabinet-preview.html?full=1" title="{{ model.filename }}"></iframe>
+      </div>
+    {% elif viewer_kind in ['spreadsheet', 'text'] %}
+      <div class="file-viewer-doc" data-fv-doc>
+        <div class="file-viewer-empty">
+          <div class="spinner-border spinner-border-sm text-primary mb-2" role="status"></div>
+          <p class="small text-muted mb-0">Đang đọc nội dung tập tin…</p>
+        </div>
+      </div>
+    {% else %}
+      <div class="file-viewer-empty">
+        <i class="fa-regular fa-file text-primary mb-2" style="font-size: 28px;"></i>
+        <p class="mb-1 fw-semibold text-dark">Định dạng {{ viewer_ext }} chưa hỗ trợ xem trực tiếp</p>
+        <p class="small text-muted mb-2">Bạn có thể tải xuống tập tin gốc để mở bằng phần mềm chuyên dụng.</p>
+        <a href="{{ viewer_download_url }}" class="btn btn-sm btn-primary">
+          <i class="fa-solid fa-download me-1" aria-hidden="true"></i>Tải tập tin
+        </a>
+      </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block head_css %}
+{{ super() }}
+<style>
+.file-viewer-card { padding: 16px 20px; min-width: 0; }
+.file-viewer-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #e9edf3;
+  margin-bottom: 14px;
+}
+.file-viewer-meta { min-width: 0; flex: 1 1 260px; }
+.file-viewer-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #1e293b;
+  min-width: 0;
+}
+.file-viewer-name > span:first-of-type {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.file-viewer-ext {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--admin-primary, #2563eb);
+  flex-shrink: 0;
+}
+.file-viewer-sub {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin-top: 4px;
+  font-size: 12.5px;
+  color: #64748b;
+  overflow-wrap: anywhere;
+}
+.file-viewer-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; flex-shrink: 0; }
+.file-viewer-btn {
+  height: 32px;
+  min-height: 32px !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  font-size: 12.5px;
+  border-radius: 8px;
+}
+.file-viewer-zoom {
+  display: inline-flex;
+  align-items: center;
+  background: #f1f5f9;
+  border-radius: 8px;
+  padding: 2px;
+}
+.file-viewer-zoom button {
+  border: 0;
+  background: transparent;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 600;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.file-viewer-zoom button:hover { background: #fff; color: #0f172a; }
+.file-viewer-stage { min-width: 0; }
+.file-viewer-canvas {
+  width: 100%;
+  height: clamp(300px, 55vh, 580px);
+  overflow: auto;
+  border-radius: 10px;
+  background: #f8fafc;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+}
+.file-viewer-cad { background: #0f172a; }
+.file-viewer-cad-wrap {
+  position: relative;
+  width: 100%;
+  height: clamp(380px, 64vh, 660px);
+  border-radius: 10px;
+  overflow: hidden;
+  background: #0f172a;
+}
+.file-viewer-cad-wrap.is-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 1060;
+  width: 100vw;
+  height: 100dvh;
+  border-radius: 0;
+}
+.file-viewer-cad-frame {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+  background: #0f172a;
+}
+.file-viewer-cad-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 23, 42, 0.88);
+  pointer-events: none;
+}
+.file-viewer-cad-exit {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  z-index: 1065;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.86);
+  color: #f8fafc;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 6px 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.file-viewer-cad-wrap:not(.is-fullscreen) .file-viewer-cad-exit { display: none !important; }
+.file-viewer-img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  transform-origin: center center;
+  transition: transform .15s ease;
+}
+.file-viewer-cad svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  transform-origin: top left;
+  transition: transform .15s ease;
+}
+.file-viewer-pdf-wrap { width: 100%; height: clamp(360px, 65vh, 680px); border-radius: 10px; overflow: hidden; background: #f8fafc; }
+.file-viewer-pdf { width: 100%; height: 100%; border: 0; display: block; }
+.file-viewer-doc { max-height: 480px; overflow: auto; border-radius: 10px; background: #f8fafc; padding: 12px; }
+.file-viewer-pre { margin: 0; font-size: 12px; line-height: 1.5; color: #0f172a; white-space: pre-wrap; overflow-wrap: anywhere; }
+.file-viewer-sheet-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.file-viewer-sheet-tab {
+  border: 0;
+  background: #e2e8f0;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.file-viewer-sheet-tab.active { background: var(--admin-primary, #2563eb); color: #fff; }
+.file-viewer-sheet-table { background: #fff; font-size: 12px; }
+.file-viewer-sheet-table td { white-space: nowrap; max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
+.file-viewer-empty {
+  text-align: center;
+  padding: 32px 16px;
+}
+@media (max-width: 640px) {
+  .file-viewer-card { padding: 12px 14px; }
+  .file-viewer-name { font-size: 13.5px; }
+  .file-viewer-sub { font-size: 12px; }
+  .file-viewer-actions { width: 100%; }
+  .file-viewer-btn { flex: 1 1 auto; justify-content: center; height: 30px; min-height: 30px !important; font-size: 12px; }
+  .file-viewer-canvas { height: 280px; padding: 8px; }
+  .file-viewer-pdf-wrap { height: 340px; }
+}
+</style>
+{% endblock %}
+
+{% block detail_scripts %}
+<script>
+(() => {
+  const stage = document.getElementById('file-viewer-stage');
+  if (!stage || stage.dataset.exists !== '1') return;
+
+  const kind = stage.dataset.kind;
+  const filename = stage.dataset.filename || 'drawing.dwg';
+  const previewUrl = stage.dataset.previewUrl;
+  const rawUrl = stage.dataset.rawUrl;
+  let scale = 1;
+
+  function applyZoom() {
+    const target = stage.querySelector('[data-fv-target]');
+    if (!target) return;
+    target.style.transform = `scale(${scale})`;
+  }
+
+  document.querySelectorAll('[data-fv-zoom]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const mode = btn.dataset.fvZoom;
+      scale = mode === 'in' ? Math.min(3, +(scale + 0.25).toFixed(2)) : mode === 'out' ? Math.max(0.5, +(scale - 0.25).toFixed(2)) : 1;
+      applyZoom();
+    });
+  });
+
+  if (kind === 'cad') {
+    const cadWrap = stage.querySelector('[data-fv-cad-wrap]');
+    const frame = stage.querySelector('[data-fv-cad-frame]');
+    const loading = stage.querySelector('[data-fv-loading]');
+    const fsBtn = document.querySelector('[data-fv-fullscreen]');
+    const exitFsBtn = stage.querySelector('[data-fv-exit-fullscreen]');
+    let bufferPromise = null;
+
+    function toggleFullscreen(force) {
+      if (!cadWrap) return;
+      const next = typeof force === 'boolean' ? force : !cadWrap.classList.contains('is-fullscreen');
+      cadWrap.classList.toggle('is-fullscreen', next);
+      if (exitFsBtn) exitFsBtn.hidden = !next;
+      document.body.style.overflow = next ? 'hidden' : '';
+    }
+    fsBtn?.addEventListener('click', () => toggleFullscreen(true));
+    exitFsBtn?.addEventListener('click', () => toggleFullscreen(false));
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && cadWrap?.classList.contains('is-fullscreen')) toggleFullscreen(false);
+    });
+
+    function showCadFallback(msg) {
+      if (!cadWrap) return;
+      const empty = document.createElement('div');
+      empty.className = 'file-viewer-empty';
+      empty.style.cssText = 'position:relative;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;';
+      empty.innerHTML = '<i class="fa-regular fa-file-lines text-info mb-2" style="font-size:26px;"></i>';
+      const p = document.createElement('p');
+      p.className = 'small mb-2';
+      p.style.color = '#e2e8f0';
+      p.textContent = msg || 'Không mở được bản vẽ CAD.';
+      const a = document.createElement('a');
+      a.href = `${rawUrl}?download=1`;
+      a.className = 'btn btn-sm btn-primary';
+      a.textContent = 'Tải tập tin gốc';
+      empty.append(p, a);
+      cadWrap.replaceChildren(empty);
+    }
+
+    bufferPromise = fetch(rawUrl, { credentials: 'same-origin' })
+      .then(async resp => {
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        return await resp.arrayBuffer();
+      });
+
+    window.addEventListener('message', async event => {
+      if (event.origin !== window.location.origin || event.source !== frame?.contentWindow) return;
+      const type = event.data?.type;
+      if (type === 'cabinet-preview-ready') {
+        try {
+          const content = await bufferPromise;
+          const copy = content.slice(0);
+          frame.contentWindow.postMessage(
+            { type: 'cabinet-preview-file', content: copy, name: filename },
+            window.location.origin,
+            [copy]
+          );
+        } catch (err) {
+          showCadFallback(`Không tải được dữ liệu bản vẽ (${err?.message || 'lỗi mạng'}).`);
+        }
+      } else if (type === 'cabinet-preview-open-end') {
+        if (loading) loading.remove();
+      } else if (type === 'cabinet-preview-error') {
+        showCadFallback(event.data?.message || 'CAD Viewer không mở được tập tin này.');
+      }
+    });
+  } else if (kind === 'spreadsheet') {
+    const docBox = stage.querySelector('[data-fv-doc]');
+    fetch(previewUrl)
+      .then(r => r.json())
+      .then(data => {
+        const sheets = data.sheets || [];
+        if (!sheets.length) {
+          docBox.innerHTML = '<div class="file-viewer-empty text-muted small">Bảng tính trống.</div>';
+          return;
+        }
+        const tabs = document.createElement('div');
+        tabs.className = 'file-viewer-sheet-tabs';
+        const wrap = document.createElement('div');
+        wrap.className = 'table-responsive';
+
+        function renderSheet(idx) {
+          tabs.querySelectorAll('button').forEach((b, i) => b.classList.toggle('active', i === idx));
+          const rows = sheets[idx].rows || [];
+          const tbl = document.createElement('table');
+          tbl.className = 'table table-sm table-bordered mb-0 file-viewer-sheet-table';
+          const tb = tbl.createTBody();
+          for (const row of rows) {
+            const tr = tb.insertRow();
+            for (const val of row) {
+              const td = tr.insertCell();
+              td.textContent = val;
+              td.title = val;
+            }
+          }
+          wrap.replaceChildren(tbl);
+        }
+
+        sheets.forEach((s, i) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'file-viewer-sheet-tab' + (i === 0 ? ' active' : '');
+          btn.textContent = s.name;
+          btn.addEventListener('click', () => renderSheet(i));
+          tabs.append(btn);
+        });
+        docBox.replaceChildren(tabs, wrap);
+        renderSheet(0);
+      })
+      .catch(() => {
+        docBox.innerHTML = `<div class="file-viewer-empty small text-danger">Không đọc được bảng tính.</div>`;
+      });
+  } else if (kind === 'text') {
+    const docBox = stage.querySelector('[data-fv-doc]');
+    fetch(previewUrl)
+      .then(r => r.json())
+      .then(data => {
+        const pre = document.createElement('pre');
+        pre.className = 'file-viewer-pre';
+        pre.textContent = data.text || '';
+        docBox.replaceChildren(pre);
+      })
+      .catch(() => {
+        docBox.innerHTML = `<div class="file-viewer-empty small text-danger">Không đọc được nội dung tập tin.</div>`;
+      });
+  }
+})();
+</script>
+{% endblock %}

@@ -1,5 +1,5 @@
 from sqladmin import ModelView
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from wtforms import BooleanField, IntegerField, SelectField, StringField
 from wtforms.validators import DataRequired, InputRequired, Length
 from markupsafe import Markup
@@ -78,28 +78,10 @@ class AiConnectionAdmin(ModelView, model=AiConnection):
     ]
 
     form_overrides = {
-        "provider": SelectField,
         "status": SelectField,
     }
 
     form_args = {
-        "provider": {
-            "label": "Nhà cung cấp AI (Provider)",
-            "choices": [
-                ("google", "Google Gemini (Gemini 2.5 / 2.0 / Pro)"),
-                ("antigravity", "Google Antigravity"),
-                ("openai", "OpenAI (GPT-6.2, GPT-6, GPT-5.6)"),
-                ("anthropic", "Anthropic Claude (Claude 3.7 / 3.5 Sonnet)"),
-                ("deepseek", "DeepSeek (DeepSeek V3 / R1)"),
-                ("openrouter", "OpenRouter"),
-                ("groq", "Groq Cloud (Llama 3 / Mixtral)"),
-                ("mistral", "Mistral AI"),
-                ("ollama", "Ollama (Mô hình Local AI)"),
-                ("xai", "xAI (Grok)"),
-                ("codex", "Codex / Antigravity AI")
-            ],
-            "default": "google"
-        },
         "status": {
             "label": "Trạng thái kết nối",
             "choices": [
@@ -115,7 +97,7 @@ class AiConnectionAdmin(ModelView, model=AiConnection):
         },
         "selected_model": {
             "label": "Tên Model chỉ định",
-            "description": "Tên Model chỉ định (vd: ag/gemini-4-hydrogen-sonar, ag/gemini-4-carbon, gpt-6.2-sol)"
+            "description": "Tên Model chỉ định từ danh sách model của provider"
         }
     }
 
@@ -123,6 +105,26 @@ class AiConnectionAdmin(ModelView, model=AiConnection):
         "provider": {"class": "form-select"},
         "status": {"class": "form-select"}
     }
+
+    async def scaffold_form(self, form_rules=None) -> type:
+        stmt = select(AiProvider.id, AiProvider.name, AiProvider.is_active).order_by(
+            AiProvider.sort_order, AiProvider.name, AiProvider.id
+        )
+        async with self.session_maker() as session:
+            providers = (await session.execute(stmt)).all()
+
+        provider_choices = [
+            (pid, pname if active else f"{pname} (đã tắt)")
+            for pid, pname, active in providers
+        ] or [("", "Chưa có nhà cung cấp")]
+
+        base_form = await super().scaffold_form(form_rules)
+        base_form.provider = SelectField(
+            "Nhà cung cấp AI (Provider)",
+            choices=provider_choices,
+            validators=[DataRequired("Hãy chọn nhà cung cấp.")],
+        )
+        return base_form
 
     column_formatters = {
         AiConnection.provider: lambda m, a: Markup(f'<span class="badge bg-primary-soft text-primary text-uppercase fw-bold">{m.provider}</span>'),
@@ -140,15 +142,18 @@ class AiConnectionAdmin(ModelView, model=AiConnection):
 
     async def create_context(self, request: Request) -> dict[str, Any]:
         stmt = select(AiProviderModel).where(AiProviderModel.provider_id == "google", AiProviderModel.is_active.is_(True))
+        prov_stmt = select(AiProvider).order_by(AiProvider.sort_order, AiProvider.name, AiProvider.id)
         async with self.session_maker() as session:
-            return {"gemini_models": (await session.scalars(stmt.order_by(AiProviderModel.sort_order))).all()}
+            gemini_models = (await session.scalars(stmt.order_by(AiProviderModel.sort_order))).all()
+            db_providers = (await session.scalars(prov_stmt)).all()
+            return {"gemini_models": gemini_models, "db_providers": db_providers}
 
     edit_context = create_context
 
     async def on_model_change(
         self, data: dict, model: Any, is_created: bool, request: Request
     ) -> None:
-        """Xử lý dữ liệu trước khi lưu connection: lưu base_url vào quotas và đồng bộ auth_type kiểu 9router"""
+        """Xử lý dữ liệu trước khi lưu connection: lưu base_url vào quotas và đồng bộ auth_type theo token."""
         form_data = await request.form()
         custom_base_url = form_data.get("base_url")
         if data.get("provider") == "google":
@@ -168,7 +173,7 @@ class AiConnectionAdmin(ModelView, model=AiConnection):
             quotas.pop("base_url", None)
             model.quotas = quotas
 
-        # Tự động đồng bộ auth_type nếu phát hiện token đặc biệt kiểu 9router
+        # Tự động đồng bộ auth_type theo định dạng token
         if model.api_key:
             key_str = model.api_key.strip()
             if key_str.startswith("1//"):
@@ -225,6 +230,7 @@ class AiProviderAdmin(ModelView, model=AiProvider):
         AiProvider.slug,
         AiProvider.api_type,
         AiProvider.base_url,
+        AiProvider.learn_more_url,
         AiProvider.description,
         AiProvider.is_active,
         AiProvider.sort_order,
@@ -240,12 +246,22 @@ class AiProviderAdmin(ModelView, model=AiProvider):
     can_delete = True
     can_view_details = True
 
+    async def on_model_delete(self, model: Any, request: Request) -> None:
+        from app.models.system_setting import SystemSetting
+        from app.services.ai.gemini_direct import provider_rotation_key
+
+        async with self.session_maker() as session:
+            await session.execute(delete(AiConnection).where(AiConnection.provider == model.id))
+            await session.execute(delete(AiProviderModel).where(AiProviderModel.provider_id == model.id))
+            await session.execute(delete(SystemSetting).where(SystemSetting.key == provider_rotation_key(model.id)))
+            await session.commit()
+
     async def list_context(self, request: Request) -> dict[str, Any]:
         try:
-            url = request.url_for("admin:view-gemini_management")
+            url = request.url_for("admin:view-provider_management")
         except NoMatchFound:
             return {}
-        return {"gemini_management_url": url}
+        return {"provider_management_url": url}
 
 
 class AiProviderModelAdmin(ModelView, model=AiProviderModel):

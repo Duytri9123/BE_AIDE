@@ -38,6 +38,7 @@ DEFAULT_PROVIDER_BASE_URLS = {
     "mistral": "https://api.mistral.ai/v1",
     "ollama": "http://localhost:11434/v1",
     "deepseek": "https://api.deepseek.com/v1",
+    "nous": "https://inference-api.nousresearch.com/v1",
 }
 
 
@@ -504,17 +505,22 @@ class VisionAnalyzerService:
                 "image_url": {"url": f"data:image/jpeg;base64,{img_b64}"},
             })
 
+        from app.services.ai.nous_direct import apply_nous_attribution, is_nous_endpoint, normalize_nous_model
+
+        target_url = f"{target_base}/chat/completions"
+        req_model = normalize_nous_model(model) if (prov_key == "nous" or is_nous_endpoint(target_url)) else model
         payload: Dict[str, Any] = {
-            "model": model,
+            "model": req_model,
             "messages": [{"role": "user", "content": content}],
             "temperature": 0.1,
         }
+        payload = apply_nous_attribution(payload, target_url)
 
         timeout = float(settings.AI_VISION_TIMEOUT)
         try:
             async with httpx.AsyncClient(timeout=None) as client:
                 resp = await client.post(
-                    f"{target_base}/chat/completions",
+                    target_url,
                     json=payload,
                     headers=headers,
                 )
@@ -585,7 +591,7 @@ class VisionAnalyzerService:
                 img_b64, prompt, clean_key, model, base_url=endpoint, provider_name="Codex (OpenAI API)"
             )
 
-        # Gọi qua OpenAI Codex Responses API (Chuẩn 9router)
+        # Gọi qua OpenAI Codex Responses API
         codex_url = (endpoint if platform_key else base_url or "https://chatgpt.com/backend-api/codex/responses").rstrip("/")
         if not codex_url.endswith("/responses"):
             codex_url = f"{codex_url}/responses"
@@ -797,7 +803,7 @@ class VisionAnalyzerService:
         json_mode: bool = False,
         response_schema: Optional[Dict[str, Any]] = None
     ) -> str:
-        """Call Antigravity API với OAuth token (chuẩn 9router: User-Agent 2.11.0, requestId, anti-ban)."""
+        """Call Antigravity API với OAuth token (User-Agent 2.11.0, requestId, anti-ban)."""
         clean_token = token.strip()
         # 1. Đổi refresh token 1//... sang access token ya29... nếu cần
         if clean_token.startswith("1//"):

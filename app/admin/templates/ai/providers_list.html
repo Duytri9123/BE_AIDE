@@ -2,8 +2,8 @@
 {% from "ai/provider_icon_macros.html" import ai_icon with context %}
 {% block head_css %}
 {{ super() }}
-<link rel="stylesheet" href="{{ url_for('admin_static', path='ai_connection_form.css') }}?v=3">
-<link rel="stylesheet" href="{{ url_for('admin_static', path='provider_management.css') }}?v=3">
+<link rel="stylesheet" href="{{ url_for('admin_static', path='ai_connection_form.css') }}?v=4">
+<link rel="stylesheet" href="{{ url_for('admin_static', path='provider_management.css') }}?v=5">
 {% endblock %}
 {% block content %}
 {% include "ai/provider_icons.html" %}
@@ -80,7 +80,7 @@
               <div class="flex-grow-1">
                 <h5 class="fw-bold mb-1 text-dark" style="font-size: 15.5px;">{{ row.name }}</h5>
                 <div class="d-flex align-items-center gap-2">
-                  {% set provider_url = gemini_management_url.include_query_params(provider=row.id) if gemini_management_url else '/admin/ai-connection/list?search=' ~ row.id %}
+                  {% set provider_url = provider_management_url.include_query_params(provider=row.id) if provider_management_url else '/admin/ai-connection/list?search=' ~ row.id %}
                   {% if conn_count > 0 %}
                     <a href="{{ provider_url }}" class="badge text-decoration-none fw-bold d-inline-flex align-items-center gap-1.5" style="background:#d1fae5;color:#065f46;font-size: 11px; padding: 3px 8px; border-radius: 6px;">
                       <i class="fa-solid fa-link"></i> <span>{{ conn_count }} kết nối</span>
@@ -100,11 +100,11 @@
             <div class="d-flex align-items-center justify-content-between gap-2 provider-card-actions">
               <div class="d-flex align-items-center gap-2 flex-wrap">
                 <!-- Models Link -->
-                <a href="{{ (gemini_management_url.include_query_params(provider=row.id)|string ~ '#provider-model-title') if gemini_management_url else '/admin/ai-provider-model/list?search=' ~ row.id }}" class="btn btn-sm btn-outline-primary fw-bold d-inline-flex align-items-center gap-2 px-3 py-1.5" style="font-size: 12px; border-radius: 8px;">
+                <a href="{{ (provider_management_url.include_query_params(provider=row.id)|string ~ '#provider-model-title') if provider_management_url else '/admin/ai-provider-model/list?search=' ~ row.id }}" class="btn btn-sm btn-outline-primary fw-bold d-inline-flex align-items-center gap-2 px-3 py-1.5" style="font-size: 12px; border-radius: 8px;">
                   {{ ai_icon('model') }} <span>Models ({{ model_count }})</span>
                 </a>
                 <!-- API Key Link -->
-                <a href="{{ gemini_management_url.include_query_params(provider=row.id) if gemini_management_url else '/admin/ai-connection/list?search=' ~ row.id }}" class="btn btn-sm btn-outline-secondary fw-semibold d-inline-flex align-items-center gap-2 px-3 py-1.5" style="font-size: 12px; border-radius: 8px;">
+                <a href="{{ provider_management_url.include_query_params(provider=row.id) if provider_management_url else '/admin/ai-connection/list?search=' ~ row.id }}" class="btn btn-sm btn-outline-secondary fw-semibold d-inline-flex align-items-center gap-2 px-3 py-1.5" style="font-size: 12px; border-radius: 8px;">
                   {{ ai_icon('key') }} <span>Kết nối ({{ conn_count }})</span>
                 </a>
               </div>
@@ -184,15 +184,11 @@
               <i class="fa-solid fa-server me-1.5 text-primary"></i>Nhà cung cấp (Provider)
             </label>
             <select id="sel-provider" class="form-select form-select-sm" style="border-radius:8px;" onchange="onProviderChanged()">
-              <option value="codex">Codex / OpenAI API</option>
-              <option value="openai">OpenAI (ChatGPT)</option>
-              <option value="anthropic">Anthropic Claude</option>
-              <option value="openrouter">OpenRouter</option>
-              <option value="groq">Groq</option>
-              <option value="mistral">Mistral AI</option>
-              <option value="ollama">Ollama (Local)</option>
-              <option value="xai">xAI Grok</option>
-              <option value="antigravity">Google Antigravity AI</option>
+              {% for row in pagination.rows %}
+                <option value="{{ row.id }}">{{ row.name }}</option>
+              {% else %}
+                <option value="">Chưa có nhà cung cấp</option>
+              {% endfor %}
             </select>
           </div>
 

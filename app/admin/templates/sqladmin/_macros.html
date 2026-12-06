@@ -68,15 +68,17 @@
     {% else %}
       {% set extra = {} %}
     {% endif %}
+    {% set is_select_field = field.type in ['SelectField', 'SelectMultipleField', 'QuerySelectField', 'QuerySelectMultipleField'] or (field.widget is defined and field.widget.__class__.__name__ == 'Select') %}
+    {% set base_cls = "form-select" if is_select_field else "form-control" %}
     {% if field.errors %}
-      {{ field(class_="form-control is-invalid", **extra) }}
+      {{ field(class_=base_cls + " is-invalid", **extra) }}
     {% else %}
       {% if field.type in ['BooleanField'] %}
         <div class="form-check form-switch pt-1">
           {{ field(class_="form-check-input", **extra) }}
         </div>
       {% else %}
-        {{ field(class_="form-control", **extra) }}
+        {{ field(class_=base_cls, **extra) }}
       {% endif %}
     {% endif %}
     {% for error in field.errors %}

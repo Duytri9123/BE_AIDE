@@ -1,6 +1,6 @@
 import contextlib
 from fastapi import FastAPI
-from fastapi.responses import RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -55,6 +55,17 @@ if os.path.isdir(_admin_static):
 _catalog_static = os.path.join(os.path.dirname(os.path.dirname(__file__)), "storage", "catalog-images")
 if os.path.isdir(_catalog_static):
     app.mount("/catalog-images", StaticFiles(directory=_catalog_static), name="catalog-images")
+
+_fe_cad_dist = os.path.abspath(os.path.join(os.path.dirname(os.path.dirname(__file__)), "..", "AIDE", "packages", "cad-viewer-example", "dist"))
+_fe_cad_assets = os.path.join(_fe_cad_dist, "assets")
+_fe_cad_preview = os.path.join(_fe_cad_dist, "cabinet-preview.html")
+if os.path.isdir(_fe_cad_assets):
+    app.mount("/assets", StaticFiles(directory=_fe_cad_assets), name="fe-cad-assets")
+
+if os.path.isfile(_fe_cad_preview):
+    @app.get("/cabinet-preview.html", include_in_schema=False)
+    async def serve_cad_preview_html():
+        return FileResponse(_fe_cad_preview, media_type="text/html")
 
 admin = create_admin(app, engine)
 

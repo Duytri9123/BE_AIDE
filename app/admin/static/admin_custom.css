@@ -1819,6 +1819,14 @@ body.sidebar-mobile-locked {
     gap: 10px !important;
   }
 
+  .modern-admin-card .card-header.card-header-inline {
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+  }
+
   .card-header-actions-wrapper {
     display: flex !important;
     flex-wrap: wrap !important;
@@ -1890,16 +1898,30 @@ body.sidebar-mobile-locked {
   }
 
   .card-toolbar-inner {
-    flex-direction: column !important;
-    align-items: stretch !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
     gap: 8px !important;
   }
 
   .card-toolbar-search {
     margin-left: 0 !important;
-    max-width: 100% !important;
-    width: 100% !important;
+    max-width: none !important;
+    width: auto !important;
     min-width: 0 !important;
+    flex: 1 1 auto !important;
+  }
+
+  .card-toolbar-actions .dropdown-toggle {
+    width: 36px !important;
+    height: 36px !important;
+    min-height: 36px !important;
+    padding: 0 !important;
+    justify-content: center !important;
+  }
+
+  .card-toolbar-actions .dropdown-toggle::after {
+    display: none !important;
   }
 
   /* Filters Sidebar stacking */
@@ -2353,9 +2375,14 @@ body.sidebar-mobile-locked {
 
 /* ── MODERN SEARCH BOX (CLEAN & INTEGRATED) ─────────────────────────────── */
 .modern-search-box {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  height: 36px;
   border: 1px solid var(--admin-border);
-  border-radius: var(--admin-radius);
+  border-radius: 8px;
   background-color: var(--admin-card-bg);
+  overflow: hidden;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
@@ -2364,9 +2391,27 @@ body.sidebar-mobile-locked {
   box-shadow: 0 0 0 2px var(--admin-primary-soft);
 }
 
-.modern-search-box .input-group-text,
-.modern-search-box .form-control {
+.modern-search-box .input-group-text {
+  flex: 0 0 auto !important;
+  width: auto !important;
+  height: 34px !important;
+  min-height: 0 !important;
+  padding: 0 6px 0 10px !important;
   border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.modern-search-box .form-control {
+  flex: 1 1 auto !important;
+  width: 1% !important;
+  min-width: 0 !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  padding: 4px 8px 4px 2px !important;
+  font-size: 12.5px !important;
+  border: none !important;
+  background: transparent !important;
   box-shadow: none !important;
 }
 
@@ -2375,6 +2420,9 @@ body.sidebar-mobile-locked {
 }
 
 .modern-search-box #search-reset {
+  flex: 0 0 auto !important;
+  height: 34px !important;
+  min-height: 34px !important;
   border: none !important;
   background: transparent !important;
   padding: 0 10px !important;
@@ -2599,6 +2647,10 @@ label.required::after {
   border: 1.5px solid var(--admin-border) !important;
   border-radius: 8px !important;
   transition: all 0.2s ease-in-out !important;
+}
+
+.form-select {
+  padding-right: 2.25rem !important;
 }
 
 .form-control::placeholder {

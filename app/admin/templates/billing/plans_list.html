@@ -413,32 +413,33 @@
 
     <!-- ── 5. TABLE VIEW (Data Table Mode) ───────────────────────── -->
     <div id="plans-table-view" style="display: none;">
-      <!-- Toolbar (Batch actions + Search) -->
-      <div class="card-body py-2.5 px-4 border-bottom" style="background-color: var(--admin-border-subtle);">
-        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
-          <div class="dropdown">
-            <button {% if not model_view.can_delete and not model_view._custom_actions_in_list %} disabled {% endif %} class="btn btn-sm btn-light border dropdown-toggle d-flex align-items-center gap-1.5 fw-semibold px-3 py-1.5 rounded-2" style="font-size: 12px; background: var(--admin-card-bg);" type="button" id="dropdownBatchActions" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-              <i class="fa-solid fa-list-check text-muted"></i> Thao tác chọn
+      <!-- Toolbar (Search + Filter/Batch actions) -->
+      <div class="card-body py-2.5 px-4 border-bottom card-toolbar-wrapper" style="background-color: var(--admin-border-subtle);">
+        <div class="d-flex align-items-center justify-content-between gap-2 card-toolbar-inner">
+          {% if model_view.column_searchable_list %}
+            <div class="position-relative card-toolbar-search" style="min-width: 220px; max-width: 340px; flex: 1 1 240px;">
+              <div class="input-group input-group-sm modern-search-box shadow-none">
+                <span class="input-group-text text-muted" aria-hidden="true">
+                  <i class="fa-solid fa-magnifying-glass fs-8 text-muted opacity-60"></i>
+                </span>
+                <input id="search-input" type="text" class="form-control" placeholder="Tìm kiếm gói cước..." value="{{ request.query_params.get('search', '') }}">
+              </div>
+            </div>
+          {% endif %}
+
+          <div class="dropdown ms-auto card-toolbar-actions flex-shrink-0">
+            <button {% if not model_view.can_delete and not model_view._custom_actions_in_list %} disabled {% endif %} class="btn btn-sm btn-light border dropdown-toggle d-inline-flex align-items-center gap-1.5 fw-semibold px-3 rounded-2" style="height: 36px; font-size: 12px; background: var(--admin-card-bg);" type="button" id="dropdownBatchActions" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false" title="Bộ lọc &amp; Thao tác chọn" aria-label="Bộ lọc và thao tác chọn">
+              <i class="fa-solid fa-sliders text-muted" aria-hidden="true"></i>
+              <span class="d-none d-sm-inline">Thao tác chọn</span>
             </button>
             {% if model_view.can_delete %}
-              <div class="dropdown-menu shadow-sm" aria-labelledby="dropdownBatchActions">
+              <div class="dropdown-menu dropdown-menu-end shadow-sm" aria-labelledby="dropdownBatchActions">
                 <a class="dropdown-item text-danger d-flex align-items-center gap-2 py-2 fs-8 fw-semibold" id="action-delete" href="#" data-name="{{ model_view.name }}" data-url="{{ url_for('admin:delete', identity=model_view.identity) }}" data-bs-toggle="modal" data-bs-target="#modal-delete">
                   <i class="fa-regular fa-trash-can"></i> Xóa các mục đã chọn
                 </a>
               </div>
             {% endif %}
           </div>
-
-          {% if model_view.column_searchable_list %}
-            <div class="ms-auto position-relative" style="min-width: 240px; max-width: 320px; width: 100%;">
-              <div class="input-group input-group-sm modern-search-box shadow-none">
-                <span class="input-group-text bg-transparent border-end-0 text-muted ps-2.5 pe-1" style="border-radius: 8px 0 0 8px; background: var(--admin-card-bg) !important; border-color: var(--admin-border);">
-                  <i class="fa-solid fa-magnifying-glass fs-8 text-muted opacity-60"></i>
-                </span>
-                <input id="search-input" type="text" class="form-control border-start-0 ps-1" style="background: var(--admin-card-bg); font-size: 12.5px; border-color: var(--admin-border); border-radius: 0 8px 8px 0;" placeholder="Tìm kiếm gói cước..." value="{{ request.query_params.get('search', '') }}">
-              </div>
-            </div>
-          {% endif %}
         </div>
       </div>
 
