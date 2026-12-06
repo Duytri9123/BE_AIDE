@@ -290,7 +290,8 @@ select.playground-ctrl { min-width: 175px; max-width: 240px; }
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 16px;
+  white-space: nowrap;
+  padding: 7px 14px;
   border-radius: 10px;
   border: 1.5px solid #3b82f6;
   background: #eff6ff;
@@ -300,8 +301,8 @@ select.playground-ctrl { min-width: 175px; max-width: 240px; }
   box-shadow: 0 2px 8px rgba(37, 99, 235, .12);
 }
 .usage-router-logo {
-  width: 24px;
-  height: 24px;
+  width: 24px !important;
+  height: 24px !important;
   border-radius: 6px;
   object-fit: contain;
   flex-shrink: 0;
