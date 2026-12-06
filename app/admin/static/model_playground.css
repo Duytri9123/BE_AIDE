@@ -395,3 +395,25 @@ select.playground-ctrl { min-width: 175px; max-width: 240px; }
   .playground-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .playground-usage-grid, .usage-subcharts-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+@media (max-width: 640px) {
+  .playground-header { padding: 14px 16px !important; gap: 10px; }
+  .playground-header h1 { font-size: 1.05rem !important; }
+  .playground-header p { font-size: 12px !important; }
+  .playground-header-controls { width: 100%; }
+  select.playground-ctrl { width: 100%; max-width: none; min-width: 0; height: 34px !important; font-size: 12.5px !important; }
+  .playground-ctrl { height: 34px !important; font-size: 12.5px !important; }
+  .playground-thread { min-height: 190px; padding: 14px; gap: 10px; }
+  .playground-bubble { padding: 8px 12px; }
+  .playground-bubble p { font-size: 12.5px; }
+  .playground-composer { padding: 12px; }
+  .playground-textarea { font-size: 13px; min-height: 38px; }
+  .playground-active-model-pill { font-size: 11px; padding: 3px 8px; }
+  .usage-topbar { padding: 14px 14px 0; gap: 8px; }
+  .usage-tab { padding: 4px 10px; font-size: 11.5px; }
+  .playground-usage-body { padding: 14px; gap: 12px; }
+  .usage-stat-card { padding: 10px 8px; }
+  .usage-stat-label { font-size: 9.5px; }
+  .usage-stat-val { font-size: 1.15rem; }
+  .usage-model-table th, .usage-model-table td { font-size: 11.5px; padding-block: 7px; }
+}

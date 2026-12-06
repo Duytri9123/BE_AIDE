@@ -58,16 +58,16 @@
       <table class="table table-hover align-middle mb-0" id="models-table" style="font-size: 13.5px;">
         <thead class="table-light">
           <tr>
-            <th class="ps-3 text-center" style="width: 120px;" title="Kéo thả biểu tượng để thay đổi độ ưu tiên gọi">
+            <th class="ps-3 text-center" style="width: 110px;" title="Kéo thả biểu tượng để thay đổi độ ưu tiên gọi">
               <i class="fa-solid fa-arrows-up-down text-primary me-1"></i>Ưu tiên
             </th>
-            <th style="width: 55px;">ID</th>
-            <th style="width: 130px;"><span class="d-none d-sm-inline">Nhà cung cấp</span><span class="d-sm-none">NCC</span></th>
-            <th>Mã Model <span class="d-none d-sm-inline text-muted fs-9 fw-normal">(model_key)</span></th>
-            <th>Tên hiển thị <span class="d-none d-sm-inline text-muted fs-9 fw-normal">(Label)</span></th>
+            <th class="d-none d-md-table-cell" style="width: 55px;">ID</th>
+            <th style="width: 120px;"><span class="d-none d-sm-inline">Nhà cung cấp</span><span class="d-sm-none">NCC</span></th>
+            <th style="min-width: 150px;">Mã Model <span class="d-none d-sm-inline text-muted fs-9 fw-normal">(model_key)</span></th>
+            <th class="d-none d-lg-table-cell">Tên hiển thị <span class="d-none d-sm-inline text-muted fs-9 fw-normal">(Label)</span></th>
             <th style="width: 105px;" class="text-center">Trạng thái</th>
-            <th style="width: 105px;" class="text-center">Kiểm tra</th>
-            <th class="pe-3 pe-sm-4 text-end" style="width: 90px;">Thao tác</th>
+            <th style="width: 95px;" class="text-center">Kiểm tra</th>
+            <th class="pe-3 pe-sm-4 text-end" style="width: 85px;">Thao tác</th>
           </tr>
         </thead>
         <tbody id="models-tbody">
@@ -103,17 +103,17 @@
                 </div>
               </td>
 
-              <td class="text-muted fw-bold">{{ row.id }}</td>
+              <td class="text-muted fw-bold d-none d-md-table-cell">{{ row.id }}</td>
               <td>
-                <span class="badge text-uppercase fw-bold provider-badge provider-{{ row.provider_id }}" style="font-size: 11px; padding: 4px 8px; border-radius: 6px;">
+                <span class="badge text-uppercase fw-bold provider-badge provider-{{ row.provider_id }}" style="font-size: 10.5px; padding: 3px 7px; border-radius: 6px;">
                   <i class="fa-solid fa-server me-1"></i>{{ row.provider_id }}
                 </span>
               </td>
               <td>
-                <code class="fw-bold" style="font-size: 13px; color: #0f172a;">{{ row.model_key }}</code>
+                <code class="fw-bold text-nowrap" style="font-size: 12px; color: #0f172a;">{{ row.model_key }}</code>
               </td>
-              <td>
-                <span class="fw-semibold text-dark">{{ row.label }}</span>
+              <td class="d-none d-lg-table-cell">
+                <span class="fw-semibold text-dark" style="font-size: 12.5px;">{{ row.label }}</span>
               </td>
               <td class="text-center">
                 {% if row.is_active %}
