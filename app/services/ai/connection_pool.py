@@ -14,7 +14,7 @@ from typing import List, Tuple, Callable, Any, Optional
 from datetime import datetime, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, update
+from sqlalchemy import or_, select, update
 
 from app.models.ai_connection import AiConnection
 from app.models.ai_provider import AiProvider
@@ -28,6 +28,7 @@ from app.core.exceptions import (
 )
 from app.services.ai.token_refresh_service import TokenRefreshService
 from app.services.ai.el_progress import run_step
+from app.services.ai.gemini_direct import rotate_provider_accounts
 
 logger = logging.getLogger(__name__)
 _request_gates=weakref.WeakKeyDictionary()
@@ -168,6 +169,26 @@ class ConnectionPoolService:
                 AiConnection.selected_model != "",
                 AiConnection.status != "rate_limited",
                 AiConnection.status != "inactive",
+                or_(
+                    ~select(AiProviderModel.id).where(
+                        AiProviderModel.provider_id == AiConnection.provider,
+                        AiProviderModel.model_key == AiConnection.selected_model,
+                        AiProviderModel.is_active.is_(False),
+                    ).exists(),
+                    AiConnection.provider == "google",
+                ),
+                or_(
+                    AiConnection.provider != "google",
+                    ~select(AiProviderModel.id).where(
+                        AiProviderModel.provider_id == "google",
+                        AiProviderModel.is_active.is_(False),
+                        AiConnection.selected_model.in_((
+                            AiProviderModel.model_key,
+                            "models/" + AiProviderModel.model_key,
+                            "gemini/" + AiProviderModel.model_key,
+                        )),
+                    ).exists(),
+                ),
             )
             .order_by(AiConnection.priority.asc(), AiConnection.created_at.desc())
         )
@@ -240,6 +261,9 @@ class ConnectionPoolService:
 
         for provider in provider_order:
             provider_accounts = provider_connections[provider]
+            if len(provider_accounts) > 1:
+                async with _get_db_lock(db):
+                    provider_accounts = await rotate_provider_accounts(db, provider_accounts, provider, configured_model)
             prov_obj = prov_map.get(provider)
             provider_base_url = prov_obj.base_url if prov_obj else None
 

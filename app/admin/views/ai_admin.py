@@ -1,12 +1,16 @@
 from sqladmin import ModelView
-from wtforms import SelectField
+from sqlalchemy import select
+from wtforms import BooleanField, IntegerField, SelectField, StringField
+from wtforms.validators import DataRequired, InputRequired, Length
 from markupsafe import Markup
 from starlette.requests import Request
+from starlette.routing import NoMatchFound
 from typing import Any, Dict
 from app.models.ai_provider import AiProvider
 from app.models.ai_provider_model import AiProviderModel
 from app.models.ai_connection import AiConnection
 from app.models.prompt_template import PromptTemplate
+from app.services.ai.gemini_direct import gemini_model_id
 
 class AiConnectionAdmin(ModelView, model=AiConnection):
     name = "Tài khoản & API Key"
@@ -83,6 +87,7 @@ class AiConnectionAdmin(ModelView, model=AiConnection):
             "label": "Nhà cung cấp AI (Provider)",
             "choices": [
                 ("google", "Google Gemini (Gemini 2.5 / 2.0 / Pro)"),
+                ("antigravity", "Google Antigravity"),
                 ("openai", "OpenAI (GPT-6.2, GPT-6, GPT-5.6)"),
                 ("anthropic", "Anthropic Claude (Claude 3.7 / 3.5 Sonnet)"),
                 ("deepseek", "DeepSeek (DeepSeek V3 / R1)"),
@@ -133,12 +138,27 @@ class AiConnectionAdmin(ModelView, model=AiConnection):
     can_export = True
     can_view_details = True
 
+    async def create_context(self, request: Request) -> dict[str, Any]:
+        stmt = select(AiProviderModel).where(AiProviderModel.provider_id == "google", AiProviderModel.is_active.is_(True))
+        async with self.session_maker() as session:
+            return {"gemini_models": (await session.scalars(stmt.order_by(AiProviderModel.sort_order))).all()}
+
+    edit_context = create_context
+
     async def on_model_change(
         self, data: dict, model: Any, is_created: bool, request: Request
     ) -> None:
         """Xử lý dữ liệu trước khi lưu connection: lưu base_url vào quotas và đồng bộ auth_type kiểu 9router"""
         form_data = await request.form()
         custom_base_url = form_data.get("base_url")
+        if data.get("provider") == "google":
+            selected_model = (data.get("selected_model") or "").strip()
+            if selected_model:
+                data["selected_model"] = gemini_model_id(selected_model)
+            data["api_key"] = (data.get("api_key") or "").strip()
+            if not data["api_key"] or data["api_key"].startswith(("ya29.", "1//", "sess-")):
+                raise ValueError("Nhập API key Google AI Studio cho Gemini.")
+            custom_base_url = None
 
         quotas: Dict[str, Any] = dict(model.quotas) if isinstance(model.quotas, dict) else {}
         if custom_base_url and str(custom_base_url).strip():
@@ -220,6 +240,13 @@ class AiProviderAdmin(ModelView, model=AiProvider):
     can_delete = True
     can_view_details = True
 
+    async def list_context(self, request: Request) -> dict[str, Any]:
+        try:
+            url = request.url_for("admin:view-gemini_management")
+        except NoMatchFound:
+            return {}
+        return {"gemini_management_url": url}
+
 
 class AiProviderModelAdmin(ModelView, model=AiProviderModel):
     name = "Mô hình AI (Model)"
@@ -227,6 +254,8 @@ class AiProviderModelAdmin(ModelView, model=AiProviderModel):
     icon = "fa-solid fa-robot"
     category = "Cấu hình AI"
     list_template = "ai/models_list.html"
+    create_template = "ai/model_form.html"
+    edit_template = "ai/model_form.html"
     
     column_list = [
         AiProviderModel.id,
@@ -254,7 +283,38 @@ class AiProviderModelAdmin(ModelView, model=AiProviderModel):
         AiProviderModel.model_key,
         AiProviderModel.label,
         AiProviderModel.is_active,
+        AiProviderModel.sort_order,
     ]
+
+    async def scaffold_form(self, form_rules=None) -> type:
+        stmt = select(AiProvider.id, AiProvider.name, AiProvider.is_active).order_by(
+            AiProvider.sort_order, AiProvider.name, AiProvider.id
+        )
+        async with self.session_maker() as session:
+            providers = (await session.execute(stmt)).all()
+
+        provider_choices = [("", "Chọn nhà cung cấp")]
+        for provider_id, name, active in providers:
+            provider_choices.append((provider_id, name if active else f"{name} (đã tắt)"))
+
+        def trim_text(value):
+            return value.strip() if value else value
+
+        class ModelForm(self.form_base_class):
+            provider_id = SelectField("Nhà cung cấp AI", choices=provider_choices,
+                                      validators=[DataRequired("Hãy chọn nhà cung cấp.")])
+            model_key = StringField("Mã mô hình", filters=[trim_text], validators=[
+                DataRequired("Hãy nhập mã mô hình."), Length(max=255, message="Mã mô hình tối đa 255 ký tự.")
+            ])
+            label = StringField("Tên hiển thị", filters=[trim_text], validators=[
+                DataRequired("Hãy nhập tên hiển thị."), Length(max=255, message="Tên hiển thị tối đa 255 ký tự.")
+            ])
+            sort_order = IntegerField("Thứ tự ưu tiên", default=0, validators=[
+                InputRequired("Hãy nhập thứ tự ưu tiên.")
+            ])
+            is_active = BooleanField("Cho phép sử dụng", default=True)
+
+        return ModelForm
 
     column_formatters = {
         AiProviderModel.provider_id: lambda m, a: Markup(f'<span class="badge bg-primary-soft text-primary text-uppercase fw-bold">{m.provider_id}</span>'),
@@ -267,6 +327,11 @@ class AiProviderModelAdmin(ModelView, model=AiProviderModel):
     can_export = True
     page_size = 100
     page_size_options = [50, 100, 200]
+
+    async def list_context(self, request: Request) -> dict[str, Any]:
+        stmt = select(AiProvider.id, AiProvider.name).order_by(AiProvider.sort_order, AiProvider.name)
+        async with self.session_maker() as session:
+            return {"provider_options": (await session.execute(stmt)).all()}
 
 
 class PromptTemplateAdmin(ModelView, model=PromptTemplate):

@@ -1,0 +1,102 @@
+{% extends "sqladmin/layout.html" %}
+
+{% block head_css %}
+{{ super() }}
+<link rel="stylesheet" href="{{ url_for('admin_static', path='ai_connection_form.css') }}">
+<link rel="stylesheet" href="{{ url_for('admin_static', path='model_playground.css') }}">
+<script defer src="{{ url_for('admin_static', path='model_playground.js') }}"></script>
+{% endblock %}
+
+{% block content_header %}{% endblock %}
+
+{% block content %}
+{% include "ai/model_tabs.html" %}
+{% if chat_connections is defined %}{% include "ai/model_playground.html" %}{% endif %}
+<section class="connection-editor" aria-labelledby="agents-title">
+  <header class="connection-header">
+    <div class="connection-heading">
+      <span class="connection-emblem" aria-hidden="true"><i class="fa-solid fa-diagram-project"></i></span>
+      <div>
+        <h1 id="agents-title">Quản lý agent</h1>
+        <p>Cấu hình các bước xử lý ảnh sơ đồ điện và chạy thử trên dự án của bạn.</p>
+      </div>
+    </div>
+  </header>
+  <div class="connection-layout">
+    <form method="post" class="connection-fields">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <input type="hidden" name="action" value="save">
+      {% if request.query_params.get('saved') %}
+        <div class="alert alert-success mb-0" role="status">Đã lưu cấu hình agent.</div>
+      {% endif %}
+      <section aria-labelledby="vision-title">
+        <h2 class="h4 mb-1" id="vision-title">Đọc ảnh sơ đồ</h2>
+        <p class="connection-help mb-3">Bước bắt buộc để trích xuất thiết bị từ ảnh.</p>
+        <label for="agent-connection" class="connection-label">Kết nối và mô hình đọc ảnh</label>
+        <select id="agent-connection" name="connection_id" class="form-select">
+          <option value="">Dùng kết nối theo thứ tự ưu tiên</option>
+          {% if missing_connection %}
+            <option value="{{ config.connection_id }}" selected>Kết nối đã lưu hiện không khả dụng</option>
+          {% endif %}
+          {% for connection in connections %}
+            <option value="{{ connection.id }}"{% if config.connection_id == connection.id|string %} selected{% endif %}>
+              {{ connection.name }} · {{ connection.provider }} / {{ connection.selected_model }}
+            </option>
+          {% endfor %}
+        </select>
+        {% if not connections %}<p class="connection-help">Chưa có kết nối AI đang hoạt động và đã chọn mô hình.</p>{% endif %}
+      </section>
+      {% for key, (label, description) in optional_agents.items() %}
+        <div class="connection-toggle">
+          <div>
+            <label for="{{ key }}" class="connection-label">{{ label }}</label>
+            <small class="connection-help" id="{{ key }}-help">{{ description }}</small>
+          </div>
+          <div class="form-switch">
+            <input type="checkbox" class="form-check-input" name="agent" value="{{ key }}" id="{{ key }}"
+                   role="switch" aria-describedby="{{ key }}-help"{% if key in config.enabled_agents %} checked{% endif %}>
+          </div>
+        </div>
+      {% endfor %}
+      <div><button class="btn btn-primary" type="submit">Lưu cấu hình</button></div>
+    </form>
+    <aside class="connection-settings" aria-labelledby="test-title">
+      <h2 id="test-title">Chạy thử multi-agent</h2>
+      <form method="post" class="connection-fields" data-run-agents>
+        <input type="hidden" name="csrf_token" value="{{ csrf }}">
+        <input type="hidden" name="action" value="run">
+        <div>
+          <label for="agent-project" class="connection-label">Mã dự án</label>
+          <input id="agent-project" class="form-control" name="project_id" type="number" min="1" value="{{ project_id }}" required>
+        </div>
+        <div>
+          <label for="agent-file" class="connection-label">Mã tệp ảnh <span class="connection-optional">(tùy chọn)</span></label>
+          <input id="agent-file" class="form-control" name="file_id" type="number" min="1" value="{{ file_id }}" aria-describedby="agent-file-help">
+          <small id="agent-file-help" class="connection-help">Để trống để dùng ảnh sơ đồ đầu tiên trong dự án.</small>
+        </div>
+        <button type="submit" class="btn btn-outline-primary">Chạy với cấu hình đã lưu</button>
+      </form>
+      {% if message %}<div class="alert alert-danger mb-0" role="alert">{{ message }}</div>{% endif %}
+      {% if result %}
+        {% set analysis = result.analysis_result %}
+        <div role="status">
+          <strong>Đã xử lý {{ result.file_analyzed.filename }}</strong>
+          <p class="connection-help">{{ analysis.device_count }} thiết bị · {{ analysis.total_iterations }} vòng xử lý</p>
+          <ul class="mb-0 ps-3">
+            {% for key in analysis.completed_agents %}
+              <li>{{ optional_agents[key][0] if key in optional_agents else 'Đọc ảnh sơ đồ' if key == 'vision_extractor' else key }}</li>
+            {% endfor %}
+          </ul>
+        </div>
+      {% endif %}
+    </aside>
+  </div>
+</section>
+<script>
+  document.querySelector('[data-run-agents]').addEventListener('submit', (event) => {
+    const button = event.currentTarget.querySelector('button');
+    button.disabled = true;
+    button.textContent = 'Đang chạy…';
+  });
+</script>
+{% endblock %}

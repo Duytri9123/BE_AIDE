@@ -1,0 +1,248 @@
+.playground-editor { margin-bottom: 20px; overflow: hidden; }
+.playground-header { gap: 14px; }
+.playground-emblem { background: linear-gradient(135deg, #2563eb, #4f46e5); color: #fff; }
+.playground-header-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.playground-select-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.playground-select-group .form-select { min-width: 170px; max-width: 240px; border-radius: 8px; font-size: 13px; }
+
+.playground-thread {
+  min-height: 240px;
+  max-height: 440px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px var(--editor-padding);
+  background: #f8fafc;
+  border-block: 1px solid var(--admin-border);
+}
+.playground-empty {
+  margin: auto;
+  text-align: center;
+  max-width: 380px;
+  padding: 20px 12px;
+}
+.playground-empty-icon {
+  width: 44px;
+  height: 44px;
+  margin: 0 auto 10px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: #eff6ff;
+  color: #2563eb;
+  font-size: 18px;
+}
+
+.playground-msg-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: min(88%, 820px);
+}
+.playground-msg-row.is-user {
+  align-self: flex-end;
+  flex-direction: row-reverse;
+}
+.playground-avatar {
+  flex: 0 0 30px;
+  height: 30px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 700;
+  background: #e2e8f0;
+  color: #334155;
+}
+.playground-msg-row.is-user .playground-avatar {
+  background: #2563eb;
+  color: #fff;
+}
+.playground-msg-row.is-assistant .playground-avatar {
+  background: #eef2ff;
+  color: #4f46e5;
+  border: 1px solid #c7d2fe;
+}
+.playground-bubble {
+  padding: 10px 14px;
+  border: 1px solid var(--admin-border);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+}
+.playground-msg-row.is-user .playground-bubble {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+}
+.playground-bubble-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+.playground-bubble-head strong { font-size: 12px; color: #475569; }
+.playground-bubble p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13.5px; line-height: 1.55; color: #0f172a; }
+.playground-copy-btn {
+  border: 0;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 11px;
+  padding: 2px 4px;
+  cursor: pointer;
+}
+.playground-copy-btn:hover { color: #2563eb; }
+
+.playground-composer {
+  padding: 14px var(--editor-padding);
+  background: var(--admin-card-bg);
+}
+.playground-input-wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: end;
+}
+.playground-input-wrap textarea {
+  resize: none;
+  min-height: 42px;
+  max-height: 140px;
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 13.5px;
+}
+.playground-send-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 42px;
+  padding-inline: 16px;
+  border-radius: 10px;
+  font-weight: 600;
+}
+
+/* Usage & Analytics (9Router style) */
+.usage-tabs {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 10px;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+}
+.usage-tab {
+  border: 0;
+  background: transparent;
+  padding: 5px 14px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #64748b;
+  cursor: pointer;
+}
+.usage-tab.active {
+  background: #fff;
+  color: #0f172a;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, .08);
+}
+
+.playground-usage-body { padding: 20px var(--editor-padding); display: grid; gap: 18px; }
+.playground-metrics {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+}
+.usage-stat-card {
+  padding: 14px 12px;
+  border: 1px solid var(--admin-border);
+  border-radius: 12px;
+  background: #fff;
+  text-align: center;
+}
+.usage-stat-label {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  color: #64748b;
+  margin-bottom: 4px;
+}
+.usage-stat-val { font-size: 1.45rem; font-weight: 700; color: #0f172a; }
+
+.playground-usage-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 16px;
+}
+.usage-panel-box {
+  border: 1px solid var(--admin-border);
+  border-radius: 12px;
+  padding: 14px 16px;
+  background: #fff;
+}
+.usage-panel-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  color: #64748b;
+  margin-bottom: 12px;
+}
+.usage-flow-canvas {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-height: 220px;
+  padding: 16px;
+  border-radius: 10px;
+  background: radial-gradient(#e2e8f0 1px, transparent 1px) 0 0 / 16px 16px #fafafa;
+}
+.usage-router-hub {
+  padding: 8px 18px;
+  border-radius: 10px;
+  border: 1.5px solid #ea580c;
+  background: #fff7ed;
+  color: #c2410c;
+  font-weight: 700;
+  font-size: 13px;
+  box-shadow: 0 2px 8px rgba(234, 88, 12, .12);
+}
+.usage-provider-nodes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+}
+.usage-provider-node {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 140px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, .05);
+}
+.usage-recent-scroll { max-height: 250px; overflow-y: auto; }
+.usage-recent-table th { font-size: 11px; color: #64748b; font-weight: 600; border-bottom: 1px solid #f1f5f9; }
+.usage-recent-table td { font-size: 12px; padding-block: 6px; border-bottom: 1px solid #f8fafc; }
+.usage-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-right: 6px;
+}
+.usage-dot.ok { background: #10b981; }
+.usage-dot.err { background: #ef4444; }
+
+@container (max-width: 760px) {
+  .playground-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .playground-usage-grid { grid-template-columns: minmax(0, 1fr); }
+}

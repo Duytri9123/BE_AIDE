@@ -1,0 +1,74 @@
+{% extends "sqladmin/layout.html" %}
+
+{% block head_css %}
+{{ super() }}
+<link rel="stylesheet" href="{{ url_for('admin_static', path='ai_connection_form.css') }}">
+{% endblock %}
+
+{% block content_header %}{% endblock %}
+
+{% macro model_field(field, css_class="form-control", hint="", placeholder="") %}
+  <div>
+    <label for="{{ field.id }}" class="connection-label">{{ field.label.text }}
+      {% if field.flags.required %}<span class="text-danger" aria-hidden="true">*</span>{% endif %}
+    </label>
+    {{ field(class_=css_class, placeholder=placeholder, aria_invalid="true" if field.errors else "false",
+             aria_describedby=field.id ~ "-feedback") }}
+    <div id="{{ field.id }}-feedback">
+      {% if hint %}<small class="connection-help">{{ hint }}</small>{% endif %}
+      {% for message in field.errors %}<small class="d-block text-danger mt-1" role="alert">{{ message }}</small>{% endfor %}
+    </div>
+  </div>
+{% endmacro %}
+
+{% block content %}
+<section class="connection-editor" aria-labelledby="model-title">
+  <header class="connection-header">
+    <div class="connection-heading">
+      <span class="connection-emblem" aria-hidden="true"><i class="fa-solid fa-robot"></i></span>
+      <h1 id="model-title">{{ 'Chỉnh sửa mô hình AI' if obj else 'Thêm mô hình AI' }}</h1>
+    </div>
+    <a class="connection-back" href="{{ url_for('admin:list', identity=model_view.identity) }}">
+      <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Danh sách mô hình
+    </a>
+  </header>
+
+  <form method="post">
+    {% if error %}<div class="alert alert-danger connection-error" role="alert">{{ error }}</div>{% endif %}
+    {% for field in form if field.type in ('HiddenField', 'CSRFTokenField') %}{{ field }}{% endfor %}
+    <div class="connection-layout">
+      <div class="connection-fields">
+        {{ model_field(form.provider_id, "form-select") }}
+        {% if form.provider_id.choices|length == 1 %}
+          <p class="connection-help" role="status">Chưa có nhà cung cấp để chọn.
+            <a href="{{ url_for('admin:list', identity='ai-provider') }}">Mở danh sách nhà cung cấp</a>
+          </p>
+        {% endif %}
+        {{ model_field(form.model_key, "form-control font-monospace",
+                       "Dùng đúng mã mà nhà cung cấp nhận khi gọi API.", "Nhập mã mô hình") }}
+        {{ model_field(form.label, placeholder="Tên hiển thị trong danh sách") }}
+      </div>
+      <aside class="connection-settings" aria-labelledby="model-settings-title">
+        <h2 id="model-settings-title"><i class="fa-solid fa-sliders" aria-hidden="true"></i>Cài đặt mô hình</h2>
+        <div class="connection-toggle">
+          <div>
+            <label class="connection-label" for="{{ form.is_active.id }}">{{ form.is_active.label.text }}</label>
+            <small class="connection-help" id="active-help">Bật để mô hình xuất hiện khi chọn nhà cung cấp đang hoạt động.</small>
+          </div>
+          <div class="form-switch">{{ form.is_active(class_="form-check-input", role="switch", aria_describedby="active-help") }}</div>
+        </div>
+        {{ model_field(form.sort_order, hint="Số nhỏ hơn được ưu tiên trước.") }}
+      </aside>
+    </div>
+    <footer class="connection-actions">
+      {% if not obj %}
+        <button type="submit" name="save" value="Save and add another" class="btn btn-outline-secondary">Lưu &amp; thêm mới</button>
+      {% endif %}
+      <button type="submit" name="save" value="Save and continue editing" class="btn btn-outline-primary">Lưu &amp; tiếp tục sửa</button>
+      <button type="submit" name="save" value="Save" class="btn btn-primary">
+        <i class="fa-solid fa-check" aria-hidden="true"></i> {{ 'Lưu thay đổi' if obj else 'Thêm mô hình' }}
+      </button>
+    </footer>
+  </form>
+</section>
+{% endblock %}

@@ -1,5 +1,12 @@
 {% extends "sqladmin/layout.html" %}
+{% from "ai/provider_icon_macros.html" import ai_icon with context %}
+{% block head_css %}
+{{ super() }}
+<link rel="stylesheet" href="{{ url_for('admin_static', path='ai_connection_form.css') }}">
+<link rel="stylesheet" href="{{ url_for('admin_static', path='provider_management.css') }}">
+{% endblock %}
 {% block content %}
+{% include "ai/provider_icons.html" %}
 <div class="container-fluid p-0">
   
   <!-- Page Header -->
@@ -89,15 +96,15 @@
 
           <!-- Card Bottom Action Bar -->
           <div class="mt-3">
-            <div class="d-flex align-items-center justify-content-between flex-nowrap gap-2">
-              <div class="d-flex align-items-center gap-2">
+            <div class="d-flex align-items-center justify-content-between gap-2 provider-card-actions">
+              <div class="d-flex align-items-center gap-2 flex-wrap">
                 <!-- Models Link -->
-                <a href="/admin/ai-provider-model/list?search={{ row.id }}" class="btn btn-sm btn-outline-primary fw-bold d-inline-flex align-items-center gap-2 px-3 py-1.5" style="font-size: 12px; border-radius: 8px;">
-                  <i class="fa-solid fa-robot"></i> <span>Models ({{ model_count }})</span>
+                <a href="{{ (gemini_management_url.include_query_params(provider=row.id)|string ~ '#provider-model-title') if gemini_management_url else '/admin/ai-provider-model/list?search=' ~ row.id }}" class="btn btn-sm btn-outline-primary fw-bold d-inline-flex align-items-center gap-2 px-3 py-1.5" style="font-size: 12px; border-radius: 8px;">
+                  {{ ai_icon('model') }} <span>Models ({{ model_count }})</span>
                 </a>
                 <!-- API Key Link -->
-                <a href="/admin/ai-connection/list?search={{ row.id }}" class="btn btn-sm btn-outline-secondary fw-semibold d-inline-flex align-items-center gap-2 px-3 py-1.5" style="font-size: 12px; border-radius: 8px;">
-                  <i class="fa-solid fa-key"></i> <span>API Key ({{ conn_count }})</span>
+                <a href="{{ gemini_management_url.include_query_params(provider=row.id) if gemini_management_url else '/admin/ai-connection/list?search=' ~ row.id }}" class="btn btn-sm btn-outline-secondary fw-semibold d-inline-flex align-items-center gap-2 px-3 py-1.5" style="font-size: 12px; border-radius: 8px;">
+                  {{ ai_icon('key') }} <span>Kết nối ({{ conn_count }})</span>
                 </a>
               </div>
 
@@ -151,6 +158,7 @@
 </div>
 
 <!-- ═══════════════════════════════ GLOBAL TEST MODAL ═══════════════════════════════ -->
+
 <div class="modal modal-blur fade" id="modal-provider-test" tabindex="-1" role="dialog" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
     <div class="modal-content rounded-4 border-0 shadow-lg">

@@ -1,0 +1,52 @@
+
+  .gemini-page { display: grid; gap: 20px; }
+  .gemini-page .connection-editor { width: 100%; min-width: 0; }
+  .gemini-body { padding: var(--editor-padding); display: grid; gap: 16px; }
+  .gemini-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .gemini-actions form { margin: 0; }
+  .gemini-actions .form-control { width: 72px !important; }
+  .gemini-rows { display: grid; gap: 0; border-top: 1px solid var(--admin-border); }
+  .gemini-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--admin-border); overflow-wrap: anywhere; }
+  .gemini-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 10px; }
+  .gemini-model { display: grid; align-content: space-between; gap: 10px; padding: 14px; border: 1px solid var(--admin-border); border-radius: 9px; overflow-wrap: anywhere; }
+
+.provider-manager-dialog {
+  width: min(1120px, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  border: 1px solid var(--admin-border);
+  border-radius: 14px;
+  padding: 0;
+  background: var(--admin-card-bg);
+  color: var(--admin-text);
+}
+.provider-manager-dialog::backdrop { background: rgba(15, 23, 42, .55); }
+.provider-manager-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 20px;
+  background: var(--admin-card-bg);
+  border-bottom: 1px solid var(--admin-border);
+}
+.provider-manager-content { padding: clamp(10px, 2vw, 20px); }
+.provider-manager-dialog .gemini-page .connection-editor { container-type: normal; box-shadow: none; }
+.provider-manager-dialog .gemini-page .connection-editor { --editor-padding: clamp(14px, 2vw, 24px); }
+.gemini-actions [data-provider-thinking] { width: auto !important; min-width: 120px; }
+.provider-manager-dialog [id="provider-model-title"],
+.provider-manager-dialog [role="alert"],
+.provider-manager-dialog [role="status"] { scroll-margin-top: 70px; }
+.provider-card-actions { flex-wrap: wrap; }
+.provider-manager-identity, .provider-section-title, .provider-model-heading { display: flex; align-items: center; gap: 8px; }
+.provider-manager-identity svg, .provider-model-heading svg { color: var(--admin-primary); }
+.provider-status { display: inline-flex; align-items: center; gap: 5px; }
+.provider-status::before { content: ""; width: 6px; height: 6px; background: currentColor; border-radius: 50%; }
+.provider-status-on { color: var(--admin-success); }
+
+.gemini-page > .connection-header { width: min(1180px, 100%); margin-inline: auto; padding-inline: 0; border: 0; }
+.provider-key-dialog { width: min(460px, calc(100vw - 24px)); }
+.provider-key-form { display: grid; gap: 14px; padding: 20px; }
+.provider-key-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }

@@ -1,432 +1,156 @@
 {% extends "sqladmin/layout.html" %}
+{% from "ai/provider_icon_macros.html" import ai_icon, provider_logo with context %}
+
+{% block head_css %}
+{{ super() }}
+<link rel="stylesheet" href="{{ url_for('admin_static', path='ai_connection_form.css') }}">
+{% endblock %}
+
 {% block content %}
-<div class="container-fluid p-0">
-  <div class="card modern-admin-card shadow-sm border" style="border: 1px solid var(--admin-border, #e2e8f0) !important; border-radius: 16px; background: #ffffff;">
-    
-    <!-- Card Header -->
-    <div class="card-header bg-transparent d-flex align-items-center justify-content-between flex-wrap gap-2 py-2.5 px-3 px-sm-4" style="border-bottom: 1px solid var(--admin-border-subtle, #f1f5f9);">
-      <div class="d-flex align-items-center gap-2.5 min-w-0">
-        <div style="width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,var(--admin-primary),#6366f1);color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0;">
-          <i class="fa-solid fa-key"></i>
-        </div>
-        <div class="min-w-0">
-          <h4 class="card-title fw-bold m-0 text-dark text-truncate" style="font-size: 1.05rem;">
-            {% if obj %}
-              Chỉnh sửa Kết Nối &amp; API Key
-            {% else %}
-              Thêm mới Kết Nối &amp; API Key
-            {% endif %}
-          </h4>
-          <p class="text-muted small mb-0 d-none d-sm-block" style="font-size: 11.5px;">Cấu hình API Key, đăng nhập Google OAuth / Antigravity hoặc kết nối bất kỳ AI Provider nào</p>
-        </div>
+{% include "ai/provider_icons.html" %}
+{% set action_url = model_view._build_url_for('admin:edit', request, obj) if obj else url_for('admin:create', identity=model_view.identity) %}
+{% set requested_provider = request.query_params.get('provider') %}
+{% set cur_prov = form.provider.data if form.provider is defined and form.provider.data else (obj.provider if obj else requested_provider or 'antigravity') %}
+{% set cur_key = form.api_key.data if form.api_key is defined and form.api_key.data else (obj.api_key if obj else '') %}
+{% set providers = [
+  ('antigravity', 'Google Antigravity'), ('google', 'Google Gemini'), ('deepseek', 'DeepSeek'),
+  ('codex', 'Codex / ChatGPT'), ('anthropic', 'Anthropic Claude'), ('openai', 'OpenAI'),
+  ('groq', 'Groq Cloud'), ('openrouter', 'OpenRouter'), ('ollama', 'Ollama / Local AI')
+] %}
+
+<section class="connection-editor" aria-labelledby="connection-title">
+  <header class="connection-header">
+    <div class="connection-heading">
+      <span class="connection-emblem" aria-hidden="true">{{ ai_icon('key') }}</span>
+      <div>
+        <h1 id="connection-title">{{ 'Chỉnh sửa kết nối AI' if obj else 'Thêm kết nối AI' }}</h1>
+        <p>Cấu hình API key hoặc đăng nhập bằng tài khoản Google Antigravity.</p>
       </div>
-      
-      <a href="{{ url_for('admin:list', identity=model_view.identity) }}" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center fw-semibold px-2.5 py-1.5 ms-auto" style="border-radius: 7px; font-size: 12px; gap: 5px;">
-        <i class="fa-solid fa-arrow-left"></i> <span>Quay lại</span>
-      </a>
     </div>
+    <a class="connection-back" href="{{ url_for('admin:list', identity='ai-provider') if requested_provider else url_for('admin:list', identity=model_view.identity) }}">
+      <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> {{ 'Nhà cung cấp AI' if requested_provider else 'Danh sách kết nối' }}
+    </a>
+  </header>
 
-    <!-- Card Body -->
-    <div class="card-body modern-form-card-body p-3 p-sm-4">
-      {% set action_url = model_view._build_url_for('admin:edit', request, obj) if obj else url_for('admin:create', identity=model_view.identity) %}
-      <form action="{{ action_url }}{% if request.url.query %}?{{ request.url.query }}{% endif %}" method="POST" id="ai-conn-form">
-        {% if error %}
-          <div class="alert alert-danger rounded-3 mb-3 p-2.5" role="alert" style="font-size:12.5px;">
-            <i class="fa-solid fa-circle-exclamation me-1.5"></i>{{ error }}
+  <form action="{{ action_url }}{% if request.url.query %}?{{ request.url.query }}{% endif %}" method="POST" id="ai-conn-form">
+    {% if error %}
+      <div class="alert alert-danger connection-error" role="alert">{{ error }}</div>
+    {% endif %}
+    {% if form.hidden_tag is defined %}{{ form.hidden_tag() }}{% endif %}
+    <div class="connection-layout">
+      <div class="connection-fields">
+        <div role="group" aria-labelledby="provider-label">
+          <div class="connection-field-heading">
+            <span class="connection-label" id="provider-label">Nhà cung cấp AI <span class="text-danger">*</span></span>
           </div>
-        {% endif %}
-
-        {% if form.hidden_tag is defined %}
-          {{ form.hidden_tag() }}
-        {% endif %}
-
-        <style>
-          .modern-form-card-body {
-            padding: 24px 28px !important;
-          }
-          @media (max-width: 576px) {
-            .modern-form-card-body {
-              padding: 12px 12px !important;
-            }
-          }
-          .provider-grid {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 7px;
-          }
-          @media (max-width: 576px) {
-            .provider-grid {
-              grid-template-columns: repeat(3, 1fr);
-              gap: 5px;
-            }
-          }
-          @media (max-width: 330px) {
-            .provider-grid {
-              grid-template-columns: repeat(2, 1fr);
-              gap: 4px;
-            }
-          }
-          .btn-provider-chip {
-            background: #ffffff;
-            border: 1px solid #cbd5e1;
-            color: #334155;
-            font-weight: 600;
-            font-size: 11.5px;
-            padding: 7px 5px;
-            min-height: 40px;
-            border-radius: 8px;
-            transition: all 0.15s ease-in-out;
-            cursor: pointer;
-            box-shadow: 0 1px 2px rgba(0,0,0,0.03);
-            text-align: center;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            width: 100%;
-            box-sizing: border-box;
-            white-space: normal;
-            word-break: break-word;
-            line-height: 1.2;
-            overflow: hidden;
-          }
-          @media (max-width: 576px) {
-            .btn-provider-chip {
-              font-size: 11px;
-              padding: 5px 3px;
-              min-height: 38px;
-              border-radius: 7px;
-            }
-          }
-          .btn-provider-chip:hover {
-            background: #f8fafc;
-            border-color: #94a3b8;
-            color: #0f172a;
-          }
-          .btn-provider-chip.active {
-            background: #1e293b;
-            border-color: #1e293b;
-            color: #ffffff;
-            box-shadow: 0 2px 6px rgba(30, 41, 59, 0.25);
-          }
-          .form-item-group {
-            margin-bottom: 20px;
-          }
-          @media (max-width: 576px) {
-            .form-item-group {
-              margin-bottom: 12px;
-            }
-          }
-          .form-item-label {
-            font-size: 12.5px;
-            font-weight: 700;
-            color: #1e293b;
-            margin-bottom: 5px;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-          }
-          #section-antigravity, #section-api-key {
-            box-sizing: border-box !important;
-            width: 100% !important;
-            max-width: 100% !important;
-            overflow: hidden !important;
-          }
-          #section-antigravity .input-group,
-          #section-api-key .input-group {
-            width: 100% !important;
-            max-width: 100% !important;
-            display: flex !important;
-            flex-wrap: nowrap !important;
-          }
-          #section-antigravity .input-group .form-control,
-          #section-api-key .input-group .form-control {
-            min-width: 0 !important;
-            flex: 1 1 auto !important;
-            width: auto !important;
-          }
-          @media (max-width: 576px) {
-            #section-antigravity {
-              padding: 11px 12px !important;
-            }
-            .form-control, .input-group-text {
-              height: 38px !important;
-              font-size: 12px !important;
-            }
-            .input-group button {
-              height: 38px !important;
-            }
-          }
-          .side-settings-card {
-            padding: 16px;
-          }
-          .side-setting-item {
-            padding: 12px 14px;
-            margin-bottom: 11px;
-          }
-          @media (max-width: 576px) {
-            .side-settings-card {
-              padding: 10px 12px !important;
-              border-radius: 10px !important;
-            }
-            .side-setting-item {
-              padding: 8px 10px !important;
-              margin-bottom: 7px !important;
-              border-radius: 8px !important;
-            }
-          }
-          @media (max-width: 576px) {
-            .form-bottom-bar {
-              margin-top: 14px !important;
-              padding-top: 12px !important;
-            }
-            .form-actions-grid {
-              display: grid !important;
-              grid-template-columns: 1fr 1fr !important;
-              gap: 7px !important;
-              width: 100% !important;
-            }
-            .btn-save-main {
-              grid-column: span 2 !important;
-              order: -1 !important;
-              width: 100% !important;
-              justify-content: center !important;
-              height: 40px !important;
-              font-size: 13px !important;
-            }
-            .btn-action-sub {
-              width: 100% !important;
-              justify-content: center !important;
-              height: 37px !important;
-              font-size: 11.5px !important;
-              padding: 6px 4px !important;
-              white-space: nowrap !important;
-            }
-          }
-        </style>
-
-        <div class="row g-3 g-lg-4">
-          <!-- Left Column: Primary AI Settings (8 cols) -->
-          <div class="col-lg-8 col-12">
-            
-            <!-- 1. CHỌN NHÀ CUNG CẤP AI (PROVIDER) - 3 CỘT CÂN XỨNG -->
-            <div class="form-item-group">
-              <label class="form-item-label">
-                <span>Nhà Cung Cấp AI (Provider) <span class="text-danger">*</span></span>
-                <span class="text-muted fw-normal" style="font-size: 11.5px;">Bấm chọn hãng để tự áp dụng thông số</span>
-              </label>
-              {% set cur_prov = form.provider.data if form.provider is defined and form.provider.data else (obj.provider if obj else 'antigravity') %}
-              <div class="provider-grid" id="provider-selector-group">
-                <button type="button" class="btn btn-provider-chip {% if cur_prov == 'antigravity' %}active{% endif %}" data-provider="antigravity" onclick="selectProvider('antigravity')">
-                  Google Antigravity
-                </button>
-                <button type="button" class="btn btn-provider-chip {% if cur_prov == 'google' %}active{% endif %}" data-provider="google" onclick="selectProvider('google')">
-                  Google Gemini
-                </button>
-                <button type="button" class="btn btn-provider-chip {% if cur_prov == 'deepseek' %}active{% endif %}" data-provider="deepseek" onclick="selectProvider('deepseek')">
-                  DeepSeek
-                </button>
-                <button type="button" class="btn btn-provider-chip {% if cur_prov == 'codex' %}active{% endif %}" data-provider="codex" onclick="selectProvider('codex')">
-                  Codex / ChatGPT
-                </button>
-                <button type="button" class="btn btn-provider-chip {% if cur_prov == 'anthropic' %}active{% endif %}" data-provider="anthropic" onclick="selectProvider('anthropic')">
-                  Anthropic Claude
-                </button>
-                <button type="button" class="btn btn-provider-chip {% if cur_prov == 'openai' %}active{% endif %}" data-provider="openai" onclick="selectProvider('openai')">
-                  OpenAI
-                </button>
-                <button type="button" class="btn btn-provider-chip {% if cur_prov == 'groq' %}active{% endif %}" data-provider="groq" onclick="selectProvider('groq')">
-                  Groq Cloud
-                </button>
-                <button type="button" class="btn btn-provider-chip {% if cur_prov == 'openrouter' %}active{% endif %}" data-provider="openrouter" onclick="selectProvider('openrouter')">
-                  OpenRouter
-                </button>
-                <button type="button" class="btn btn-provider-chip {% if cur_prov == 'ollama' %}active{% endif %}" data-provider="ollama" onclick="selectProvider('ollama')">
-                  Ollama / Local AI
-                </button>
-              </div>
-              <input type="hidden" name="provider" id="input_provider" value="{{ cur_prov or 'antigravity' }}">
-            </div>
-
-            <!-- 2A. KHỐI XÁC THỰC GOOGLE ANTIGRAVITY (Chuẩn 9router, 1-Click Login) -->
-            <div class="form-item-group rounded-3 border" id="section-antigravity" style="display:none; background: #f8fafc; border: 1px solid var(--admin-border, #e2e8f0) !important; border-radius: 12px; padding: 16px; box-sizing: border-box; width: 100%; max-width: 100%; overflow: hidden;">
-              <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2.5">
-                <div>
-                  <h6 class="fw-bold text-dark mb-0.5" style="font-size: 13.5px;">
-                    Tài khoản Google Antigravity
-                  </h6>
-                  <small class="text-muted" style="font-size: 11.5px;">
-                    Tự động cấp phát Google Cloud Project ID riêng và tự động gia hạn token vĩnh viễn không lo 429.
-                  </small>
-                </div>
-                <button type="button" class="btn btn-danger fw-semibold px-3 py-1.5 shadow-sm d-inline-flex align-items-center gap-2" id="btn-hero-google-login" onclick="openAntigravityModal()" style="border-radius: 8px; font-size: 12.5px; background: #ea4335; border:none;">
-                  <i class="fa-brands fa-google"></i>
-                  <span>Đăng Nhập Google (1-Click)</span>
-                </button>
-              </div>
-              <div class="pt-2.5 mt-2 border-top" style="width: 100%; box-sizing: border-box;">
-                <label class="form-label text-secondary mb-1.5" style="font-size: 12px;">Hoặc dán Refresh Token (1//...) / Access Token thủ công:</label>
-                <div class="input-group" style="width: 100%; max-width: 100%; display: flex; flex-wrap: nowrap;">
-                  <span class="input-group-text bg-white border-end-0 text-muted" style="border-radius: 8px 0 0 8px; flex-shrink: 0;">
-                    <i class="fa-solid fa-key" style="font-size: 11px;"></i>
-                  </span>
-                  {% set cur_key = form.api_key.data if form.api_key is defined and form.api_key.data else (obj.api_key if obj else '') %}
-                  <input type="password" id="input_antigravity_token" class="form-control border-start-0 border-end-0 font-monospace" style="font-size: 12.5px; height: 42px; min-width: 0; flex: 1 1 auto; width: auto;" placeholder="Dán mã Refresh Token (1//...) tại đây..." value="{{ cur_key or '' }}" oninput="syncAntigravityToken(this.value)">
-                  <button type="button" class="btn btn-outline-secondary border-start-0" style="border-radius: 0 8px 8px 0; flex-shrink: 0;" onclick="toggleTokenVisibility('input_antigravity_token')">
-                    <i class="fa-regular fa-eye"></i>
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <!-- 2B. KHỐI API KEY (Cho các hãng AI thông thường) -->
-            <div class="form-item-group" id="section-api-key">
-              <div class="d-flex align-items-center justify-content-between mb-1.5 flex-wrap gap-1">
-                <label class="form-label fw-bold text-dark mb-0" style="font-size: 13px;">
-                  <span id="label-api-key-text">Khóa bí mật (API Key)</span> <span class="text-danger">*</span>
-                </label>
-                <span id="key-detect-status" class="small fw-semibold text-muted" style="font-size: 11px;"></span>
-              </div>
-              <div class="input-group">
-                <span class="input-group-text bg-white text-muted border-end-0" style="border-radius: 8px 0 0 8px;">
-                  <i class="fa-solid fa-key" style="font-size: 11px;"></i>
-                </span>
-                <input type="password" name="api_key" id="input_api_key" class="form-control border-start-0 border-end-0 font-monospace" style="font-size: 13px; height: 42px;" placeholder="Dán API Key vào đây..." value="{{ cur_key or '' }}" oninput="onApiKeyInputChanged()">
-                <button type="button" class="btn btn-outline-secondary border-start-0" style="border-radius: 0 8px 8px 0;" onclick="toggleTokenVisibility('input_api_key')" title="Hiện / Ẩn khóa">
-                  <i class="fa-regular fa-eye" id="form-eye-icon"></i>
-                </button>
-              </div>
-              
-              <!-- Auto-Detection Dynamic Alert Banner -->
-              <div id="key-detect-alert" class="mt-2 p-2.5 rounded-2" style="display:none; font-size:12px; border:1px solid #dbeafe; background:#eff6ff;"></div>
-
-              <small class="text-muted mt-1.5 d-block" id="api-key-helper-text" style="font-size: 11.5px;">
-                Nhập API Key tương ứng với nhà cung cấp đã chọn.
-              </small>
-            </div>
-
-            <!-- 3. TÊN KẾT NỐI / GHI CHÚ -->
-            <div class="form-item-group">
-              <label class="form-item-label">
-                <span>Tên kết nối / Ghi chú</span>
-              </label>
-              {% set cur_name = form.name.data if form.name is defined and form.name.data else (obj.name if obj else 'Tài khoản chính') %}
-              <input type="text" name="name" id="input_name" class="form-control" style="border-radius: 8px; font-size: 13px; height: 42px;" placeholder="Ví dụ: Google Gemini Chính, DeepSeek Backup..." value="{{ cur_name or '' }}">
-            </div>
-
-            <!-- 4. ĐỊA CHỈ MÁY CHỦ (BASE URL / ENDPOINT) -->
-            {% set cur_base_url = (obj.quotas.get('base_url') if (obj and obj.quotas and obj.quotas is mapping) else '') %}
-            <div class="form-item-group" id="base-url-wrapper">
-              <div class="d-flex align-items-center justify-content-between mb-1.5">
-                <label class="form-label fw-bold text-dark mb-0" style="font-size: 13px;">
-                  Địa chỉ máy chủ (Base URL / Endpoint) <span class="text-muted fw-normal" style="font-size:11px;">(Tùy chọn)</span>
-                </label>
-                <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" style="font-size: 11.5px;" onclick="resetBaseUrlToDefault()">
-                  Dùng URL mặc định
-                </button>
-              </div>
-              <input type="text" name="base_url" id="input_base_url" class="form-control font-monospace" style="border-radius: 8px; font-size: 12.5px; height: 42px;" placeholder="" value="{{ cur_base_url or '' }}" oninput="onBaseUrlChanged()">
-              <small class="text-muted mt-1.5 d-block" style="font-size: 11px;">
-                Để trống để dùng máy chủ mặc định của hãng.
-              </small>
-            </div>
-
-            <!-- Hidden Technical Fields -->
-            {% set cur_model = form.selected_model.data if form.selected_model is defined and form.selected_model.data else (obj.selected_model if obj else '') %}
-            <input type="hidden" name="selected_model" id="input_selected_model" value="{{ cur_model or '' }}">
-
-            <!-- Test Result Output Box (Hiển thị ngay khi người dùng bấm Kiểm Tra Kết Nối) -->
-            <div id="form-test-result-box" style="display:none;" class="mb-3"></div>
-
+          <div class="provider-grid" id="provider-selector-group">
+            {% for key, label in providers %}
+              <button type="button" class="btn-provider-chip{% if cur_prov == key %} active{% endif %}"
+                      data-provider="{{ key }}" aria-pressed="{{ 'true' if cur_prov == key else 'false' }}"
+                      onclick="selectProvider('{{ key }}')">{{ provider_logo(key, 18) }} <span>{{ label }}</span></button>
+            {% endfor %}
           </div>
+          <input type="hidden" name="provider" id="input_provider" value="{{ cur_prov or 'antigravity' }}">
+        </div>
 
-          <!-- Right Column: Status & Options (4 cols) -->
-          <div class="col-lg-4 col-12">
-            <div class="card border shadow-none side-settings-card" style="border: 1px solid #e2e8f0 !important; border-radius: 12px; background: #f8fafc;">
-              <h6 class="fw-bold text-dark mb-2.5 d-flex align-items-center gap-2" style="font-size: 13px;">
-                <i class="fa-solid fa-gear text-primary"></i> Cài Đặt &amp; Trạng Thái
-              </h6>
-
-              <!-- Toggle Active -->
-              <div class="side-setting-item bg-white rounded-3 border d-flex align-items-center justify-content-between" style="border: 1px solid #e2e8f0 !important;">
-                <div>
-                  <label class="form-check-label fw-bold text-dark d-block mb-0" for="input_is_active" style="font-size: 12.5px;">
-                    Kích hoạt sử dụng
-                  </label>
-                  <small class="text-muted" style="font-size: 10.5px;">Bật kết nối này vào hệ thống</small>
-                </div>
-                {% set cur_active = form.is_active.data if form.is_active is defined and form.is_active.data is not none else (obj.is_active if obj and obj.is_active is not none else true) %}
-                <div class="form-check form-switch m-0">
-                  <input class="form-check-input custom-switch" type="checkbox" name="is_active" id="input_is_active" value="true" {% if cur_active %}checked{% endif %} style="cursor: pointer; width: 36px; height: 19px;">
-                </div>
-              </div>
-
-              <!-- Priority (Connection Rotation) -->
-              <div class="side-setting-item bg-white rounded-3 border" style="border: 1px solid #e2e8f0 !important;">
-                <label class="form-label fw-bold text-dark mb-1 d-flex align-items-center justify-content-between" style="font-size: 12.5px;">
-                  <span><i class="fa-solid fa-sort-numeric-down text-primary me-1"></i> Thứ tự ưu tiên</span>
-                  <span class="badge bg-light text-secondary border fw-normal" style="font-size: 10px;">1 = Cao nhất</span>
-                </label>
-                {% set cur_priority = form.priority.data if form.priority is defined and form.priority.data is not none else (obj.priority if obj and obj.priority is not none else 1) %}
-                <input type="number" name="priority" id="input_priority" class="form-control" style="border-radius: 7px; font-size: 12px; height: 36px;" min="1" max="99" value="{{ cur_priority if (cur_priority and cur_priority > 0) else 1 }}" placeholder="1">
-                <small class="text-muted mt-1 d-block" style="font-size: 10.5px; line-height: 1.35;">
-                  Hệ thống tự động xoay tua sang kết nối kế tiếp khi gặp sự cố hoặc giới hạn ngạch.
-                </small>
-              </div>
-
-              <!-- Hidden Technical Fields (Managed automatically by system) -->
-              {% set cur_auth = form.auth_type.data if form.auth_type is defined and form.auth_type.data else (obj.auth_type if obj else 'api_key') %}
-              <input type="hidden" name="auth_type" id="input_auth_type" value="{{ cur_auth or 'api_key' }}">
-
-              {% set cur_status = form.status.data if form.status is defined and form.status.data else (obj.status if obj else 'active') %}
-              <input type="hidden" name="status" id="input_status" value="{{ cur_status or 'active' }}">
-
-              {% set cur_email = form.email.data if form.email is defined and form.email.data else (obj.email if obj else '') %}
-              <input type="hidden" name="email" id="input_email" value="{{ cur_email or '' }}">
-
-              {% set cur_tag = form.tag.data if form.tag is defined and form.tag.data else (obj.tag if obj else 'Chính thức') %}
-              <input type="hidden" name="tag" id="input_tag" value="{{ cur_tag or '' }}">
-
-              <!-- Thông tin cơ chế tự động -->
-              <div class="side-setting-item rounded-3" style="background: #eff6ff; border: 1px solid #bfdbfe !important; border-radius: 9px;">
-                <div class="d-flex align-items-center gap-1.5 mb-1 text-primary fw-bold" style="font-size: 12px;">
-                  <i class="fa-solid fa-circle-nodes"></i>
-                  <span>Tự động đa mô hình &amp; Xoay tua</span>
-                </div>
-                <p class="text-muted mb-0.5" style="font-size: 11px; line-height: 1.4;">
-                  1 kết nối có thể sử dụng cho tất cả các mô hình của hãng AI đã chọn.
-                </p>
-                <p class="text-muted mb-0" style="font-size: 11px; line-height: 1.4;">
-                  Khi tài khoản chạm ngưỡng rate limit (429), hệ thống tự động đổi sang kết nối dự phòng tiếp theo.
-                </p>
-              </div>
-
-            </div>
+        <div class="connection-oauth" id="section-antigravity"{% if cur_prov != 'antigravity' %} style="display:none"{% endif %}>
+          <div class="connection-field-heading">
+            <span class="connection-label">Tài khoản Google Antigravity</span>
+            <button type="button" class="btn btn-outline-primary" id="btn-hero-google-login" onclick="openAntigravityModal()">
+              <i class="fa-brands fa-google" aria-hidden="true"></i> Đăng nhập Google
+            </button>
+          </div>
+          <label class="connection-help" for="input_antigravity_token">Hoặc nhập Refresh Token / Access Token thủ công</label>
+          <div class="credential-control">
+            <i class="fa-solid fa-key" aria-hidden="true"></i>
+            <input type="password" id="input_antigravity_token" placeholder="Dán token tại đây…" value="{{ cur_key or '' }}" oninput="syncAntigravityToken(this.value)">
+            <button type="button" aria-label="Hiển thị token" aria-pressed="false" onclick="toggleTokenVisibility('input_antigravity_token')"><i class="fa-regular fa-eye"></i></button>
           </div>
         </div>
 
-        <!-- Form Bottom Action Bar (Vietnamese) -->
-        <div class="form-bottom-bar d-flex align-items-center justify-content-between pt-3 gap-2.5 flex-wrap mt-3" style="border-top: 1px solid var(--admin-border-subtle, #f1f5f9);">
-          <a href="{{ url_for('admin:list', identity=model_view.identity) }}" class="btn btn-outline-secondary fw-semibold px-3 py-2 d-none d-sm-inline-flex align-items-center" style="border-radius: 8px; font-size: 12.5px; gap: 6px;">
-            <i class="fa-solid fa-arrow-left"></i> <span>Quay lại danh sách</span>
-          </a>
-
-          <div class="form-actions-grid d-flex align-items-center flex-wrap" style="gap: 8px;">
-            <button type="button" class="btn btn-outline-success fw-bold px-3 py-2 d-inline-flex align-items-center gap-1.5 btn-action-sub" id="btn-form-test-api" onclick="runFormTestApi()" style="border-radius: 8px; font-size: 12.5px;">
-              <i class="fa-solid fa-bolt"></i> <span>Kiểm Tra Kết Nối</span>
-            </button>
-            <button type="submit" name="save" value="Save and continue editing" class="btn btn-outline-primary fw-semibold px-3 py-2 d-inline-flex align-items-center btn-action-sub" style="border-radius: 8px; font-size: 12.5px; gap: 5px;">
-              <i class="fa-solid fa-pen-to-square"></i> <span>Lưu &amp; Tiếp tục</span>
-            </button>
-            <button type="submit" name="save" value="Save" class="btn btn-primary fw-bold px-4 py-2 shadow-sm d-inline-flex align-items-center btn-save-main" style="border-radius: 8px; font-size: 13px; gap: 6px;">
-              <i class="fa-solid fa-check"></i> <span>Lưu thay đổi</span>
-            </button>
+        <div id="section-api-key"{% if cur_prov == 'antigravity' %} style="display:none"{% endif %}>
+          <div class="connection-auth-profile">
+            <span class="connection-label mb-0">{{ ai_icon('link') }} Kết nối bằng API key</span>
+            <a id="provider-key-link" class="connection-back" target="_blank" rel="noopener" hidden>{{ ai_icon('external') }} Lấy API key</a>
           </div>
+          <div class="connection-field-heading">
+            <label class="connection-label" for="input_api_key"><span id="label-api-key-text">Khóa bí mật (API key)</span> <span class="text-danger">*</span></label>
+            <span class="connection-help" id="key-detect-status" aria-live="polite"></span>
+          </div>
+          <div class="credential-control">
+            {{ ai_icon('key') }}
+            <input type="password" name="api_key" id="input_api_key" aria-describedby="api-key-helper-text" placeholder="Dán API key tại đây…" value="{{ cur_key or '' }}" oninput="onApiKeyInputChanged()">
+            <button type="button" aria-label="Hiển thị khóa" aria-pressed="false" onclick="toggleTokenVisibility('input_api_key')"><i class="fa-regular fa-eye" id="form-eye-icon"></i></button>
+          </div>
+          <div id="key-detect-alert" class="connection-notice" style="display:none"></div>
+          <small class="connection-help" id="api-key-helper-text">Nhập API key của nhà cung cấp đã chọn.</small>
+          <div id="verify-key-actions" class="connection-auth-actions mt-2" hidden>
+            <button type="button" id="btn-verify-provider-key" class="btn btn-outline-primary" onclick="verifyProviderKey()">{{ ai_icon('refresh') }} Xác thực và tải model</button>
+          </div>
+          <p id="connection-auth-feedback" class="connection-auth-feedback connection-help" role="status" hidden></p>
         </div>
 
-      </form>
+        <div>
+          <label class="connection-label" for="input_name">Tên kết nối / Ghi chú</label>
+          {% set cur_name = form.name.data if form.name is defined and form.name.data else (obj.name if obj else 'Tài khoản chính') %}
+          <input type="text" name="name" id="input_name" class="form-control" placeholder="Ví dụ: Google Gemini chính" value="{{ cur_name or '' }}">
+        </div>
+
+        <div id="base-url-wrapper">
+          <div class="connection-field-heading">
+            <label class="connection-label" for="input_base_url">Địa chỉ máy chủ <span class="connection-optional">(Base URL, tùy chọn)</span></label>
+            <button type="button" class="connection-reset" onclick="resetBaseUrlToDefault()">Dùng URL mặc định</button>
+          </div>
+          {% set cur_base_url = (obj.quotas.get('base_url') if (obj and obj.quotas and obj.quotas is mapping) else '') %}
+          <input type="text" name="base_url" id="input_base_url" class="form-control font-monospace" aria-describedby="base-url-help" value="{{ cur_base_url or '' }}" oninput="onBaseUrlChanged()">
+          <small class="connection-help" id="base-url-help">Để trống để dùng địa chỉ mặc định của nhà cung cấp.</small>
+        </div>
+
+        {% set cur_model = form.selected_model.data if form.selected_model is defined and form.selected_model.data else (obj.selected_model if obj else '') %}
+        <input type="hidden" name="selected_model" id="input_selected_model" value="{{ cur_model or '' }}">
+        <div id="form-test-result-box" aria-live="polite" style="display:none"></div>
+      </div>
+
+      <aside class="connection-settings" aria-labelledby="settings-title">
+        <h2 id="settings-title"><i class="fa-solid fa-sliders" aria-hidden="true"></i>Cài đặt kết nối</h2>
+        <div class="connection-toggle">
+          <div>
+            <label class="connection-label" for="input_is_active">Kích hoạt sử dụng</label>
+            <small class="connection-help">Cho phép hệ thống sử dụng kết nối này.</small>
+          </div>
+          {% set cur_active = form.is_active.data if form.is_active is defined and form.is_active.data is not none else (obj.is_active if obj and obj.is_active is not none else true) %}
+          <div class="form-check form-switch m-0">
+            <input class="form-check-input" type="checkbox" name="is_active" role="switch" id="input_is_active" value="true" {% if cur_active %}checked{% endif %}>
+          </div>
+        </div>
+        {% set cur_priority = form.priority.data if form.priority is defined and form.priority.data is not none else (obj.priority if obj and obj.priority is not none else 1) %}
+        <input type="hidden" name="priority" id="input_priority" value="{{ cur_priority if (cur_priority and cur_priority > 0) else 1 }}">
+        <div class="connection-note">
+          <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+          <p>Các mô hình của cùng nhà cung cấp sẽ dùng chung API key này. Hệ thống tự động xoay vòng hoặc chuyển key khi cần.</p>
+        </div>
+      </aside>
     </div>
-  </div>
-</div>
+
+    {% set cur_auth = form.auth_type.data if form.auth_type is defined and form.auth_type.data else (obj.auth_type if obj else 'api_key') %}
+    <input type="hidden" name="auth_type" id="input_auth_type" value="{{ cur_auth or 'api_key' }}">
+
+    {% set cur_status = form.status.data if form.status is defined and form.status.data else (obj.status if obj else 'active') %}
+    <input type="hidden" name="status" id="input_status" value="{{ cur_status or 'active' }}">
+
+    {% set cur_email = form.email.data if form.email is defined and form.email.data else (obj.email if obj else '') %}
+    <input type="hidden" name="email" id="input_email" value="{{ cur_email or '' }}">
+
+    {% set cur_tag = form.tag.data if form.tag is defined and form.tag.data else (obj.tag if obj else 'Chính thức') %}
+    <input type="hidden" name="tag" id="input_tag" value="{{ cur_tag or '' }}">
+
+    <footer class="connection-actions">
+      <button type="button" class="btn btn-outline-secondary" id="btn-form-test-api" onclick="runFormTestApi()">{{ ai_icon('test') }} <span>Kiểm tra kết nối</span></button>
+      <button type="submit" name="save" value="Save and continue editing" class="btn btn-outline-primary"><i class="fa-solid fa-pen-to-square"></i> Lưu &amp; tiếp tục</button>
+      <button type="submit" name="save" value="Save" class="btn btn-primary"><i class="fa-solid fa-check"></i> Lưu thay đổi</button>
+    </footer>
+  </form>
+</section>
 
 <!-- MODAL HỖ TRỢ ĐĂNG NHẬP GOOGLE ANTIGRAVITY -->
 <div class="modal fade" id="modalAntigravityOAuth" tabindex="-1" aria-labelledby="modalAntigravityLabel" aria-hidden="true" style="background: rgba(0,0,0,0.5);">
@@ -496,10 +220,10 @@ const DEFAULT_PRESET_MAP = {
   codex: {
     name: 'Codex / OpenAI API',
     auth_type: 'bearer_token',
-    base_url: 'https://chatgpt.com/backend-api/codex/responses',
+    base_url: 'https://api.openai.com/v1',
     tag: 'Codex CLI',
-    placeholder: 'Dán Codex Session Token (sess-...) hoặc OpenAI API Key...',
-    helper: 'Dùng token lấy từ đăng nhập ChatGPT Codex hoặc OpenAI API Key.'
+    placeholder: 'Dán API key của dự án OpenAI Platform…',
+    helper: 'Dùng API key của dự án OpenAI Platform để xác thực và tải model.'
   },
   deepseek: {
     name: 'DeepSeek Official',
@@ -663,6 +387,7 @@ function selectProvider(providerKey, isInitial = false) {
 
   // Cập nhật trạng thái active cho các nút chip
   document.querySelectorAll('#provider-selector-group .btn-provider-chip').forEach(btn => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.provider === providerKey));
     if (btn.getAttribute('data-provider') === providerKey) {
       btn.classList.add('active');
     } else {
@@ -670,7 +395,16 @@ function selectProvider(providerKey, isInitial = false) {
     }
   });
 
+  resetKeyVerification();
+  const keyUrl = PROVIDER_KEY_LINKS[providerKey];
+  const keyLink = document.getElementById('provider-key-link');
+  document.getElementById('verify-key-actions').hidden = !keyUrl;
+  keyLink.hidden = !keyUrl;
+  if (keyUrl) keyLink.href = keyUrl;
+  else keyLink.removeAttribute('href');
+
   const preset = DEFAULT_PRESET_MAP[providerKey];
+  document.getElementById('base-url-wrapper').hidden = providerKey === 'google';
   if (preset) {
     const nameInput = document.getElementById('input_name');
     if (nameInput && (!nameInput.value || nameInput.value === 'Tài khoản 1' || nameInput.value === 'Tài khoản chính' || !isInitial)) {
@@ -734,7 +468,11 @@ function syncAntigravityToken(val) {
 function toggleTokenVisibility(inputId) {
   const input = document.getElementById(inputId);
   if (!input) return;
-  input.type = input.type === 'password' ? 'text' : 'password';
+  const visible = input.type === 'password';
+  input.type = visible ? 'text' : 'password';
+  const button = input.nextElementSibling;
+  button.setAttribute('aria-pressed', String(visible));
+  button.querySelector('i').className = visible ? 'fa-regular fa-eye-slash' : 'fa-regular fa-eye';
 }
 
 function resetBaseUrlToDefault() {
@@ -1120,106 +858,127 @@ function applyDetected(provider, authType) {
 }
 
 // KIỂM TRA KẾT NỐI THỰC TẾ (LIVE TEST)
-async function runFormTestApi() {
-  const provider = document.getElementById('input_provider').value;
-  let apiKey = document.getElementById('input_api_key') ? document.getElementById('input_api_key').value.trim() : '';
-  if (provider === 'antigravity' && !apiKey) {
-    const agToken = document.getElementById('input_antigravity_token');
-    if (agToken) apiKey = agToken.value.trim();
+const PROVIDER_KEY_LINKS = {
+  google: 'https://aistudio.google.com/app/apikey',
+  codex: 'https://platform.openai.com/api-keys',
+  openai: 'https://platform.openai.com/api-keys',
+  anthropic: 'https://platform.claude.com/settings/keys',
+  deepseek: 'https://platform.deepseek.com/api_keys'
+};
+let keyVerification;
+
+function resetKeyVerification() {
+  keyVerification?.abort();
+  const select = document.getElementById('connection-discovered-models');
+  if (select) {
+    select.replaceChildren(new Option('Chọn model từ danh sách', ''));
+    select.hidden = true;
   }
+  document.getElementById('connection-auth-feedback').hidden = true;
+}
 
-  const baseUrl = document.getElementById('input_base_url') ? document.getElementById('input_base_url').value.trim() : '';
-  const btn = document.getElementById('btn-form-test-api');
-  const resultBox = document.getElementById('form-test-result-box');
+function showConnectionFeedback(element, message, isError = false) {
+  element.textContent = message;
+  element.classList.toggle('text-danger', isError);
+  element.classList.toggle('text-success', !isError);
+  element.hidden = false;
+  if (element.id === 'form-test-result-box') element.style.display = 'block';
+}
 
+async function verifyProviderKey() {
+  const provider = document.getElementById('input_provider').value;
+  if (!Object.hasOwn(PROVIDER_KEY_LINKS, provider)) return;
+  const input = document.getElementById('input_api_key');
+  const apiKey = input.value.trim();
+  const feedback = document.getElementById('connection-auth-feedback');
   if (!apiKey) {
-    alert('Vui lòng nhập API Key hoặc đăng nhập trước khi kiểm tra kết nối.');
-    if (provider === 'antigravity') {
-      const agToken = document.getElementById('input_antigravity_token');
-      if (agToken) agToken.focus();
-    } else {
-      const keyInput = document.getElementById('input_api_key');
-      if (keyInput) keyInput.focus();
-    }
+    showConnectionFeedback(feedback, 'Nhập API key để xác thực.', true);
+    input.focus();
     return;
   }
 
-  btn.disabled = true;
-  const origBtnText = btn.innerHTML;
-  btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1.5"></i> <span>Đang kiểm tra...</span>';
-  resultBox.style.display = 'none';
-
+  resetKeyVerification();
+  const request = new AbortController();
+  keyVerification = request;
+  const button = document.getElementById('btn-verify-provider-key');
+  button.disabled = true;
+  showConnectionFeedback(feedback, 'Đang kiểm tra quyền truy cập và tải danh sách model…');
   try {
-    const payload = {
-      provider_id: provider,
-      api_key: apiKey,
-      base_url: baseUrl || undefined,
-      prompt: 'Xin chào! Hãy trả lời đúng 1 câu ngắn: Xác nhận kết nối API hoạt động hoàn hảo.'
-    };
-
-    const resp = await fetch('/api/v1/admin-api/test-connection', {
+    const response = await fetch('/api/v1/admin-api/verify-provider-key', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({provider_id: provider, api_key: apiKey}),
+      signal: request.signal
     });
-    const data = await resp.json();
-
-    resultBox.style.display = 'block';
-    if (data.success) {
-      const lat = data.latency_ms || 0;
-      const latBadgeClass = lat < 1500 ? 'bg-success' : (lat < 3500 ? 'bg-warning text-dark' : 'bg-danger');
-      resultBox.innerHTML = `
-        <div class="p-3 rounded-3" style="background:#ecfdf5; border:1px solid #a7f3d0 !important;">
-          <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
-            <div class="d-flex align-items-center gap-1.5 fw-bold text-success" style="font-size:13px;">
-              <i class="fa-solid fa-circle-check"></i>
-              <span>${data.message || 'Kết nối thành công!'}</span>
-            </div>
-            <span class="badge ${latBadgeClass} fw-bold px-2.5 py-1" style="font-size:11px;">${lat} ms</span>
-          </div>
-          <div class="text-muted small mb-2" style="font-size:12px;">
-            <strong>Nhà cung cấp:</strong> ${data.provider} | <strong>Model:</strong> <code>${data.model_used || 'Mặc định'}</code>
-            ${baseUrl ? `| <strong>Endpoint:</strong> <code>${baseUrl}</code>` : ''}
-          </div>
-          <div class="p-2.5 rounded-2 bg-white text-dark" style="font-size:12px; line-height:1.5; border:1px solid #d1fae5;">
-            <strong>Phản hồi từ AI:</strong><br>${(data.response_text || '').replace(/\\n/g, '<br>')}
-          </div>
-        </div>
-      `;
-    } else {
-      resultBox.innerHTML = `
-        <div class="p-3 rounded-3" style="background:#fef2f2; border:1px solid #fecaca !important;">
-          <div class="fw-bold text-danger mb-1.5 d-flex align-items-center gap-1.5" style="font-size:13px;">
-            <i class="fa-solid fa-circle-xmark"></i>
-            <span>Kết nối thất bại</span>
-          </div>
-          <div class="text-danger small p-2.5 rounded-2 bg-white" style="font-size:12px; line-height:1.45; border:1px solid #fee2e2;">
-            ${data.message || 'Không thể xác thực API Key'}
-          </div>
-          <div class="mt-2 pt-2 border-top small text-muted" style="font-size:11px;">
-            <i class="fa-solid fa-circle-info me-1"></i>Kiểm tra lại API Key hoặc Endpoint tương thích.
-          </div>
-        </div>
-      `;
-    }
-  } catch(e) {
-    resultBox.style.display = 'block';
-    resultBox.innerHTML = `
-      <div class="p-3 rounded-3" style="background:#fffbeb; border:1px solid #fde68a !important;">
-        <div class="fw-bold text-warning mb-1 d-flex align-items-center gap-1.5" style="font-size:12.5px;">
-          <i class="fa-solid fa-triangle-exclamation"></i>
-          <span>Lỗi kết nối máy chủ Backend</span>
-        </div>
-        <div class="text-muted small">${e.message}</div>
-      </div>
-    `;
+    const data = await response.json();
+    if (request.signal.aborted) return;
+    if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Không xác thực được API key.');
+    const count = Array.isArray(data.models) ? data.models.length : 0;
+    showConnectionFeedback(feedback, count
+      ? `API key hợp lệ (${count} model khả dụng).`
+      : 'API key hợp lệ.');
+  } catch (error) {
+    if (error.name !== 'AbortError') showConnectionFeedback(feedback, error.message, true);
   } finally {
-    btn.disabled = false;
-    btn.innerHTML = origBtnText;
+    if (keyVerification === request) button.disabled = false;
+  }
+}
+
+async function runFormTestApi() {
+  const provider = document.getElementById('input_provider').value;
+  const modelInput = document.getElementById('input_selected_model');
+  const input = document.getElementById(provider === 'antigravity' ? 'input_antigravity_token' : 'input_api_key');
+  const apiKey = input.value.trim();
+  if (Object.hasOwn(PROVIDER_KEY_LINKS, provider) && (!modelInput.value.trim() || !apiKey)) {
+    await verifyProviderKey();
+    return;
+  }
+
+  const resultBox = document.getElementById('form-test-result-box');
+  if (!apiKey) {
+    showConnectionFeedback(resultBox, 'Nhập thông tin kết nối trước khi kiểm tra.', true);
+    input.focus();
+    return;
+  }
+  const button = document.getElementById('btn-form-test-api');
+  const label = button.querySelector('span');
+  button.disabled = true;
+  label.textContent = 'Đang kiểm tra…';
+  resultBox.style.display = 'none';
+  try {
+    const response = await fetch('/api/v1/admin-api/test-connection', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        provider_id: provider,
+        api_key: apiKey,
+        model: modelInput.value.trim() || undefined,
+        base_url: document.getElementById('input_base_url').value.trim() || undefined,
+        prompt: 'Hãy trả lời: OK.'
+      })
+    });
+    const data = await response.json();
+    if (provider !== document.getElementById('input_provider').value || apiKey !== input.value.trim()) return;
+    const message = response.ok && data.success
+      ? ['Kết nối thành công', data.model_used, data.latency_ms == null ? '' : data.latency_ms + ' ms', data.response_text].filter(Boolean).join(' · ')
+      : data.message || 'Không kiểm tra được kết nối.';
+    showConnectionFeedback(resultBox, message, !response.ok || !data.success);
+  } catch {
+    showConnectionFeedback(resultBox, 'Không kết nối được với máy chủ AIDE.', true);
+  } finally {
+    button.disabled = false;
+    label.textContent = 'Kiểm tra kết nối';
   }
 }
 
 document.addEventListener('DOMContentLoaded', function() {
+  document.getElementById('input_api_key').addEventListener('input', resetKeyVerification);
+  const discoveredSelect = document.getElementById('connection-discovered-models');
+  if (discoveredSelect) {
+    discoveredSelect.addEventListener('change', event => {
+      if (event.target.value) document.getElementById('input_selected_model').value = event.target.value;
+    });
+  }
   setupAntigravitySyncListeners();
 
   const provInput = document.getElementById('input_provider');

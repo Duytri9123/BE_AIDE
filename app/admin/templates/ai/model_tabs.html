@@ -1,0 +1,6 @@
+<nav class="nav nav-tabs mb-3" aria-label="Cấu hình mô hình và agent">
+  <a href="{{ url_for('admin:list', identity='ai-provider-model') }}"
+     class="nav-link{% if not agent_tab %} active{% endif %}"{% if not agent_tab %} aria-current="page"{% endif %}>Mô hình AI</a>
+  <a href="{{ url_for('admin:view-agent_management') }}"
+     class="nav-link{% if agent_tab %} active{% endif %}"{% if agent_tab %} aria-current="page"{% endif %}>Quản lý agent</a>
+</nav>

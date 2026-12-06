@@ -1,0 +1,137 @@
+<section class="connection-editor playground-editor" aria-labelledby="playground-title" id="model-playground"
+         data-csrf="{{ csrf }}">
+  <header class="connection-header playground-header">
+    <div class="connection-heading">
+      <span class="connection-emblem playground-emblem" aria-hidden="true"><i class="fa-solid fa-sparkles"></i></span>
+      <div>
+        <h1 id="playground-title">Chat thử mô hình AI</h1>
+        <p>Kiểm tra phản hồi thực tế của các kết nối và model trước khi dùng cho agent.</p>
+      </div>
+    </div>
+    <div class="playground-header-controls">
+      <div class="playground-select-group">
+        <label class="visually-hidden" for="playground-connection">Kết nối</label>
+        <select id="playground-connection" class="form-select form-select-sm">
+          <option value="">Chọn kết nối</option>
+          {% for item in chat_connections %}<option value="{{ item.id }}">{{ item.name }} · {{ item.provider }}</option>{% endfor %}
+        </select>
+        <label class="visually-hidden" for="playground-model">Model</label>
+        <select id="playground-model" class="form-select form-select-sm" disabled>
+          <option value="">Chọn model</option>
+        </select>
+      </div>
+      <button type="button" class="btn btn-sm btn-outline-secondary" data-clear-chat>
+        <i class="fa-solid fa-rotate-right me-1" aria-hidden="true"></i>Cuộc chat mới
+      </button>
+    </div>
+  </header>
+
+  <div class="playground-thread" data-chat-thread role="log" aria-label="Cuộc hội thoại">
+    <div class="playground-empty">
+      <div class="playground-empty-icon" aria-hidden="true"><i class="fa-regular fa-comments"></i></div>
+      <p class="mb-1 fw-semibold text-dark">{{ 'Sẵn sàng kiểm tra mô hình AI' if chat_connections else 'Chưa có kết nối đang bật với model khả dụng.' }}</p>
+      <p class="small text-muted mb-2">{{ 'Chọn kết nối, chọn model và gửi tin nhắn đầu tiên bên dưới.' if chat_connections else 'Vào Nhà cung cấp AI để thêm API key và bật model.' }}</p>
+      {% if not chat_connections %}<a class="btn btn-sm btn-outline-primary" href="{{ url_for('admin:list', identity='ai-provider') }}">Mở Nhà cung cấp AI</a>{% endif %}
+    </div>
+  </div>
+
+  <form class="playground-composer">
+    <div class="playground-input-wrap">
+      <label class="visually-hidden" for="playground-message">Tin nhắn thử</label>
+      <textarea id="playground-message" class="form-control" placeholder="Nhập tin nhắn kiểm tra model… (Enter để gửi, Shift+Enter xuống dòng)" rows="1" maxlength="4000" required></textarea>
+      <button class="btn btn-primary playground-send-btn" type="submit" disabled aria-label="Gửi tin nhắn">
+        <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
+        <span>Gửi</span>
+      </button>
+    </div>
+    <p data-chat-status role="status" class="connection-help mb-0"></p>
+  </form>
+  <script type="application/json" data-playground-connections>{{ chat_connections|tojson }}</script>
+</section>
+
+<section class="connection-editor playground-editor usage-analytics-card" id="playground-usage" aria-labelledby="usage-title">
+  <header class="connection-header usage-header">
+    <div class="connection-heading">
+      <span class="connection-emblem" aria-hidden="true"><i class="fa-solid fa-chart-column"></i></span>
+      <div>
+        <h2 id="usage-title" class="h4 mb-0">Usage &amp; Analytics</h2>
+        <p>Theo dõi lượt gọi, token vào/ra và nhật ký kiểm tra mô hình gần đây.</p>
+      </div>
+    </div>
+    <div class="usage-tabs" role="tablist" aria-label="Chế độ xem thống kê">
+      <button type="button" class="usage-tab active" data-usage-tab="overview" role="tab" aria-selected="true">Overview</button>
+      <button type="button" class="usage-tab" data-usage-tab="details" role="tab" aria-selected="false">Details</button>
+    </div>
+  </header>
+
+  <div class="playground-usage-body">
+    <div class="playground-metrics">
+      <div class="usage-stat-card">
+        <span class="usage-stat-label">TOTAL REQUESTS</span>
+        <strong class="usage-stat-val" data-metric="requests">{{ playground_usage.requests }}</strong>
+      </div>
+      <div class="usage-stat-card">
+        <span class="usage-stat-label">TOTAL INPUT TOKENS</span>
+        <strong class="usage-stat-val text-danger" data-metric="input">{{ playground_usage.input }}</strong>
+      </div>
+      <div class="usage-stat-card">
+        <span class="usage-stat-label">CACHED TOKENS</span>
+        <strong class="usage-stat-val text-primary" data-metric="cached">{{ playground_usage.cached|default(0) }}</strong>
+      </div>
+      <div class="usage-stat-card">
+        <span class="usage-stat-label">OUTPUT TOKENS</span>
+        <strong class="usage-stat-val text-success" data-metric="output">{{ playground_usage.output }}</strong>
+      </div>
+      <div class="usage-stat-card">
+        <span class="usage-stat-label">FAILED REQUESTS</span>
+        <strong class="usage-stat-val text-warning" data-metric="errors">{{ playground_usage.errors }}</strong>
+      </div>
+    </div>
+
+    <div class="playground-usage-grid" data-usage-panel="overview">
+      <div class="usage-panel-box usage-flow-box">
+        <div class="usage-panel-title">PROVIDER ROUTING</div>
+        <div class="usage-flow-canvas" data-usage-flow>
+          <div class="usage-router-hub"><i class="fa-solid fa-route me-1" aria-hidden="true"></i>AIDE Router</div>
+          <div class="usage-provider-nodes" data-usage-bars></div>
+        </div>
+      </div>
+
+      <div class="usage-panel-box usage-recent-box">
+        <div class="usage-panel-title">RECENT REQUESTS</div>
+        <div class="table-responsive usage-recent-scroll">
+          <table class="table table-sm table-borderless align-middle mb-0 usage-recent-table">
+            <thead>
+              <tr>
+                <th>Model</th>
+                <th class="text-end">In / Out</th>
+                <th class="text-end">When</th>
+              </tr>
+            </thead>
+            <tbody data-usage-rows></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="usage-panel-box" data-usage-panel="details" hidden>
+      <div class="usage-panel-title">REQUEST LOGS</div>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+          <thead>
+            <tr>
+              <th>Nhà cung cấp</th>
+              <th>Model</th>
+              <th>Vào / Ra</th>
+              <th>Độ trễ</th>
+              <th>Kết quả</th>
+              <th>Thời gian</th>
+            </tr>
+          </thead>
+          <tbody data-usage-detail-rows></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <script type="application/json" data-playground-usage>{{ playground_usage|tojson }}</script>
+</section>

@@ -1,0 +1,9 @@
+{% extends "sqladmin/layout.html" %}
+{% block head_css %}
+{{ super() }}
+<link rel="stylesheet" href="{{ url_for('admin_static', path='ai_connection_form.css') }}">
+<link rel="stylesheet" href="{{ url_for('admin_static', path='provider_management.css') }}">
+<script defer src="{{ url_for('admin_static', path='provider_management.js') }}"></script>
+{% endblock %}
+{% block content_header %}{% endblock %}
+{% block content %}{% include "ai/provider_icons.html" %}{% include "ai/provider_management_panel.html" %}{% endblock %}

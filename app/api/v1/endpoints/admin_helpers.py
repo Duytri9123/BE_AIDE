@@ -31,6 +31,34 @@ from app.models.user import User
 
 router = APIRouter(prefix="/admin-api", tags=["Admin Helpers"], dependencies=[Depends(get_current_admin_session_or_token)])
 oauth_callback_router = APIRouter(prefix="/admin-api", tags=["Admin Helpers"])
+
+
+class CredentialCheckRequest(BaseModel):
+    provider_id: str
+    api_key: str
+
+
+@router.post("/verify-provider-key")
+async def verify_provider_key(payload: CredentialCheckRequest):
+    from app.services.ai.provider_model_discovery import discover_provider_models
+
+    api_key = payload.api_key.strip()
+    if not api_key or len(api_key) > 1000:
+        raise HTTPException(400, "Nhập API key hợp lệ.")
+    try:
+        models = await discover_provider_models(payload.provider_id, api_key)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except httpx.HTTPStatusError as exc:
+        status = exc.response.status_code
+        if status in (400, 401, 403):
+            raise HTTPException(400, f"Nhà cung cấp từ chối key hoặc quyền liệt kê model (HTTP {status}).") from exc
+        if status == 429:
+            raise HTTPException(429, "Nhà cung cấp đang giới hạn yêu cầu. Thử lại sau.") from exc
+        raise HTTPException(502, f"Nhà cung cấp trả về HTTP {status} khi tải danh mục.") from exc
+    except httpx.RequestError as exc:
+        raise HTTPException(502, "Không kết nối được với nhà cung cấp.") from exc
+    return {"models": [{"id": model_id, "label": label} for model_id, label in models.items()]}
 ANTIGRAVITY_REDIRECT_URI = "http://localhost:8000/api/v1/admin-api/antigravity/callback"
 
 
@@ -162,9 +190,9 @@ async def _call_antigravity(api_key: str, model: str, prompt: str) -> dict:
         resp = await client.post(url, headers=headers, json=payload)
         elapsed = int((time.time() - start) * 1000)
         if resp.status_code == 401:
-            raise Exception("HTTP 401: Antigravity OAuth Bearer token không hợp lệ hoặc đã hết hạn.")
+            raise RuntimeError("HTTP 401: Antigravity OAuth Bearer token không hợp lệ hoặc đã hết hạn.")
         elif resp.status_code == 429:
-            raise Exception(f"HTTP 429 (Antigravity): Vượt quá giới hạn request cho model '{target_model}'.")
+            raise RuntimeError(f"HTTP 429 (Antigravity): Vượt quá giới hạn request cho model '{target_model}'.")
         resp.raise_for_status()
         data = resp.json()
         resp_obj = data.get("response", data)
@@ -179,12 +207,14 @@ async def _call_antigravity(api_key: str, model: str, prompt: str) -> dict:
 
 async def _call_codex(api_key: str, model: str, prompt: str, base_url: Optional[str] = None) -> dict:
     clean_key = api_key.strip()
-    is_standard_openai_key = clean_key.startswith("sk-") or (base_url and "api.openai.com" in base_url)
-    if is_standard_openai_key and not (base_url and "backend-api/codex" in base_url):
-        return await _call_openai_compatible(base_url or "https://api.openai.com/v1", clean_key, model, prompt)
+    platform_key = clean_key.startswith("sk-")
+    if platform_key:
+        endpoint = base_url if base_url and "backend-api/codex" not in base_url else "https://api.openai.com/v1"
+    if platform_key and "codex" not in model.lower():
+        return await _call_openai_compatible(endpoint, clean_key, model, prompt)
 
     start = time.time()
-    codex_url = (base_url or "https://chatgpt.com/backend-api/codex/responses").rstrip("/")
+    codex_url = (endpoint if platform_key else base_url or "https://chatgpt.com/backend-api/codex/responses").rstrip("/")
     if not codex_url.endswith("/responses"):
         codex_url = f"{codex_url}/responses"
 
@@ -205,16 +235,20 @@ async def _call_codex(api_key: str, model: str, prompt: str, base_url: Optional[
         "reasoning": {"effort": "low", "summary": "auto"},
         "include": ["reasoning.encrypted_content"]
     }
+    if platform_key:
+        headers = {"Authorization": auth_header, "Content-Type": "application/json"}
+        payload.pop("reasoning")
+        payload.pop("include")
     async with httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=5.0)) as client:
         resp = await client.post(codex_url, headers=headers, json=payload)
         elapsed = int((time.time() - start) * 1000)
         resp_text = resp.text
         if "selected model is at capacity" in resp_text.lower():
-            raise Exception(f"HTTP 429 (Codex): Mô hình '{model}' hiện đang quá tải (at capacity).")
+            raise RuntimeError(f"HTTP 429 (Codex): Mô hình '{model}' hiện đang quá tải (at capacity).")
         if resp.status_code == 401:
-            raise Exception("HTTP 401: Codex OAuth Token không hợp lệ hoặc đã hết hạn.")
+            raise RuntimeError("HTTP 401: Codex OAuth Token không hợp lệ hoặc đã hết hạn.")
         elif resp.status_code == 429:
-            raise Exception("HTTP 429: Vượt quá giới hạn rate limit OpenAI Codex.")
+            raise RuntimeError("HTTP 429: Vượt quá giới hạn rate limit OpenAI Codex.")
         resp.raise_for_status()
         data = resp.json()
         if "output" in data and isinstance(data["output"], list):
@@ -230,57 +264,38 @@ async def _call_codex(api_key: str, model: str, prompt: str, base_url: Optional[
         return {"text": str(data), "latency_ms": elapsed}
 
 
-async def _call_google_gemini(api_key: str, model: str, prompt: str) -> dict:
-    """Gọi Google Generative Language API với Google API Key (AIzaSy...)"""
-    start = time.time()
-    clean_key = api_key.strip()
-    cleaned_model = model or ""
-    if cleaned_model.startswith("ag/"):
-        cleaned_model = cleaned_model[3:]
-    if cleaned_model.startswith("models/"):
-        cleaned_model = cleaned_model[7:]
+async def _call_google_gemini(api_key: str, model: str, prompt: str, *, thinking: str = "auto") -> dict:
+    from app.services.ai.gemini_direct import GEMINI_API, gemini_model_id
 
-    cleaned_model = (
-        cleaned_model
-        .replace("-tiered(high)", "")
-        .replace("-tiered(medium)", "")
-        .replace("-tiered(low)", "")
-        .replace("-high", "")
-        .replace("-medium", "")
-        .replace("-low", "")
-    )
-
-    if "claude" in cleaned_model.lower() or "gpt" in cleaned_model.lower():
-        raise Exception(
-            f"Mô hình '{model}' là mô hình Antigravity ({model}). "
-            "Để kết nối Antigravity mô hình Claude/GPT, cổng xác thực yêu cầu OAuth Bearer Token (chuỗi token ya29....), "
-            "không thể gọi thông qua Google API Key thông thường (AIzaSy...). "
-            "Vui lòng sử dụng Bearer Token hoặc chuyển Provider sang Anthropic."
-        )
-
-    if not cleaned_model:
-        raise Exception("Vui lòng chọn model cần kiểm tra.")
-
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{cleaned_model}:generateContent?key={clean_key}"
+    start = time.monotonic()
+    cleaned_model = gemini_model_id(model or "")
+    url = f"{GEMINI_API}/models/{cleaned_model}:generateContent"
     gen_config = {
         "maxOutputTokens": 150,
         "temperature": 0.2,
     }
+    if thinking != "auto":
+        if thinking not in {"minimal", "low", "medium", "high", "xhigh"}:
+            raise ValueError("Mức thinking không hợp lệ.")
+        gen_config["thinkingConfig"] = {"thinkingLevel": "extra_high" if thinking == "xhigh" else thinking}
+        gen_config["maxOutputTokens"] = 2048
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": gen_config
     }
     async with httpx.AsyncClient(timeout=httpx.Timeout(15.0, connect=5.0)) as client:
-        resp = await client.post(url, json=payload)
-        elapsed = int((time.time() - start) * 1000)
+        resp = await client.post(url, json=payload, headers={"x-goog-api-key": api_key.strip()})
+        elapsed = int((time.monotonic() - start) * 1000)
         if resp.status_code == 200:
             data = resp.json()
             candidates = data.get("candidates", [])
             if candidates and "content" in candidates[0]:
                 parts = candidates[0]["content"].get("parts", [])
-                text = parts[0].get("text", "") if parts else ""
+                text = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
             else:
-                text = str(data)
+                text = ""
+            if not text:
+                raise ValueError("Google Gemini không trả về nội dung văn bản.")
             return {"text": text, "latency_ms": elapsed}
         elif resp.status_code == 429:
             retry_note = ""
@@ -293,13 +308,15 @@ async def _call_google_gemini(api_key: str, model: str, prompt: str) -> dict:
                         break
             except Exception:
                 pass
-            raise Exception(f"HTTP 429 (Model '{model}'): Vượt quá giới hạn hạn ngạch Google API{retry_note}. Vui lòng thử lại sau.")
+            raise RuntimeError(f"HTTP 429 (Model '{model}'): Vượt quá giới hạn hạn ngạch Google API{retry_note.replace(api_key.strip(), "[ẩn]")}. Vui lòng thử lại sau.")
         elif resp.status_code == 404:
-            raise Exception(f"HTTP 404 (Model '{model}'): Mô hình không tồn tại hoặc không được hỗ trợ trên Google API Key này.")
+            raise RuntimeError(f"HTTP 404 (Model '{model}'): Mô hình không tồn tại hoặc không được hỗ trợ trên Google API Key này.")
+        elif resp.status_code == 400 and thinking != "auto":
+            raise RuntimeError("HTTP 400: Google từ chối yêu cầu với mức thinking đã chọn. Thử Auto cho model này.")
         elif resp.status_code == 401:
-            raise Exception("HTTP 401: API Key không hợp lệ hoặc đã hết hạn.")
+            raise RuntimeError("HTTP 401: API Key không hợp lệ hoặc đã hết hạn.")
         elif resp.status_code == 503:
-            raise Exception(f"HTTP 503 (Model '{model}'): Google Gemini API quá tải hoặc tạm thời không khả dụng (High Demand). Vui lòng thử lại sau.")
+            raise RuntimeError(f"HTTP 503 (Model '{model}'): Google Gemini API quá tải hoặc tạm thời không khả dụng (High Demand). Vui lòng thử lại sau.")
         else:
             resp.raise_for_status()
 
@@ -384,7 +401,7 @@ async def test_ai_connection(
 
     # 3. Kiểm tra tính tương thích giữa Model và Provider
     # Tránh trường hợp model của provider cũ bị gửi nhầm (vd: gemini-2.5-flash khi chuyển sang Antigravity/OpenAI)
-    if provider_id and model:
+    if provider_id and provider_id != "google" and model:
         m_match = await db.execute(
             select(AiProviderModel).where(
                 AiProviderModel.provider_id == provider_id,
@@ -416,7 +433,6 @@ async def test_ai_connection(
     if not model:
         fallback_models = {
             "antigravity": "ag/gemini-4-hydrogen-sonar",
-            "google": "gemini-3.8-flash",
             "codex": "gpt-6.2-sol",
             "deepseek": "deepseek-chat",
             "openai": "gpt-6.2-sol",
@@ -437,7 +453,7 @@ async def test_ai_connection(
             if top_m and top_m.model_key:
                 model = top_m.model_key
             else:
-                model = fallback_models.get(provider_id, "default")
+                model = fallback_models.get(provider_id, "" if provider_id == "google" else "default")
         else:
             model = "default"
 
@@ -510,6 +526,13 @@ async def test_ai_connection(
         elif provider_id == "codex":
             result_data = await _call_codex(api_key, model, prompt, base_url=base_url)
         elif api_type == "google_gemini" or provider_id == "google":
+            if not model:
+                from app.services.ai.gemini_direct import list_gemini_models
+
+                available = await list_gemini_models(api_key)
+                model = next((item for item in available if item.startswith("gemini-")), "")
+                if not model:
+                    raise ValueError("Google không trả về model Gemini khả dụng cho key này.")
             result_data = await _call_google_gemini(api_key, model, prompt)
         elif api_type == "anthropic" or provider_id == "anthropic":
             result_data = await _call_anthropic(api_key, model, prompt)

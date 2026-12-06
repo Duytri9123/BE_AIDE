@@ -12,6 +12,7 @@ from typing import Optional, Dict, Any, List
 
 from app.core.config import settings
 from app.core.token_estimator import record_ai_usage
+from app.services.ai.gemini_direct import GEMINI_API, gemini_model_id
 from app.services.cache_service import cache_service
 from app.services.ai.cache_policy import ai_cache_enabled
 from app.services.ai.token_refresh_service import TokenRefreshService
@@ -41,18 +42,23 @@ DEFAULT_PROVIDER_BASE_URLS = {
 
 
 def normalize_vision_image_bytes(img_bytes):
-    """All provider payloads declare JPEG; preserve the oriented native canvas."""
+    """All provider payloads declare JPEG; preserve legibility while bounding extreme pixel sizes for speed and token efficiency."""
     from PIL import Image, ImageOps
     import io
     with Image.open(io.BytesIO(img_bytes)) as image:
-        if image.format == 'JPEG' and image.getexif().get(274, 1) == 1:
+        w, h = image.size
+        ratio = max(w, h) / max(1, min(w, h))
+        needs_resize = max(w, h) > 2200 and ratio < 4.5
+        if image.format == 'JPEG' and image.getexif().get(274, 1) == 1 and not needs_resize and len(img_bytes) <= 900_000:
             return img_bytes
         oriented = ImageOps.exif_transpose(image)
         if oriented.mode in ('RGBA', 'LA', 'P'):
             rgba = oriented.convert('RGBA')
             oriented = Image.alpha_composite(Image.new('RGBA', rgba.size, 'white'), rgba)
+        if max(oriented.size) > 2200 and ratio < 4.5:
+            oriented = ImageOps.contain(oriented, (2200, 2200), Image.Resampling.LANCZOS)
         result = io.BytesIO()
-        oriented.convert('RGB').save(result, format='JPEG', quality=97)
+        oriented.convert('RGB').save(result, format='JPEG', quality=85, optimize=True)
         return result.getvalue()
 
 
@@ -267,6 +273,7 @@ class VisionAnalyzerService:
         base_url: Optional[str] = None,
         enable_web_search: bool = False,
         project_id: Optional[str] = None,
+        use_cache: bool = True,
     ) -> str:
         """Gọi API AI LLM để phân tích dữ liệu văn bản/sơ đồ kỹ thuật."""
         prov = (provider or "").lower().strip()
@@ -274,7 +281,7 @@ class VisionAnalyzerService:
         cache_key = f"ai_text_source_v3:{prov}:{model.lower()}:{prompt_hash}:{enable_web_search}"
 
         try:
-            cached_res = await cache_service.get(cache_key) if ai_cache_enabled() else None
+            cached_res = await cache_service.get(cache_key) if use_cache and ai_cache_enabled() else None
             if cached_res:
                 logger.info(f"[VisionAnalyzerService] Cache HIT cho text prompt ({provider}/{model}). Trả về ngay lập tức.")
                 return cached_res
@@ -325,7 +332,7 @@ class VisionAnalyzerService:
                 {"provider": provider, "supported": ["antigravity", "codex", "openai", "anthropic", "gemini", "google", "openrouter", "groq", "xai", "mistral", "ollama"]}
             )
 
-        if ai_cache_enabled() and result and len(result) > 20:
+        if use_cache and ai_cache_enabled() and result and len(result) > 20:
             try:
                 await cache_service.set(cache_key, result, expire=604800)
             except Exception:
@@ -438,6 +445,9 @@ class VisionAnalyzerService:
                 resp.raise_for_status()
                 data = resp.json()
                 
+                usage = data.get("usage")
+                if usage:
+                    record_ai_usage(usage.get("prompt_tokens"), usage.get("completion_tokens"))
                 if "choices" not in data or len(data["choices"]) == 0:
                     raise AIVisionError(
                         f"{provider_name} response không có choices",
@@ -566,16 +576,17 @@ class VisionAnalyzerService:
           https://chatgpt.com/backend-api/codex/responses với header codex_cli_rs/0.154.0.
         """
         clean_key = api_key.strip()
-        is_standard_openai_key = clean_key.startswith("sk-") or (base_url and "api.openai.com" in base_url)
-
-        if is_standard_openai_key and not (base_url and "backend-api/codex" in base_url):
+        platform_key = clean_key.startswith("sk-")
+        if platform_key:
+            endpoint = base_url if base_url and "backend-api/codex" not in base_url else "https://api.openai.com/v1"
+        if platform_key and "codex" not in model.lower():
             # Gọi qua OpenAI API tiêu chuẩn
             return await VisionAnalyzerService._call_openai(
-                img_b64, prompt, clean_key, model, base_url=base_url, provider_name="Codex (OpenAI API)"
+                img_b64, prompt, clean_key, model, base_url=endpoint, provider_name="Codex (OpenAI API)"
             )
 
         # Gọi qua OpenAI Codex Responses API (Chuẩn 9router)
-        codex_url = (base_url or "https://chatgpt.com/backend-api/codex/responses").rstrip("/")
+        codex_url = (endpoint if platform_key else base_url or "https://chatgpt.com/backend-api/codex/responses").rstrip("/")
         if not codex_url.endswith("/responses"):
             codex_url = f"{codex_url}/responses"
 
@@ -615,6 +626,10 @@ class VisionAnalyzerService:
             },
             "include": ["reasoning.encrypted_content"]
         }
+        if platform_key:
+            headers = {"Authorization": auth_header, "Content-Type": "application/json"}
+            payload.pop("reasoning")
+            payload.pop("include")
 
         timeout = float(settings.AI_VISION_TIMEOUT)
         try:
@@ -649,6 +664,9 @@ class VisionAnalyzerService:
                 resp.raise_for_status()
                 data = resp.json()
 
+                usage = data.get("usage")
+                if usage:
+                    record_ai_usage(usage.get("input_tokens", usage.get("prompt_tokens")), usage.get("output_tokens", usage.get("completion_tokens")))
                 # Responses API extraction
                 if "output" in data and isinstance(data["output"], list):
                     for item in data["output"]:
@@ -920,32 +938,13 @@ class VisionAnalyzerService:
         response_schema: Optional[Dict[str, Any]] = None,
     ) -> str:
         """Call Google Generative AI API (Google API key) — chỉ dùng model được chỉ định, không tự ý fallback sang model khác."""
-        clean_model_name = (
-            target_model
-            .replace("-tiered(high)", "")
-            .replace("-tiered(medium)", "")
-            .replace("-tiered(low)", "")
-            .replace("-high", "")
-            .replace("-medium", "")
-            .replace("-low", "")
-        )
-
-        if not clean_model_name:
-            raise AIVisionError(
-                "Chưa chọn model cho kết nối AI trong BE.",
-                {"hint": "missing_selected_model"},
-            )
-
-        if "claude" in clean_model_name.lower() or "gpt" in clean_model_name.lower():
-            raise AIVisionError(
-                f"Model '{clean_model_name}' không tương thích với Google API Key. "
-                "Vui lòng kiểm tra lại cấu hình provider và model trong Admin → Kết nối AI. "
-                "Chỉ sử dụng API Key này với các model Gemini (ví dụ: gemini-3.8-flash, gemini-4-hydrogen).",
-                {"model": clean_model_name, "provider": provider_name, "hint": "use_gemini_model"}
-            )
+        try:
+            clean_model_name = gemini_model_id(target_model)
+        except ValueError as exc:
+            raise AIVisionError(str(exc), {"hint": "invalid_gemini_model"}) from exc
 
         timeout = float(settings.AI_VISION_TIMEOUT)
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model_name}:generateContent?key={api_key}"
+        url = f"{GEMINI_API}/models/{clean_model_name}:generateContent"
         gen_parts = [{"text": prompt}]
         if img_b64:
             gen_parts.append({"inline_data": {"mime_type": "image/jpeg", "data": img_b64}})
@@ -957,10 +956,6 @@ class VisionAnalyzerService:
         if (json_mode or response_schema) and not enable_web_search:
             generation_config['responseMimeType'] = 'application/json'
             if response_schema:generation_config['responseSchema']=response_schema
-        if re.search(r'gemini-3\.8',clean_model_name,re.I):
-            generation_config.pop('temperature',None)
-            generation_config['thinkingConfig']=antigravity_thinking_config(clean_model_name)
-
         payload: Dict[str, Any] = {
             "contents": [{
                 "parts": gen_parts
@@ -970,9 +965,9 @@ class VisionAnalyzerService:
         if enable_web_search:
             payload["tools"] = [{"google_search": {}}]
 
-        async with httpx.AsyncClient(timeout=None) as client:
+        async with httpx.AsyncClient(timeout=timeout) as client:
             try:
-                resp = await client.post(url, json=payload)
+                resp = await client.post(url, json=payload, headers={"x-goog-api-key": api_key.strip()})
                 if resp.status_code == 200:
                     data = resp.json()
                     usage = data.get("usageMetadata") or {}
@@ -980,7 +975,7 @@ class VisionAnalyzerService:
                     if "candidates" in data and len(data["candidates"]) > 0:
                         content = data["candidates"][0].get("content", {})
                         parts = content.get("parts", [])
-                        text_parts = [p.get("text", "") for p in parts if isinstance(p, dict) and "text" in p]
+                        text_parts = [p.get("text", "") for p in parts if isinstance(p, dict) and "text" in p and not p.get("thought")]
                         full_text = "".join(text_parts).strip()
                         if full_text:
                             return full_text
@@ -989,10 +984,10 @@ class VisionAnalyzerService:
                         {"response": data, "model": clean_model_name}
                     )
 
-                if resp.status_code == 401:
+                if resp.status_code in (401, 403) or (resp.status_code == 400 and "API_KEY_INVALID" in resp.text):
                     raise AIAuthenticationError(
                         f"Khóa API {provider_name} không hợp lệ hoặc đã hết hạn",
-                        {"status_code": 401}
+                        {"status_code": resp.status_code}
                     )
                 elif resp.status_code == 429:
                     retry_note = ""

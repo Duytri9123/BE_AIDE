@@ -1,12 +1,14 @@
 {% extends "sqladmin/layout.html" %}
+{% block content_header %}{% endblock %}
 {% block content %}
+{% include "ai/model_tabs.html" %}
 <div class="container-fluid p-0">
   
   <!-- Page Header -->
   <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3 mb-md-4">
     <div>
       <h4 class="fw-bold mb-1 text-dark" style="font-size: 1.25rem;">
-        <i class="fa-solid fa-robot me-2 text-primary"></i>Danh Sách Mô Hình AI (AI Models)
+        <i class="fa-solid fa-robot me-2 text-primary" aria-hidden="true"></i>Danh sách mô hình AI
       </h4>
       <p class="text-muted small mb-0">
         <span class="d-none d-sm-inline">Quản lý và kiểm tra từng Model AI được cấu hình trong hệ thống</span>
@@ -16,67 +18,39 @@
 
     <div class="models-header-actions d-flex align-items-center gap-1.5 gap-sm-2 flex-wrap">
       <a href="/admin/ai-provider/list" class="btn btn-sm btn-outline-secondary fw-semibold px-2.5 px-sm-3 py-2 rounded-3 text-nowrap" style="font-size: 12.5px;">
-        <i class="fa-solid fa-arrow-left me-1"></i> <span class="d-none d-sm-inline">Quay lại </span>Providers
+        <i class="fa-solid fa-arrow-left me-1" aria-hidden="true"></i> Nhà cung cấp
       </a>
       <a href="/admin/ai-connection/list" class="btn btn-sm btn-outline-secondary fw-semibold px-2.5 px-sm-3 py-2 rounded-3 text-nowrap" style="font-size: 12.5px;">
-        <i class="fa-solid fa-key me-1"></i> <span class="d-none d-sm-inline">Quản lý </span>API Keys
+        <i class="fa-solid fa-key me-1" aria-hidden="true"></i> Kết nối API
       </a>
       {% if model_view.check_can_create(request) %}
         <a href="{{ url_for('admin:create', identity=model_view.identity) }}" class="btn btn-sm btn-primary fw-bold px-3 py-2 shadow-sm rounded-3 text-nowrap" style="font-size: 12.5px;">
-          <i class="fa-solid fa-plus me-1"></i> Thêm Model<span class="d-none d-sm-inline"> Mới</span>
+          <i class="fa-solid fa-plus me-1" aria-hidden="true"></i> Thêm mô hình
         </a>
       {% endif %}
     </div>
   </div>
 
-  <!-- Smart Filter & Search Bar -->
-  <div class="card border-0 shadow-sm rounded-4 mb-3">
-    <div class="card-body p-2.5 p-sm-3">
-      <div class="d-flex align-items-center gap-2 flex-wrap models-filter-row">
-        <!-- Live Instant Search -->
-        <div class="input-group input-group-sm flex-grow-1 model-filter-search">
-          <span class="input-group-text bg-white border-end-0 text-muted ps-2.5 pe-1"><i class="fa-solid fa-magnifying-glass fs-8"></i></span>
-          <input type="text" id="live-search-input" class="form-control border-start-0 ps-1"
-                 placeholder="Tìm nhanh theo mã model, tên..."
-                 value="{{ request.query_params.get('search', '') }}"
-                 oninput="handleFilterChange()">
-          <button type="button" id="btn-clear-search" class="btn btn-outline-secondary border-start-0 border-end"
-                  style="display: none;" onclick="clearSearch()">
-            <i class="fa-solid fa-xmark"></i>
-          </button>
-        </div>
-
-        <!-- Provider Select Dropdown -->
-        <div class="model-filter-select">
-          <select id="provider-filter-select" class="form-select form-select-sm" style="border-radius: 8px; font-size: 12.5px;" onchange="handleFilterChange()">
-            <option value="all">Tất cả NCC ({{ pagination.count }})</option>
-            <option value="antigravity">Antigravity</option>
-            <option value="openai">OpenAI</option>
-            <option value="anthropic">Anthropic</option>
-            <option value="groq">Groq</option>
-            <option value="mistral">Mistral AI</option>
-            <option value="ollama">Ollama</option>
-            <option value="openrouter">OpenRouter</option>
-            <option value="xai">xAI</option>
-          </select>
-        </div>
-
-        <!-- Status Dropdown -->
-        <div class="model-filter-select">
-          <select id="status-filter-select" class="form-select form-select-sm" style="border-radius: 8px; font-size: 12.5px;" onchange="handleFilterChange()">
-            <option value="all">Tất cả trạng thái</option>
-            <option value="active">Đang hoạt động</option>
-            <option value="inactive">Đã tắt</option>
-          </select>
-        </div>
-
-        <!-- Reset Filter Button -->
-        <button type="button" id="btn-reset-filters" class="btn btn-sm btn-outline-secondary fw-semibold model-filter-reset" style="border-radius: 8px; font-size: 12px; display: none;" onclick="resetAllFilters()">
-          <i class="fa-solid fa-rotate-left me-1"></i>Đặt lại
-        </button>
-      </div>
+  <section class="models-toolbar mb-3" aria-label="Lọc mô hình">
+    <div class="models-search">
+      <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+      <input type="search" id="live-search-input" class="form-control" aria-label="Tìm theo mã hoặc tên mô hình"
+             placeholder="Tìm theo mã hoặc tên mô hình…" value="{{ request.query_params.get('search', '') }}" oninput="handleFilterChange()">
+      <button type="button" id="btn-clear-search" aria-label="Xóa tìm kiếm" style="display:none" onclick="clearSearch()">
+        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+      </button>
     </div>
-  </div>
+    <select id="provider-filter-select" class="form-select" aria-label="Nhà cung cấp" onchange="handleFilterChange()">
+      <option value="">Tất cả nhà cung cấp</option>
+      {% for id, name in provider_options %}<option value="{{ id }}">{{ name }}</option>{% endfor %}
+    </select>
+    <select id="status-filter-select" class="form-select" aria-label="Trạng thái" onchange="handleFilterChange()">
+      <option value="all">Tất cả trạng thái</option>
+      <option value="active">Đang hoạt động</option>
+      <option value="inactive">Đã tắt</option>
+    </select>
+    <button type="button" id="btn-reset-filters" class="btn btn-outline-secondary" style="display:none" onclick="resetAllFilters()">Đặt lại</button>
+  </section>
 
   <!-- Models Table with Drag-and-Drop Reordering -->
   <div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-4">
@@ -335,23 +309,26 @@ document.addEventListener('DOMContentLoaded', function() {
 // Tinh so luong model theo tung Provider de hien thi trong select option
 function initProviderSelectCount() {
   const rows = document.querySelectorAll('tr.model-row');
-  const counts = {};
+  const counts = new Map();
   rows.forEach(r => {
     const p = r.dataset.provider;
-    if (p) counts[p] = (counts[p] || 0) + 1;
+    if (p) counts.set(p, (counts.get(p) || 0) + 1);
   });
 
   const sel = document.getElementById('provider-filter-select');
   if (!sel) return;
 
+  for (const p of counts.keys()) {
+    if (!Array.from(sel.options).some(opt => opt.value === p)) sel.add(new Option(p, p));
+  }
   Array.from(sel.options).forEach(opt => {
     const val = opt.value;
-    if (val === 'all') {
+    if (val === '') {
       opt.textContent = `Tất cả nhà cung cấp (${rows.length})`;
-    } else if (counts[val] !== undefined) {
-      const baseLabel = opt.getAttribute('data-base-label') || opt.textContent.split(' (')[0];
+    } else if (counts.has(val)) {
+      const baseLabel = opt.getAttribute('data-base-label') || opt.textContent;
       opt.setAttribute('data-base-label', baseLabel);
-      opt.textContent = `${baseLabel} (${counts[val]})`;
+      opt.textContent = `${baseLabel} (${counts.get(val)})`;
     }
   });
 }
@@ -370,7 +347,7 @@ function handleFilterChange() {
     btnClearSearch.style.display = query ? 'inline-block' : 'none';
   }
 
-  const isFiltering = (query !== '' || status !== 'all' || provider !== 'all');
+  const isFiltering = (query !== '' || status !== 'all' || provider !== '');
   if (btnReset) {
     btnReset.style.display = isFiltering ? 'inline-block' : 'none';
   }
@@ -386,7 +363,7 @@ function handleFilterChange() {
     const rowLabel = row.dataset.label || '';
 
     // Match provider
-    const matchProvider = (provider === 'all' || rowProvider === provider);
+    const matchProvider = (!provider || rowProvider === provider);
     // Match status
     const matchStatus = (status === 'all' || rowStatus === status);
     // Match query
@@ -422,7 +399,7 @@ function resetAllFilters() {
   const providerSelect = document.getElementById('provider-filter-select');
   const statusSelect = document.getElementById('status-filter-select');
   if (searchInput) searchInput.value = '';
-  if (providerSelect) providerSelect.value = 'all';
+  if (providerSelect) providerSelect.value = '';
   if (statusSelect) statusSelect.value = 'all';
 
   handleFilterChange();
@@ -713,50 +690,31 @@ function initDeleteModal() {
 </script>
 
 <style>
-  .model-filter-search {
-    min-width: 240px;
+  .models-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(160px, 210px) minmax(150px, 180px) auto;
+    align-items: center;
+    gap: 10px;
+    padding: 14px;
+    background: var(--admin-card-bg);
+    border: 1px solid var(--admin-border);
+    border-radius: 12px;
   }
-  .model-filter-select {
-    min-width: 170px;
+  .models-toolbar:has(#btn-reset-filters[style*="none"]) {
+    grid-template-columns: minmax(0, 1fr) minmax(160px, 210px) minmax(150px, 180px);
   }
-  @media (max-width: 768px) {
-    .models-header-actions {
-      width: 100% !important;
-      display: flex !important;
-      gap: 6px !important;
-    }
-    .models-header-actions .btn {
-      flex: 1 1 auto !important;
-      justify-content: center !important;
-      padding: 7px 8px !important;
-      font-size: 11.5px !important;
-      text-align: center !important;
-    }
-    .models-filter-row {
-      gap: 6px !important;
-    }
-    .model-filter-search {
-      width: 100% !important;
-      min-width: 100% !important;
-      flex: 1 1 100% !important;
-    }
-    .model-filter-select {
-      flex: 1 1 calc(50% - 3px) !important;
-      min-width: 0 !important;
-      width: calc(50% - 3px) !important;
-    }
-    .model-filter-select select {
-      font-size: 12px !important;
-      padding: 6px 8px !important;
-    }
-    .model-filter-reset {
-      width: 100% !important;
-      justify-content: center !important;
-    }
-    #models-table th, #models-table td {
-      padding: 8px 8px !important;
-      font-size: 12px !important;
-    }
+  .models-search { position: relative; min-width: 0; }
+  .models-search > i, .models-search > button { position: absolute; top: 50%; transform: translateY(-50%); color: var(--admin-text-muted); }
+  .models-search > i { left: 14px; pointer-events: none; }
+  .models-search > button { right: 5px; border: 0; background: transparent; width: 34px; height: 34px; }
+  .models-search .form-control { padding-inline: 38px !important; }
+  .models-search input::-webkit-search-cancel-button { display: none; }
+  @media (max-width: 1050px) {
+    .models-toolbar, .models-toolbar:has(#btn-reset-filters[style*="none"]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .models-search { grid-column: 1 / -1; }
+  }
+  @media (max-width: 400px) {
+    .models-toolbar, .models-toolbar:has(#btn-reset-filters[style*="none"]) { grid-template-columns: minmax(0, 1fr); }
   }
 </style>
 {% endblock %}
