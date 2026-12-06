@@ -153,6 +153,53 @@
       <div class="usage-chart-wrap" data-usage-chart></div>
     </div>
 
+    <div class="usage-subcharts-grid" data-usage-panel="overview">
+      <div class="usage-panel-box">
+        <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+          <span class="usage-panel-title mb-0">BY PROVIDER</span>
+          <div class="usage-tabs usage-mini-tabs">
+            <button type="button" class="usage-tab active" data-provider-metric="tokens">Tokens</button>
+            <button type="button" class="usage-tab" data-provider-metric="requests">Requests</button>
+          </div>
+        </div>
+        <div class="usage-subchart-wrap" data-by-provider-chart></div>
+      </div>
+
+      <div class="usage-panel-box">
+        <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+          <span class="usage-panel-title mb-0">TOP MODELS</span>
+          <div class="usage-tabs usage-mini-tabs">
+            <button type="button" class="usage-tab active" data-model-metric="tokens">Tokens</button>
+            <button type="button" class="usage-tab" data-model-metric="requests">Requests</button>
+          </div>
+        </div>
+        <div class="usage-subchart-wrap" data-top-models-chart></div>
+      </div>
+    </div>
+
+    <div class="usage-panel-box" data-usage-panel="overview">
+      <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+        <span class="usage-panel-title mb-0">USAGE BY MODEL</span>
+        <span class="small text-muted">Tổng hợp theo từng model</span>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0 usage-model-table">
+          <thead>
+            <tr>
+              <th>MODEL</th>
+              <th>PROVIDER</th>
+              <th class="text-end">REQUESTS</th>
+              <th class="text-end">LAST USED</th>
+              <th class="text-end">INPUT</th>
+              <th class="text-end">OUTPUT</th>
+              <th class="text-end">TOTAL TOKENS</th>
+            </tr>
+          </thead>
+          <tbody data-usage-by-model-rows></tbody>
+        </table>
+      </div>
+    </div>
+
     <div class="usage-panel-box" data-usage-panel="details" hidden>
       <div class="usage-panel-title">REQUEST LOGS</div>
       <div class="table-responsive">

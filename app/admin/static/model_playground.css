@@ -354,8 +354,29 @@ select.playground-ctrl { min-width: 175px; max-width: 240px; }
 }
 .usage-zoom-controls button:last-child { border-bottom: 0; }
 .usage-zoom-controls button:hover { background: #f8fafc; color: #0f172a; }
-.usage-chart-wrap { width: 100%; height: 150px; }
-.usage-chart-wrap svg { width: 100%; height: 100%; display: block; }
+.usage-chart-wrap { width: 100%; height: 210px; }
+.usage-chart-wrap svg, .usage-subchart-wrap svg { width: 100%; height: 100%; display: block; }
+.usage-subcharts-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.usage-subchart-wrap { width: 100%; height: 210px; }
+.usage-mini-tabs .usage-tab { padding: 3px 10px; font-size: 11.5px; }
+.usage-model-table th {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  color: #64748b;
+  border-bottom: 1px solid #e2e8f0;
+  padding-block: 10px;
+}
+.usage-model-table td {
+  font-size: 13px;
+  padding-block: 10px;
+  border-bottom: 1px solid #f1f5f9;
+}
+.usage-model-table tbody tr:hover { background: #f8fafc; }
 .usage-recent-scroll { max-height: 250px; overflow-y: auto; }
 .usage-recent-table th { font-size: 11px; color: #64748b; font-weight: 600; border-bottom: 1px solid #f1f5f9; }
 .usage-recent-table td { font-size: 12px; padding-block: 6px; border-bottom: 1px solid #f8fafc; }
@@ -371,5 +392,5 @@ select.playground-ctrl { min-width: 175px; max-width: 240px; }
 
 @container (max-width: 760px) {
   .playground-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .playground-usage-grid { grid-template-columns: minmax(0, 1fr); }
+  .playground-usage-grid, .usage-subcharts-grid { grid-template-columns: minmax(0, 1fr); }
 }

@@ -60,40 +60,194 @@
     return '';
   }
 
+  const BAR_COLORS = ['#6366f1', '#14b8a6', '#f59e0b', '#f43f5e', '#8b5cf6', '#3b82f6'];
   let chartMode = 'tokens';
+  let providerMetric = 'tokens';
+  let modelMetric = 'tokens';
+
+  function smoothPath(pts) {
+    if (pts.length < 2) return '';
+    let d = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [x0, y0] = pts[i];
+      const [x1, y1] = pts[i + 1];
+      const cx = (x0 + x1) / 2;
+      d += ` C${cx.toFixed(1)},${y0.toFixed(1)} ${cx.toFixed(1)},${y1.toFixed(1)} ${x1.toFixed(1)},${y1.toFixed(1)}`;
+    }
+    return d;
+  }
+
   function renderChart(recent) {
     const wrap = analytics.querySelector('[data-usage-chart]');
     const summary = analytics.querySelector('[data-chart-summary]');
     if (!wrap) return;
-    const points = [...(recent || [])].reverse();
-    if (!points.length) {
-      wrap.innerHTML = '<div class="h-100 d-grid place-items-center text-muted small">Chưa có dữ liệu biểu đồ.</div>';
-      if (summary) summary.textContent = '';
-      return;
+    const buckets = Array.from({length: 24}, (_, hr) => ({
+      label: `${String(hr).padStart(2, '0')}:00`,
+      val: 0,
+    }));
+    for (const item of recent || []) {
+      const hr = new Date(item.time).getHours();
+      if (hr >= 0 && hr < 24) {
+        buckets[hr].val += chartMode === 'tokens' ? ((item.input || 0) + (item.output || 0)) : 1;
+      }
     }
-    const vals = points.map(item => chartMode === 'tokens' ? ((item.input || 0) + (item.output || 0)) : 1);
-    const maxVal = Math.max(1, ...vals);
-    const w = 640, h = 140, padX = 16, padY = 14;
-    const stepX = points.length > 1 ? (w - padX * 2) / (points.length - 1) : 0;
+    const vals = buckets.map(b => b.val);
+    const rawMax = Math.max(1, ...vals);
+    const niceStep = Math.max(1, Math.ceil(rawMax / 4));
+    const maxVal = niceStep * 4;
+    const w = 900, h = 200, padL = 44, padR = 16, padT = 14, padB = 28;
+    const plotW = w - padL - padR;
+    const plotH = h - padT - padB;
     const coords = vals.map((v, i) => [
-      points.length === 1 ? w / 2 : padX + i * stepX,
-      h - padY - ((v / maxVal) * (h - padY * 2)),
+      padL + (i / 23) * plotW,
+      padT + plotH - (v / maxVal) * plotH,
     ]);
-    const linePath = coords.map((p, i) => `${i === 0 ? 'M' : 'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
-    const areaPath = points.length > 1
-      ? `${linePath} L${coords[coords.length - 1][0].toFixed(1)},${h - padY} L${coords[0][0].toFixed(1)},${h - padY} Z`
-      : '';
-    const dots = coords.map((p, i) => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.5" fill="#4f46e5"><title>${points[i].model}: ${vals[i]}</title></circle>`).join('');
+    const linePath = smoothPath(coords);
+    const areaPath = `${linePath} L${coords[23][0].toFixed(1)},${padT + plotH} L${coords[0][0].toFixed(1)},${padT + plotH} Z`;
+    const yTicks = [0, 1, 2, 3, 4].map(i => {
+      const val = i * niceStep;
+      const y = padT + plotH - (i / 4) * plotH;
+      return `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${w - padR}" y2="${y.toFixed(1)}" stroke="#e2e8f0" stroke-dasharray="3 3" stroke-width="1"/>
+        <text x="${padL - 8}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="#94a3b8" font-size="10.5">${val}</text>`;
+    }).join('');
+    const xTicks = buckets.map((b, i) => i % 2 === 0
+      ? `<text x="${coords[i][0].toFixed(1)}" y="${h - 8}" text-anchor="middle" fill="#94a3b8" font-size="10.5">${b.label}</text>`
+      : '').join('');
     wrap.innerHTML = `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
       <defs><linearGradient id="usageGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#6366f1" stop-opacity="0.28"/><stop offset="100%" stop-color="#6366f1" stop-opacity="0.02"/></linearGradient></defs>
-      <line x1="${padX}" y1="${h - padY}" x2="${w - padX}" y2="${h - padY}" stroke="#e2e8f0" stroke-width="1"/>
-      ${areaPath ? `<path d="${areaPath}" fill="url(#usageGrad)"/>` : ''}
-      ${points.length > 1 ? `<path d="${linePath}" fill="none" stroke="#4f46e5" stroke-width="2.2" stroke-linecap="round"/>` : ''}
-      ${dots}
+      ${yTicks}
+      ${xTicks}
+      <path d="${areaPath}" fill="url(#usageGrad)"/>
+      <path d="${linePath}" fill="none" stroke="#6366f1" stroke-width="2" stroke-linecap="round"/>
     </svg>`;
     if (summary) {
       const total = vals.reduce((a, b) => a + b, 0);
-      summary.textContent = `${points.length} lượt gần nhất · Tổng ${new Intl.NumberFormat('vi-VN').format(total)} ${chartMode === 'tokens' ? 'tokens' : 'requests'}`;
+      summary.textContent = `${(recent || []).length} lượt · Tổng ${new Intl.NumberFormat('vi-VN').format(total)} ${chartMode === 'tokens' ? 'tokens' : 'requests'}`;
+    }
+  }
+
+  function renderSubCharts(recent) {
+    const provWrap = analytics.querySelector('[data-by-provider-chart]');
+    const modelWrap = analytics.querySelector('[data-top-models-chart]');
+    const tableBody = analytics.querySelector('[data-usage-by-model-rows]');
+    const byProvider = new Map();
+    const byModel = new Map();
+    for (const item of recent || []) {
+      const pName = item.provider || 'Unknown';
+      const pEntry = byProvider.get(pName) || {name: pName, tokens: 0, requests: 0};
+      pEntry.tokens += (item.input || 0) + (item.output || 0);
+      pEntry.requests += 1;
+      byProvider.set(pName, pEntry);
+
+      const mName = item.model || 'Unknown';
+      const mEntry = byModel.get(mName) || {
+        model: mName, provider: pName, requests: 0, input: 0, output: 0, last: item.time,
+      };
+      mEntry.requests += 1;
+      mEntry.input += item.input || 0;
+      mEntry.output += item.output || 0;
+      if (new Date(item.time) > new Date(mEntry.last)) mEntry.last = item.time;
+      byModel.set(mName, mEntry);
+    }
+
+    if (provWrap) {
+      const rows = Array.from(byProvider.values()).sort((a, b) => b[providerMetric] - a[providerMetric]).slice(0, 6);
+      if (!rows.length) {
+        provWrap.innerHTML = '<div class="h-100 d-grid place-items-center text-muted small">Chưa có dữ liệu.</div>';
+      } else {
+        const w = 440, h = 200, padL = 40, padR = 12, padT = 12, padB = 28;
+        const plotW = w - padL - padR, plotH = h - padT - padB;
+        const maxVal = Math.max(1, ...rows.map(r => r[providerMetric]));
+        const step = Math.max(1, Math.ceil(maxVal / 4));
+        const top = step * 4;
+        const slot = plotW / rows.length;
+        const barW = Math.min(72, slot * 0.56);
+        const yLines = [0, 1, 2, 3, 4].map(i => {
+          const y = padT + plotH - (i / 4) * plotH;
+          return `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${w - padR}" y2="${y.toFixed(1)}" stroke="#f1f5f9" stroke-width="1"/>
+            <text x="${padL - 6}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="#94a3b8" font-size="10">${i * step}</text>`;
+        }).join('');
+        const barsSvg = rows.map((r, i) => {
+          const v = r[providerMetric];
+          const bh = Math.max(2, (v / top) * plotH);
+          const x = padL + i * slot + (slot - barW) / 2;
+          const y = padT + plotH - bh;
+          const color = BAR_COLORS[i % BAR_COLORS.length];
+          return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="5" fill="${color}"><title>${r.name}: ${v}</title></rect>
+            <text x="${(x + barW / 2).toFixed(1)}" y="${h - 8}" text-anchor="middle" fill="#64748b" font-size="10.5">${r.name.slice(0, 14)}</text>`;
+        }).join('');
+        provWrap.innerHTML = `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">${yLines}${barsSvg}</svg>`;
+      }
+    }
+
+    if (modelWrap) {
+      const rows = Array.from(byModel.values())
+        .map(m => ({name: m.model, tokens: m.input + m.output, requests: m.requests}))
+        .sort((a, b) => b[modelMetric] - a[modelMetric])
+        .slice(0, 5);
+      if (!rows.length) {
+        modelWrap.innerHTML = '<div class="h-100 d-grid place-items-center text-muted small">Chưa có dữ liệu.</div>';
+      } else {
+        const w = 440, h = 200, padL = 132, padR = 16, padT = 10, padB = 24;
+        const plotW = w - padL - padR, plotH = h - padT - padB;
+        const maxVal = Math.max(1, ...rows.map(r => r[modelMetric]));
+        const step = Math.max(1, Math.ceil(maxVal / 4));
+        const top = step * 4;
+        const rowH = plotH / rows.length;
+        const barH = Math.min(22, rowH * 0.62);
+        const xLines = [0, 1, 2, 3, 4].map(i => {
+          const x = padL + (i / 4) * plotW;
+          return `<line x1="${x.toFixed(1)}" y1="${padT}" x2="${x.toFixed(1)}" y2="${padT + plotH}" stroke="#f1f5f9" stroke-width="1"/>
+            <text x="${x.toFixed(1)}" y="${h - 6}" text-anchor="middle" fill="#94a3b8" font-size="10">${i * step}</text>`;
+        }).join('');
+        const barsSvg = rows.map((r, i) => {
+          const v = r[modelMetric];
+          const bw = Math.max(3, (v / top) * plotW);
+          const y = padT + i * rowH + (rowH - barH) / 2;
+          const color = BAR_COLORS[i % BAR_COLORS.length];
+          const label = r.name.length > 20 ? r.name.slice(0, 19) + '…' : r.name;
+          return `<text x="${padL - 8}" y="${(y + barH / 2 + 3.5).toFixed(1)}" text-anchor="end" fill="#475569" font-size="10.5">${label}</text>
+            <rect x="${padL}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${barH.toFixed(1)}" rx="4" fill="${color}"><title>${r.name}: ${v}</title></rect>`;
+        }).join('');
+        modelWrap.innerHTML = `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">${xLines}${barsSvg}</svg>`;
+      }
+    }
+
+    if (tableBody) {
+      tableBody.replaceChildren();
+      const rows = Array.from(byModel.values()).sort((a, b) => b.requests - a.requests);
+      if (!rows.length) {
+        const tr = tableBody.insertRow();
+        const td = tr.insertCell();
+        td.colSpan = 7;
+        td.className = 'text-center text-muted py-3';
+        td.textContent = 'Chưa có dữ liệu sử dụng model.';
+      } else {
+        for (const m of rows) {
+          const tr = tableBody.insertRow();
+          const c1 = tr.insertCell();
+          c1.className = 'fw-semibold font-monospace';
+          c1.textContent = m.model;
+          const c2 = tr.insertCell();
+          c2.className = 'text-muted';
+          c2.textContent = m.provider;
+          const c3 = tr.insertCell();
+          c3.className = 'text-end';
+          c3.textContent = m.requests;
+          const c4 = tr.insertCell();
+          c4.className = 'text-end text-muted';
+          c4.textContent = formatRelativeTime(m.last);
+          const c5 = tr.insertCell();
+          c5.className = 'text-end text-danger';
+          c5.textContent = new Intl.NumberFormat('vi-VN').format(m.input);
+          const c6 = tr.insertCell();
+          c6.className = 'text-end text-success';
+          c6.textContent = new Intl.NumberFormat('vi-VN').format(m.output);
+          const c7 = tr.insertCell();
+          c7.className = 'text-end fw-bold';
+          c7.textContent = new Intl.NumberFormat('vi-VN').format(m.input + m.output);
+        }
+      }
     }
   }
 
@@ -183,6 +337,7 @@
       cell.className = 'text-muted text-center py-3';
       cell.textContent = 'Chưa có yêu cầu.';
       renderChart([]);
+      renderSubCharts([]);
       return;
     }
 
@@ -216,6 +371,7 @@
       }
     }
     renderChart(usage.recent);
+    renderSubCharts(usage.recent);
   }
 
   function appendMessage(role, text) {
@@ -400,6 +556,22 @@
       chartMode = btn.dataset.chartMode;
       analytics.querySelectorAll('[data-chart-mode]').forEach(el => el.classList.toggle('active', el === btn));
       renderChart(filterByRange(latestUsage, activeRange).recent);
+    });
+  });
+
+  analytics?.querySelectorAll('[data-provider-metric]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      providerMetric = btn.dataset.providerMetric;
+      analytics.querySelectorAll('[data-provider-metric]').forEach(el => el.classList.toggle('active', el === btn));
+      renderSubCharts(filterByRange(latestUsage, activeRange).recent);
+    });
+  });
+
+  analytics?.querySelectorAll('[data-model-metric]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      modelMetric = btn.dataset.modelMetric;
+      analytics.querySelectorAll('[data-model-metric]').forEach(el => el.classList.toggle('active', el === btn));
+      renderSubCharts(filterByRange(latestUsage, activeRange).recent);
     });
   });
 
