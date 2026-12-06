@@ -24,7 +24,7 @@
       <span class="connection-emblem" aria-hidden="true">{{ ai_icon('key') }}</span>
       <div>
         <h1 id="connection-title">{{ 'Chỉnh sửa kết nối AI' if obj else 'Thêm kết nối AI' }}</h1>
-        <p>Cấu hình API key hoặc đăng nhập bằng tài khoản Google Antigravity.</p>
+        <p>Cấu hình API key hoặc đăng nhập Google Antigravity.</p>
       </div>
     </div>
     <a class="connection-back" href="{{ url_for('admin:list', identity='ai-provider') if requested_provider else url_for('admin:list', identity=model_view.identity) }}">
