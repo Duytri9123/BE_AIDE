@@ -13,9 +13,9 @@
   .gemini-actions form { margin: 0; }
   .gemini-actions .form-control { width: 52px !important; height: 26px !important; min-height: 26px !important; padding: 2px 6px; text-align: center; font-size: 12.5px; }
   .gemini-routing-bar, .gemini-models-header { padding-top: 0; border-bottom: 0 !important; padding-bottom: 0 !important; }
-  .gemini-routing-bar .btn { height: 34px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 8px; font-size: 13px; }
-  .gemini-routing-form { height: 34px; padding: 0 6px 0 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; gap: 8px; }
-  .gemini-routing-form .btn { height: 24px !important; padding: 0 10px !important; font-size: 12px !important; border-radius: 6px !important; }
+  .gemini-routing-bar > .gemini-actions > form > .btn { height: 34px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 8px; font-size: 13px; }
+  .gemini-routing-form { height: 34px; padding: 0 5px 0 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; gap: 8px; align-items: center; }
+  .gemini-routing-form .btn { height: 24px !important; min-height: 24px !important; line-height: 1; padding: 0 10px !important; font-size: 12px !important; border-radius: 6px !important; display: inline-flex; align-items: center; }
   .gemini-rows { display: grid; gap: 0; border-top: 1px solid var(--admin-border); }
   .gemini-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--admin-border); overflow-wrap: anywhere; }
   .gemini-status-pill { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; background: #f1f5f9; color: #64748b; }
