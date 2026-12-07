@@ -115,6 +115,8 @@
         {% if supports_device_oauth and not fragment %}
           <button type="button" class="btn btn-sm btn-outline-secondary gemini-add-btn" data-nous-oauth-open><i class="fa-solid fa-lock" aria-hidden="true"></i> OAuth</button>
           <button type="button" class="btn btn-sm btn-primary gemini-add-btn" data-add-provider-key>{{ ai_icon('key') }} API Key</button>
+        {% elif provider.id == 'kiro' and not fragment %}
+          <button type="button" class="btn btn-sm btn-primary gemini-add-btn" data-kiro-import-open>{{ ai_icon('plus') }} Import Token</button>
         {% elif provider.api_type != 'antigravity_engine' and not fragment %}
           <button type="button" class="btn btn-sm btn-primary gemini-add-btn" data-add-provider-key>{{ ai_icon('plus') }} Thêm</button>
         {% else %}
@@ -345,4 +347,166 @@
     </footer>
   </div>
 </dialog>
+{% endif %}
+
+{# ── Kiro AI: Import Token / JSON dialog ── #}
+{% if provider.id == 'kiro' and not fragment %}
+<dialog id="kiro-import-dialog" class="provider-manager-dialog provider-key-dialog" aria-labelledby="kiro-import-title">
+  <header class="provider-manager-header">
+    <h2 class="m-0 provider-section-title" style="font-size:16px;font-weight:700;" id="kiro-import-title">
+      {{ provider_logo('kiro', 22) }} Kết nối Kiro AI
+    </h2>
+    <button type="button" class="btn-close" data-kiro-close aria-label="Đóng"></button>
+  </header>
+  <div class="provider-manager-content provider-key-form">
+
+    {# Risk notice #}
+    <div class="alert mb-0 py-2 px-3" style="background:#fff8ed;border:1px solid #fed7aa;border-radius:8px;font-size:12.5px;">
+      <i class="fa-solid fa-triangle-exclamation text-warning me-1"></i>
+      Provider này dùng OAuth session subscription, không phải API key chính thức. Có thể bị giới hạn. Tự chịu rủi ro.
+    </div>
+
+    {# Auth method tabs #}
+    <div class="d-flex gap-2 flex-wrap" role="tablist">
+      <button type="button" class="btn btn-sm btn-primary" data-kiro-tab="json" role="tab" aria-selected="true">
+        <i class="fa-solid fa-file-code me-1"></i> Import JSON
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-secondary" data-kiro-tab="refresh" role="tab">
+        <i class="fa-solid fa-rotate me-1"></i> Import Token
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-secondary" data-kiro-tab="access" role="tab">
+        <i class="fa-solid fa-key me-1"></i> API Key
+      </button>
+    </div>
+
+    {# Tab: Import JSON #}
+    <div id="kiro-tab-json" data-kiro-panel>
+      <label class="connection-label">Paste nội dung <code>~/.aws/sso/cache/kiro-auth-token.json</code></label>
+      <textarea id="kiro-json-input" class="form-control font-monospace" rows="5"
+                style="font-size:11.5px;resize:vertical;"
+                placeholder='{"accessToken":"aoaA...","refreshToken":"aorA...","profileArn":"arn:aws:...","expiresAt":"...","authMethod":"social","provider":"Google"}'></textarea>
+      <p class="connection-help mb-0 mt-1">Mở file JSON, chọn tất cả (Ctrl+A), sao chép và dán vào đây.</p>
+    </div>
+
+    {# Tab: Import refresh token #}
+    <div id="kiro-tab-refresh" data-kiro-panel hidden>
+      <label class="connection-label">Refresh Token <span class="text-muted small">(bắt đầu bằng <code>aorA</code>)</span></label>
+      <input id="kiro-refresh-input" class="form-control font-monospace" type="password"
+             autocomplete="new-password" placeholder="aorAAAAAGtId...">
+      <p class="connection-help mb-0 mt-1">Lấy giá trị <code>refreshToken</code> từ file <code>kiro-auth-token.json</code>. Token này tự gia hạn.</p>
+    </div>
+
+    {# Tab: Import access token #}
+    <div id="kiro-tab-access" data-kiro-panel hidden>
+      <label class="connection-label">Access Token <span class="text-muted small">(bắt đầu bằng <code>aoaA</code>)</span></label>
+      <input id="kiro-access-input" class="form-control font-monospace" type="password"
+             autocomplete="new-password" placeholder="aoaAAAAAGsWg...">
+      <p class="connection-help mb-0 mt-1">Lấy giá trị <code>accessToken</code> từ file <code>kiro-auth-token.json</code>. Hiệu lực ~1 giờ, không tự gia hạn.</p>
+    </div>
+
+    {# Connection name + model #}
+    <div>
+      <label class="connection-label" for="kiro-conn-name">Tên kết nối</label>
+      <input id="kiro-conn-name" class="form-control" maxlength="255"
+             placeholder="Kiro Account #{{ connections|length + 1 }}"
+             value="Kiro Account #{{ connections|length + 1 }}">
+    </div>
+
+    {# Status feedback #}
+    <p id="kiro-import-status" class="connection-help mb-0" role="status" style="min-height:1.4em;"></p>
+
+    <footer class="gemini-actions justify-content-end">
+      <button type="button" class="btn btn-outline-secondary" data-kiro-close>Hủy</button>
+      <button type="button" class="btn btn-primary" id="kiro-import-btn">
+        <i class="fa-solid fa-bolt me-1"></i> Kết nối & Lưu
+      </button>
+    </footer>
+  </div>
+</dialog>
+
+<script>
+(function () {
+  /* ── Kiro import dialog logic ── */
+  const dialog   = document.getElementById('kiro-import-dialog');
+  const statusEl = document.getElementById('kiro-import-status');
+  const btn      = document.getElementById('kiro-import-btn');
+  if (!dialog) return;
+
+  /* Open */
+  document.querySelectorAll('[data-kiro-import-open]').forEach(el =>
+    el.addEventListener('click', () => dialog.showModal())
+  );
+  /* Close */
+  document.querySelectorAll('[data-kiro-close]').forEach(el =>
+    el.addEventListener('click', () => dialog.close())
+  );
+
+  /* Tabs */
+  let activeTab = 'json';
+  document.querySelectorAll('[data-kiro-tab]').forEach(tabBtn => {
+    tabBtn.addEventListener('click', () => {
+      activeTab = tabBtn.dataset.kiroTab;
+      document.querySelectorAll('[data-kiro-tab]').forEach(b => {
+        b.classList.toggle('btn-primary', b.dataset.kiroTab === activeTab);
+        b.classList.toggle('btn-outline-secondary', b.dataset.kiroTab !== activeTab);
+        b.setAttribute('aria-selected', b.dataset.kiroTab === activeTab);
+      });
+      document.querySelectorAll('[data-kiro-panel]').forEach(p => { p.hidden = true; });
+      const panel = document.getElementById('kiro-tab-' + activeTab);
+      if (panel) panel.hidden = false;
+    });
+  });
+
+  /* Submit */
+  btn.addEventListener('click', async () => {
+    statusEl.textContent = '';
+    statusEl.style.color = '';
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i> Đang kết nối…';
+
+    const name = (document.getElementById('kiro-conn-name').value || '').trim();
+    const payload = { name: name || undefined };
+
+    if (activeTab === 'json') {
+      const raw = (document.getElementById('kiro-json-input').value || '').trim();
+      if (!raw) { showErr('Vui lòng dán nội dung JSON.'); return; }
+      payload.json_credentials = raw;
+    } else if (activeTab === 'refresh') {
+      const rt = (document.getElementById('kiro-refresh-input').value || '').trim();
+      if (!rt) { showErr('Vui lòng nhập refresh token.'); return; }
+      payload.refresh_token = rt;
+    } else {
+      const at = (document.getElementById('kiro-access-input').value || '').trim();
+      if (!at) { showErr('Vui lòng nhập access token.'); return; }
+      payload.access_token = at;
+    }
+
+    try {
+      const resp = await fetch('/api/v1/admin-api/kiro/import-token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await resp.json();
+      if (data.success) {
+        statusEl.style.color = '#16a34a';
+        statusEl.innerHTML = '<i class="fa-solid fa-circle-check me-1"></i>' +
+          data.message + (data.latency_ms ? ' · ' + data.latency_ms + ' ms' : '');
+        setTimeout(() => { dialog.close(); window.location.reload(); }, 1500);
+      } else {
+        showErr(data.message || data.detail || 'Kết nối thất bại.');
+      }
+    } catch (e) {
+      showErr('Lỗi kết nối máy chủ: ' + e.message);
+    }
+
+    function showErr(msg) {
+      statusEl.style.color = '#dc2626';
+      statusEl.innerHTML = '<i class="fa-solid fa-circle-xmark me-1"></i>' + msg;
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fa-solid fa-bolt me-1"></i> Kết nối & Lưu';
+    }
+  });
+})();
+</script>
 {% endif %}
