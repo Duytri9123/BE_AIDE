@@ -277,6 +277,16 @@ class ConnectionPoolService:
             raise AIVisionError('Chưa chọn model cho kết nối AI.', {'hint': 'missing_selected_model'})
         # The caller must not override the model selected for a BE connection.
         call_kwargs.pop("model", None)
+        if getattr(call_fn, "__name__", "") == "analyze_image" and len(connections) > 1:
+            from app.services.ai.model_capabilities import can_read_image, classify_model_capability
+
+            def _is_img_conn(conn: AiConnection) -> bool:
+                m = (conn.selected_model or "").strip()
+                return bool(m) and can_read_image(classify_model_capability(conn.provider, m))
+
+            img_conns = [c for c in connections if _is_img_conn(c)]
+            if img_conns:
+                connections = img_conns + [c for c in connections if c not in img_conns]
         last_error: Optional[Exception] = None
         errors_log: List[str] = []
 

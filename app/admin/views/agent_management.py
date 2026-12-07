@@ -33,7 +33,7 @@ from app.admin.views.model_playground import (
     save_chat_history,
 )
 
-_IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".bmp")
+_SOURCE_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".pdf", ".dwg", ".dxf", ".xlsx", ".xls", ".csv")
 
 
 def _parse_target(raw: str) -> tuple[str, str]:
@@ -181,12 +181,14 @@ class AgentManagementView(BaseView):
                     .where(
                         ProjectFile.project_id.in_(proj_ids),
                         (ProjectFile.is_generated.is_(False)) | (ProjectFile.is_generated.is_(None)),
+                        ~ProjectFile.filename.like("BanVe_%"),
+                        ~ProjectFile.filename.like("PhacThao_%"),
                     )
                     .order_by(ProjectFile.id.asc())
                 )).scalars().all()
                 for f in file_rows:
                     fname = (f.filename or "").lower()
-                    if fname.endswith(_IMAGE_EXTS):
+                    if fname.endswith(_SOURCE_EXTS):
                         files_by_project.setdefault(f.project_id, []).append({"id": f.id, "filename": f.filename})
 
             project_choices = [

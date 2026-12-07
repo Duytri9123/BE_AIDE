@@ -43,7 +43,7 @@
         const pid = String(projSelect.value || '');
         const proj = projects.find(p => String(p.id) === pid);
         const current = keepVal !== undefined ? String(keepVal) : fileSelect.value;
-        fileSelect.replaceChildren(new Option('Tự động (ảnh sơ đồ đầu tiên của dự án)', ''));
+        fileSelect.replaceChildren(new Option('Tự động (tệp đầu tiên của dự án)', ''));
         if (proj && Array.isArray(proj.files)) {
           for (const f of proj.files) {
             fileSelect.add(new Option(`#${f.id} · ${f.filename}`, String(f.id), false, String(f.id) === current));

@@ -86,17 +86,17 @@ async def start_multi_agent_analysis(
     if not project_files:
         raise HTTPException(status_code=400, detail="Không tìm thấy file để phân tích")
     
-    # For now, use first image file
+    # Pick first supported visual/source file (image, PDF, or CAD)
+    _SUPPORTED_EXTS = ('.png', '.jpg', '.jpeg', '.webp', '.bmp', '.pdf', '.dwg', '.dxf')
     image_file = next(
-        (f for f in project_files if f.filename and 
-         f.filename.lower().endswith(('.png', '.jpg', '.jpeg', '.webp', '.bmp'))),
+        (f for f in project_files if f.filename and f.filename.lower().endswith(_SUPPORTED_EXTS)),
         None
     )
-    
+
     if not image_file:
         raise HTTPException(
-            status_code=400, 
-            detail="Chưa hỗ trợ file này. Vui lòng upload file ảnh (PNG/JPG)"
+            status_code=400,
+            detail="Chưa hỗ trợ file này. Vui lòng dùng ảnh (PNG/JPG), PDF hoặc CAD (DWG/DXF)."
         )
     
     if not os.path.exists(image_file.file_path):
@@ -188,21 +188,41 @@ async def start_multi_agent_analysis(
         confidence_threshold=0.90
     )
     
-    try:
-        result = await orchestrator.orchestrate(
-            image_path=image_file.file_path,
-            project_name=project.name,
-            cad_templates=[cad_template.template_data] if cad_template else None,
-            quotation_template=quotation_template.template_structure if quotation_template else None,
-            enabled_agents=configuration.enabled_agents,
-            vision_call=read_image,
-        )
-    except Exception as e:
-        logger.error(f"Multi-agent orchestration failed: {str(e)}")
-        raise HTTPException(
-            status_code=500,
-            detail="Luồng multi-agent gặp lỗi trong quá trình phân tích."
-        )
+    import asyncio, tempfile
+    from pathlib import Path
+    with tempfile.TemporaryDirectory(prefix="aide_ma_") as tmp_dir:
+        src_path = Path(image_file.file_path)
+        ext = src_path.suffix.lower()
+        render_path = str(src_path)
+        if ext == '.pdf':
+            from app.services.ai.requirement_analysis import render_pdf_page
+            out_img = Path(tmp_dir) / f"{image_file.id}-p1.png"
+            await asyncio.to_thread(render_pdf_page, src_path, 1, out_img)
+            render_path = str(out_img)
+        elif ext in ('.dwg', '.dxf'):
+            from app.services.ingestion.cad_parser import CadParserService
+            from app.services.ingestion.cad_visual_source import render_discovery_schematic
+            analysis = await asyncio.to_thread(CadParserService.prepare_analysis_path, str(src_path))
+            cad_img = await asyncio.to_thread(render_discovery_schematic, analysis, None)
+            if not cad_img:
+                raise HTTPException(status_code=422, detail="Không render được sơ đồ từ file CAD này.")
+            render_path = str(cad_img)
+
+        try:
+            result = await orchestrator.orchestrate(
+                image_path=render_path,
+                project_name=project.name,
+                cad_templates=[cad_template.template_data] if cad_template else None,
+                quotation_template=quotation_template.template_structure if quotation_template else None,
+                enabled_agents=configuration.enabled_agents,
+                vision_call=read_image,
+            )
+        except Exception as e:
+            logger.error(f"Multi-agent orchestration failed: {str(e)}")
+            raise HTTPException(
+                status_code=500,
+                detail="Luồng multi-agent gặp lỗi trong quá trình phân tích."
+            )
     if AgentRole.VISION_EXTRACTOR not in result.completed_agents:
         raise HTTPException(status_code=502, detail="Agent đọc ảnh không hoàn thành. Kiểm tra kết nối và mô hình đọc ảnh.")
     

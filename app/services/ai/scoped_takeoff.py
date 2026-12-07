@@ -41,8 +41,12 @@ async def render_panel(file, panel, output, *, native_context=None):
     with Image.open(path) as source:
         source = ImageOps.exif_transpose(source)
         w, h = source.size
-        source.crop((round(region[0]*w), round(region[1]*h),
-                     round(region[2]*w), round(region[3]*h))).convert('RGB').save(output)
+        cropped = source.crop((round(region[0]*w), round(region[1]*h),
+                               round(region[2]*w), round(region[3]*h))).convert('RGB')
+        rot = panel.get('rotation_deg')
+        if rot in (90, 180, 270):
+            cropped = cropped.rotate(int(rot), expand=True)
+        cropped.save(output)
     return str(output), ''
 
 

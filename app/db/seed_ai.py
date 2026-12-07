@@ -114,6 +114,7 @@ DEFAULT_PROVIDERS = [
             {"model_key": "gemini-4-argon", "label": "Gemini 4 Argon (Suy luận & Agentic)", "sort_order": 2},
             {"model_key": "gemini-3.8-flash", "label": "Gemini 3.8 Flash (Khuyên dùng)", "sort_order": 3},
             {"model_key": "gemini-3.5-flash", "label": "Gemini 3.5 Flash (Tốc độ cao)", "sort_order": 4},
+            {"model_key": "gemini-3.1-flash-lite-preview", "label": "Gemini 3.1 Flash-Lite Preview", "sort_order": 5},
         ]
     },
     {

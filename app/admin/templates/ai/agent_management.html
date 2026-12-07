@@ -4,7 +4,7 @@
 {{ super() }}
 <link rel="stylesheet" href="{{ url_for('admin_static', path='ai_connection_form.css') }}?v=9">
 <link rel="stylesheet" href="{{ url_for('admin_static', path='model_playground.css') }}?v=9">
-<script defer src="{{ url_for('admin_static', path='model_playground.js') }}?v=10"></script>
+<script defer src="{{ url_for('admin_static', path='model_playground.js') }}?v=11"></script>
 {% endblock %}
 
 {% block content_header %}{% endblock %}
@@ -229,7 +229,7 @@
             <option value="">Chọn dự án…</option>
             {% for p in project_choices %}
               <option value="{{ p.id }}"{% if project_id|string == p.id|string %} selected{% endif %}>
-                #{{ p.id }} · {{ p.name }} ({{ p.files|length }} ảnh)
+                #{{ p.id }} · {{ p.name }} ({{ p.files|length }} tệp)
               </option>
             {% endfor %}
           </select>
@@ -238,9 +238,9 @@
           {% endif %}
         </div>
         <div>
-          <label for="agent-file" class="connection-label">Ảnh sơ đồ <span class="connection-optional">(tùy chọn)</span></label>
+          <label for="agent-file" class="connection-label">Tệp bản vẽ / nguồn <span class="connection-optional">(tùy chọn)</span></label>
           <select id="agent-file" class="form-select" name="file_id" data-agent-file-select data-initial-file="{{ file_id }}">
-            <option value="">Tự động (ảnh đầu tiên)</option>
+            <option value="">Tự động (tệp đầu tiên)</option>
           </select>
         </div>
         <button type="submit" class="btn btn-outline-primary" data-agent-submit data-pending-label="Đang xử lý ảnh…"
