@@ -59,40 +59,25 @@ def propose_assembly_accessories(assembly_type, circuit, components, power_w=Non
             'input_context': context,
         })
 
-    gap_catalog = {
-        'CONTROL_PROTECTION': {
-            'category': 'CONTROL_PROTECTION',
-            'name': 'Thiết bị bảo vệ mạch điều khiển (MCB / Cầu chì ĐK)',
-            'reason': 'Sơ đồ nhánh mới thể hiện phần động lực; chưa thấy phần tử bảo vệ riêng cho mạch điều khiển.',
-            'condition': 'Chỉ bổ sung nếu tủ chưa dùng chung bảo vệ ĐK hoặc cần bảo vệ riêng cho nhánh này.',
-            'selection_note': 'Chọn dòng định mức, số cực và điện áp theo tải cuộn hút / mạch điều khiển thực tế.',
-        },
-        'CONTROL_ACTUATION': {
-            'category': 'CONTROL_ACTUATION',
-            'name': 'Cơ cấu thao tác đóng/cắt (Nút nhấn ON/OFF hoặc Công tắc chuyển mạch)',
-            'reason': 'Chưa ghi nhận nút nhấn hay công tắc chuyển mạch trên nhánh này hoặc ở dòng thiết bị riêng của tủ.',
-            'condition': 'Xác nhận phương án vận hành thực tế (nút nhấn tại chỗ, chuyển mạch Tay-0-Tự động, hay điều khiển ngoài).',
-            'selection_note': 'Không tự cố định mẫu công tắc/nút nhấn; chốt theo yêu cầu vận hành của tủ.',
-        },
-        'STATUS_ALARM_INDICATOR': {
-            'category': 'STATUS_ALARM_INDICATOR',
-            'name': 'Đèn báo trạng thái & cảnh báo sự cố (Chạy ON / Quá tải TRIP)',
-            'reason': 'Chưa ghi nhận đèn báo chạy hoặc cảnh báo lỗi quá tải riêng cho nhánh khởi động này.',
-            'condition': 'Bổ sung nếu mặt tủ cần hiển thị trạng thái vận hành và cảnh báo nhảy rơ le nhiệt.',
-            'selection_note': 'Chọn điện áp đèn đúng theo điện áp mạch điều khiển thực tế.',
-        },
-    }
     existing_proposal_cats = {r['category'] for r in result} | present_cats
-    for gap_key in (completeness_gaps or []):
-        spec = gap_catalog.get(gap_key)
-        if not spec or spec['category'] in existing_proposal_cats:
+    for gap_item in (completeness_gaps or []):
+        if not isinstance(gap_item, dict):
             continue
+        cat = str(gap_item.get('category') or '').upper().strip()
+        name = str(gap_item.get('name') or '').strip()
+        if not cat or not name or cat in existing_proposal_cats:
+            continue
+        existing_proposal_cats.add(cat)
         result.append({
-            **spec,
-            'spec': None,
-            'quantity': None,
-            'unit': 'Bộ',
-            'quantity_basis': 'per_assembly',
+            'category': cat,
+            'name': name,
+            'reason': gap_item.get('reason') or 'Thiếu phần tử điều khiển/bảo vệ theo đánh giá ngữ cảnh mạch.',
+            'condition': gap_item.get('condition') or 'Chỉ bổ sung khi hồ sơ hoặc người dùng xác nhận.',
+            'selection_note': gap_item.get('selection_note') or 'Chọn thông số theo mạch điều khiển thực tế.',
+            'spec': gap_item.get('spec'),
+            'quantity': gap_item.get('quantity'),
+            'unit': gap_item.get('unit') or 'Cái',
+            'quantity_basis': gap_item.get('quantity_basis') or 'per_assembly',
             'basis': 'completeness_review',
             'status': 'needs_confirmation',
             'included_in_total': False,

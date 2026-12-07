@@ -2868,7 +2868,7 @@ async def get_run(run_id: str, project_id: int, db=Depends(get_db), user=Depends
 @router.post('/runs/{run_id}/{action}')
 async def control_run(run_id: str, action: str, project_id: int, db=Depends(get_db), user=Depends(get_current_active_user)):
     await owned_project(db, user, project_id)
-    if action not in ('pause', 'resume'):
+    if action not in ('pause', 'resume', 'cancel'):
         raise HTTPException(404, 'Thao tác không tồn tại.')
     from app.services.el_run_store import RunStore, public_run
     from app.services.ai.el_background import dispatch

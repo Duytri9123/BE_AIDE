@@ -190,7 +190,7 @@ def is_motor_starter_label(row):
     return bool(classify_motor_starter_type(identity))
 
 
-def select_contactor_spec(current_a, voltage_v=380, power_w=None, poles=None):
+def select_contactor_spec(current_a, voltage_v=None, power_w=None, poles=None):
     """Tính chọn dòng định mức contactor động lực AC-3 theo thông số tải thực tế (không tự gán điện áp cuộn hút)."""
     if not current_a and power_w and voltage_v:
         current_a = power_w / (math.sqrt(3) * voltage_v * 0.72) if voltage_v >= 380 else power_w / (voltage_v * 0.72)
@@ -206,7 +206,7 @@ def select_contactor_spec(current_a, voltage_v=380, power_w=None, poles=None):
     return (f"{poles}P " if poles else "") + f"{chosen}A", chosen
 
 
-def select_tor_spec(current_a, power_w=None, voltage_v=380):
+def select_tor_spec(current_a, power_w=None, voltage_v=None):
     """Tính chọn dải chỉnh định rơ le nhiệt bảo vệ quá tải."""
     if not current_a and power_w and voltage_v:
         current_a = power_w / (math.sqrt(3) * voltage_v * 0.72) if voltage_v >= 380 else power_w / (voltage_v * 0.72)
@@ -710,7 +710,7 @@ def enrich_motor_starters(devices):
                 _add_comp('PUSH_BUTTON_OFF', 'Nút nhấn OFF (Dừng)', None, 1, 'Cái', control_brand,
                           'Hoàn thiện nút nhấn dừng để vận hành an toàn mạch điều khiển.')
             if has_auto_or_remote and 'SELECTOR' not in present:
-                _add_comp('SELECTOR', 'Công tắc chuyển mạch Tay - 0 - Tự động', '3 vị trí', 1, 'Cái', control_brand,
+                _add_comp('SELECTOR', 'Công tắc chuyển mạch Tay - 0 - Tự động', None, 1, 'Cái', control_brand,
                           'Mạch có chế độ tự động/tín hiệu ngoài nên cần chuyển mạch chọn chế độ.')
             if has_auto_or_remote and 'RELAY' not in present:
                 _add_comp('RELAY', 'Rơ le trung gian (kèm đế)', cv_label, 1, 'Bộ', brand,

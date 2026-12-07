@@ -94,8 +94,38 @@ async def run(run_id, store=None):
     async def heartbeat():
         while True:
             await asyncio.sleep(20)
-            await asyncio.to_thread(store.save, run_id, lease)
+            try:
+                current = await asyncio.to_thread(store.get, run_id)
+            except Exception:
+                return
+            if not current or current.get('status') in ('CANCELLED', 'FAILED', 'COMPLETED') or current.get('lease') != lease:
+                return
+            try:
+                await asyncio.to_thread(store.save, run_id, lease)
+            except RuntimeError:
+                return
     pulse = asyncio.create_task(heartbeat())
+
+    async def _await_cancellable(coro):
+        """Await a background step while polling every 0.5s for pause or cancellation."""
+        task = asyncio.create_task(coro)
+        while not task.done():
+            done, _ = await asyncio.wait({task}, timeout=0.5)
+            if done:
+                break
+            try:
+                current = await asyncio.to_thread(store.get, run_id)
+            except Exception:
+                current = None
+            if not current or current.get('status') == 'CANCELLED' or current.get('lease') != lease:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+                return None, 'CANCELLED'
+            if current.get('pause'):
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+                return None, 'PAUSED'
+        return await task, 'OK'
 
     def activity(event):
         item = public_activity(event.get('activity') or {})
@@ -108,7 +138,10 @@ async def run(run_id, store=None):
         else:
             items[index] = item
         state['activities'] = items[-200:]
-        store.save(run_id, lease, state)
+        try:
+            store.save(run_id, lease, state)
+        except RuntimeError:
+            return
 
     token = _sink.set(activity)
     from app.core.token_estimator import TOKENS_PER_CREDIT, tracked_ai_usage
@@ -131,7 +164,13 @@ async def run(run_id, store=None):
                         # Retry resolve_request on transient errors (429/503)
                         for _res_attempt in range(_MAX_EL_RETRIES + 1):
                             try:
-                                state['resolution'] = await resolve_request(db, message, context)
+                                state['resolution'], _ctl = await _await_cancellable(resolve_request(db, message, context))
+                                if _ctl == 'CANCELLED':
+                                    return
+                                if _ctl == 'PAUSED':
+                                    activity({'activity': {**resolve_evt, 'state': 'error', 'detail': 'Đã tạm dừng.'}})
+                                    store.save(run_id, lease, state, 'PAUSED')
+                                    return
                                 break
                             except Exception as _res_err:
                                 if _res_attempt < _MAX_EL_RETRIES and _is_transient(_res_err):
@@ -162,6 +201,8 @@ async def run(run_id, store=None):
                 return
             while True:
                 current = store.get(run_id)
+                if not current or current.get('status') == 'CANCELLED' or current.get('lease') != lease:
+                    return
                 if current['pause']:
                     store.save(run_id, lease, state, 'PAUSED')
                     return
@@ -175,7 +216,15 @@ async def run(run_id, store=None):
                     # Retry next_action on transient errors (429/503)
                     for _plan_attempt in range(_MAX_EL_RETRIES + 1):
                         try:
-                            decision = await el_agent.next_action(ChatRequest(project_id=row['project'], message=message, context=context), request, db, user)
+                            decision, _ctl = await _await_cancellable(
+                                el_agent.next_action(ChatRequest(project_id=row['project'], message=message, context=context), request, db, user)
+                            )
+                            if _ctl == 'CANCELLED':
+                                return
+                            if _ctl == 'PAUSED':
+                                state['phase'] = 'ready'
+                                store.save(run_id, lease, state, 'PAUSED')
+                                return
                             break
                         except Exception as _plan_err:
                             if _plan_attempt < _MAX_EL_RETRIES and _is_transient(_plan_err):
@@ -188,7 +237,10 @@ async def run(run_id, store=None):
                     state['phase'] = 'ready'
                     state['pending'] = decision
                     store.save(run_id, lease, state)
-                if store.get(run_id)['pause']:
+                current = store.get(run_id)
+                if not current or current.get('status') == 'CANCELLED' or current.get('lease') != lease:
+                    return
+                if current['pause']:
                     store.save(run_id, lease, state, 'PAUSED')
                     return
                 if decision.get('verification_feedback'):
@@ -238,23 +290,19 @@ async def run(run_id, store=None):
                                 plan = await analyze_requirements(db, connections, row['project'], message, {
                                     **context, 'file_ids': ids, 'source_page': args.get('source_page'), 'source_region': args.get('source_region')})
                                 return {'information': plan.reply}
-                            tool_task = asyncio.create_task(_run_source_tool())
+                            coro = _run_source_tool()
                         else:
-                            tool_task = asyncio.create_task(el_agent.execute(
+                            coro = el_agent.execute(
                                 el_agent.ToolRequest(project_id=row['project'], tool=name, arguments=args,
-                                                     user_message=message, run_id=run_id), request, db, user))
+                                                     user_message=message, run_id=run_id), request, db, user)
 
-                        while not tool_task.done():
-                            done, _ = await asyncio.wait({tool_task}, timeout=0.5)
-                            if done:
-                                break
-                            if (store.get(run_id) or {}).get('pause'):
-                                tool_task.cancel()
-                                await asyncio.gather(tool_task, return_exceptions=True)
-                                activity({'activity': {**event, 'state': 'error', 'detail': 'Đã tạm dừng.'}})
-                                store.save(run_id, lease, state, 'PAUSED')
-                                return
-                        result = await tool_task
+                        result, _ctl = await _await_cancellable(coro)
+                        if _ctl == 'CANCELLED':
+                            return
+                        if _ctl == 'PAUSED':
+                            activity({'activity': {**event, 'state': 'error', 'detail': 'Đã tạm dừng.'}})
+                            store.save(run_id, lease, state, 'PAUSED')
+                            return
                         break  # success → exit retry loop
                     except Exception as _tool_err:
                         if _tool_attempt < _MAX_EL_RETRIES and _is_transient(_tool_err):
@@ -287,6 +335,12 @@ async def run(run_id, store=None):
                 activity({'activity': {**event, 'state': 'error' if result.get('ok') is False else 'success'}})
                 store.save(run_id, lease, state)
         except Exception as exc:
+            try:
+                current = await asyncio.to_thread(store.get, run_id)
+            except Exception:
+                current = None
+            if not current or current.get('status') == 'CANCELLED' or current.get('lease') != lease:
+                return
             logger.exception('EL background run failed: %s', run_id)
             # Retain checkpoints, but keep provider diagnostics out of the customer UI.
             for item in state.get('activities', []):

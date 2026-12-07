@@ -66,12 +66,12 @@ class RunStore:
         with self.connect() as db:
             placeholders = ','.join('?' for _ in project_ids)
             sql = f"""SELECT id, owner, project, request_id, status, pause, payload, checkpoint, lease_until, updated
-                      FROM el_runs WHERE project IN ({placeholders}) AND status NOT IN ('COMPLETED', 'FAILED')
+                      FROM el_runs WHERE project IN ({placeholders}) AND status NOT IN ('COMPLETED', 'FAILED', 'CANCELLED')
                       ORDER BY updated DESC"""
             params = list(project_ids)
             if owner is not None:
                 sql = f"""SELECT id, owner, project, request_id, status, pause, payload, checkpoint, lease_until, updated
-                          FROM el_runs WHERE project IN ({placeholders}) AND owner = ? AND status NOT IN ('COMPLETED', 'FAILED')
+                          FROM el_runs WHERE project IN ({placeholders}) AND owner = ? AND status NOT IN ('COMPLETED', 'FAILED', 'CANCELLED')
                           ORDER BY updated DESC"""
                 params.append(owner)
             rows = db.execute(sql, tuple(params)).fetchall()
@@ -92,10 +92,17 @@ class RunStore:
             prior = db.execute('SELECT * FROM el_runs WHERE owner=? AND project=? AND request_id=?', (owner, project, request_id)).fetchone()
             if prior:
                 return self.decode(prior), False
-            active = db.execute("SELECT id FROM el_runs WHERE owner=? AND project=? AND status NOT IN ('COMPLETED','FAILED')", (owner, project)).fetchone()
+            now = time.time()
+            # A previously paused run should not block a user from starting a new request.
+            db.execute(
+                "UPDATE el_runs SET pause=1,status='CANCELLED',lease=NULL,lease_until=0,updated=? "
+                "WHERE owner=? AND project=? AND status='PAUSED'",
+                (now, owner, project),
+            )
+            active = db.execute("SELECT id FROM el_runs WHERE owner=? AND project=? AND status NOT IN ('COMPLETED','FAILED','CANCELLED')", (owner, project)).fetchone()
             if active:
-                raise HTTPException(409, 'Dự án còn lượt EL đang chạy hoặc tạm dừng. Hãy tiếp tục lượt đó.')
-            run_id, now = uuid.uuid4().hex, time.time()
+                raise HTTPException(409, 'Dự án còn lượt EL đang chạy. Hãy dừng lượt đó trước khi gửi yêu cầu mới.')
+            run_id = uuid.uuid4().hex
             db.execute('INSERT INTO el_runs (id,owner,project,request_id,status,payload,checkpoint,created,updated) VALUES (?,?,?,?,?,?,?,?,?)',
                        (run_id, owner, project, request_id, 'QUEUED', json.dumps(payload, ensure_ascii=False), '{}', now, now))
         return self.get(run_id), True
@@ -107,13 +114,18 @@ class RunStore:
             row = self.decode(db.execute('SELECT * FROM el_runs WHERE id=?', (run_id,)).fetchone())
             dispatch = False
             if row['status'] != 'COMPLETED':
-                if action == 'pause':
+                if action == 'cancel':
+                    db.execute(
+                        "UPDATE el_runs SET pause=1,status='CANCELLED',lease=NULL,lease_until=0,error=?,updated=? WHERE id=?",
+                        ('Đã dừng xử lý theo yêu cầu.', time.time(), run_id),
+                    )
+                elif action == 'pause':
                     status = 'PAUSING' if row['lease_until'] > time.time() else 'PAUSED'
                     db.execute('UPDATE el_runs SET pause=1,status=?,updated=? WHERE id=?', (status, time.time(), run_id))
                 elif row['lease_until'] > time.time():
                     db.execute("UPDATE el_runs SET pause=0,status='RUNNING',updated=? WHERE id=?", (time.time(), run_id))
                 else:
-                    active = db.execute("SELECT id FROM el_runs WHERE owner=? AND project=? AND id<>? AND status NOT IN ('COMPLETED','FAILED')", (owner, project, run_id)).fetchone()
+                    active = db.execute("SELECT id FROM el_runs WHERE owner=? AND project=? AND id<>? AND status NOT IN ('COMPLETED','FAILED','CANCELLED')", (owner, project, run_id)).fetchone()
                     if active:
                         raise HTTPException(409, 'Dự án đang xử lý lượt EL khác. Hãy chờ lượt đó hoàn tất.')
                     dispatch = True
@@ -128,7 +140,7 @@ class RunStore:
         with self.connect() as db:
             db.execute('BEGIN IMMEDIATE')
             row = self.decode(db.execute('SELECT * FROM el_runs WHERE id=?', (run_id,)).fetchone())
-            if not row or row['status'] in ('COMPLETED', 'FAILED', 'PAUSED'):
+            if not row or row['status'] in ('COMPLETED', 'FAILED', 'PAUSED', 'CANCELLED'):
                 return None
             if row['lease_until'] > time.time():
                 return 'BUSY'
@@ -144,7 +156,7 @@ class RunStore:
             if value is not None:
                 assignments.append(key+'=?')
                 values.append(json.dumps(value, ensure_ascii=False, default=str) if key in ('checkpoint', 'result') else value)
-        if status in ('PAUSED', 'FAILED', 'COMPLETED'):
+        if status in ('PAUSED', 'FAILED', 'COMPLETED', 'CANCELLED'):
             assignments.extend(['lease=NULL', 'lease_until=0'])
         else:
             assignments.append('lease_until=?')

@@ -907,7 +907,7 @@ async def extract_confirmed_panels(db, project_id, panels, message, *, input_con
                 if incomer and incomer.get('in_a'):
                     in_rating = int(float(incomer.get('in_a')))
                     row['spec'] = f'{in_rating}/5A'
-                    row['in_a'] = float(inrating)
+                    row['in_a'] = float(in_rating)
                     row['source_observations'] = {
                         **(row.get('source_observations') or {}),
                         'spec_derived_from': f"incomer:{incomer.get('tag') or incomer.get('name') or in_rating}",

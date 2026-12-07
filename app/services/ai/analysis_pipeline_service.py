@@ -1761,21 +1761,25 @@ Dữ liệu đã đọc:\n""" + str(source_file_contexts)
                         "warnings": ["Tệp có thể là bản vẽ kiến trúc, kết cấu hoặc tài liệu không liên quan đến tủ điện. Vui lòng kiểm tra lại."]
                     }
 
-            first_icu = int(extracted_devices[0].icu_ka or 10) if extracted_devices and extracted_devices[0].icu_ka else 10
-            first_incomer = 40
-            for d in extracted_devices:
-                cat_u = (d.category or "").upper()
-                if "MCCB" in cat_u or "ACB" in cat_u:
-                    first_incomer = d.in_a or 100
-                    break
+            incomer_dev = next(
+                (d for d in extracted_devices if any(k in (d.category or "").upper() for k in ("ACB", "MCCB", "MCB")) and (getattr(d, "is_incomer", False) or "đầu vào" in (d.section or "").lower() or "mcc" in (d.category or "").lower() or "acb" in (d.category or "").lower())),
+                None,
+            )
+            first_icu = int(incomer_dev.icu_ka) if incomer_dev and incomer_dev.icu_ka else None
+            first_incomer = incomer_dev.in_a if incomer_dev and incomer_dev.in_a else None
             is_3p = any((d.poles or 1) >= 3 for d in extracted_devices)
+            incomer_parts = [p for p in (
+                incomer_dev.category if incomer_dev and incomer_dev.category else "",
+                f"{int(first_incomer) if float(first_incomer).is_integer() else first_incomer}A" if first_incomer else "",
+                f"(Icu = {first_icu}kA)" if first_icu else "",
+            ) if p]
 
             conclusion = {
                 "panel_code": detected_panel_code,
                 "panel_name": detected_panel_name,
                 "panel_type": "Tủ phân phối điện" if not is_multi else f"Hệ thống đa tủ ({len(multi_panel_list)} tủ)",
-                "voltage": "3 pha 380/220V 50Hz" if is_3p else "1 pha 220V 50Hz",
-                "incomer": f"MCCB {first_incomer}A (Icu = {first_icu}kA)",
+                "voltage": "3 pha (theo thiết bị nguồn)" if is_3p else "Chưa xác định",
+                "incomer": " ".join(incomer_parts) if incomer_parts else "Chưa xác định",
                 "total_devices": len(extracted_devices),
                 "enclosure_recommendation": "Kích thước vỏ tủ và thanh cái sẽ được phân tích tự động khi bấm 'Tạo báo giá & Vẽ CAD'.",
                 "summary_notes": summary_text,
@@ -1787,7 +1791,7 @@ Dữ liệu đã đọc:\n""" + str(source_file_contexts)
                 "panel_name": detected_panel_name,
                 "panel_type": "Tủ phân phối điện",
                 "incomer_rating": first_incomer,
-                "voltage": "3 pha 380/220V 50Hz" if is_3p else "1 pha 220V 50Hz",
+                "voltage": "3 pha (theo thiết bị nguồn)" if is_3p else "Chưa xác định",
                 "dimensions": detected_enclosure_dim_str or "",
                 "surface_m2": 0
             }
