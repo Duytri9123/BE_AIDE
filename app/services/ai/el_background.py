@@ -3,6 +3,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import time
 import uuid
 
 from starlette.requests import Request
@@ -122,7 +123,8 @@ async def run(run_id, store=None):
                     context['takeoff_scope'] = [{'scope_token': sign_scope(panel, row['project'])} for panel in accepted_scope]
                 message = row['payload']['message']
                 if not state.get('resolution'):
-                    resolve_evt = {'id': 'el_resolve', 'tool': 'elquote', 'label': 'EL đang phân tích ngữ cảnh yêu cầu', 'state': 'running'}
+                    resolve_started = time.monotonic()
+                    resolve_evt = {'id': 'el_resolve', 'tool': 'elquote', 'label': 'EL đang phân tích ngữ cảnh yêu cầu', 'state': 'running', 'started_at': round(time.time(), 3)}
                     activity({'activity': resolve_evt})
                     state['resolution'] = resolve_confirmed_takeoff(message, context, accepted_scope)
                     if not state['resolution']:
@@ -139,7 +141,8 @@ async def run(run_id, store=None):
                                     await asyncio.sleep(delay)
                                     continue
                                 raise
-                    activity({'activity': {**resolve_evt, 'state': 'success'}})
+                    resolve_elapsed = round(time.monotonic() - resolve_started, 1)
+                    activity({'activity': {**resolve_evt, 'state': 'success', 'label': 'EL đã phân tích ngữ cảnh yêu cầu', 'duration_s': resolve_elapsed, 'detail': f'{resolve_elapsed:.1f} giây'}})
                     store.save(run_id, lease, state)
                 if state['resolution'].get('intent') in {'takeoff', 'quotation'} and isinstance(getattr(user, 'tokens', None), int) and user.tokens < TOKENS_PER_CREDIT:
                     store.save(run_id, lease, state, 'FAILED', error='Tài khoản đã hết credit (0 credit). Vui lòng nạp thêm hoặc nâng cấp gói dịch vụ.')

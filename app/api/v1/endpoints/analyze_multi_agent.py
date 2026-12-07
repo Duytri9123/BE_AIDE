@@ -106,7 +106,9 @@ async def start_multi_agent_analysis(
     from sqlalchemy.orm.attributes import set_committed_value
     from app.models.ai_provider_model import AiProviderModel
     from app.services.ai.connection_pool import ConnectionPoolService
-    from app.services.ai.model_capabilities import can_read_image, classify_model_capability
+    from app.services.ai.model_capabilities import (
+        can_read_image, classify_model_capability, load_selected_model_capabilities,
+    )
     configuration, _ = await load_agent_configuration(db)
     all_connections = await ConnectionPoolService.get_ordered_connections(db)
     if configuration.routing_mode == "custom" and configuration.connection_id:
@@ -116,9 +118,13 @@ async def start_multi_agent_analysis(
             for conn in all_connections:
                 set_committed_value(conn, "selected_model", configuration.vision_model)
     elif all_connections:
+        selected_capabilities = await load_selected_model_capabilities(db, all_connections)
         vision_conns = [
             c for c in all_connections
-            if can_read_image(classify_model_capability(c.provider, c.selected_model or ""))
+            if can_read_image(classify_model_capability(
+                c.provider, c.selected_model or "",
+                configured=selected_capabilities.get((c.provider, (c.selected_model or "").strip())),
+            ))
         ]
         if not vision_conns:
             prov_ids = list({c.provider.lower() for c in all_connections})
@@ -130,7 +136,7 @@ async def start_multi_agent_analysis(
             vision_by_prov: dict[str, str] = {}
             for m in m_rows:
                 if m.provider_id not in vision_by_prov and can_read_image(
-                    classify_model_capability(m.provider_id, m.model_key, m.label or "")
+                    classify_model_capability(m.provider_id, m.model_key, m.label or "", configured=m.input_capability)
                 ):
                     vision_by_prov[m.provider_id] = m.model_key
             upgraded = []

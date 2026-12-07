@@ -23,7 +23,12 @@ from app.models.ai_connection import AiConnection
 from app.models.ai_provider import AiProvider
 from app.models.ai_provider_model import AiProviderModel
 from app.core.config import settings
-from app.services.ai.vision_analyzer import antigravity_thinking_config, normalize_antigravity_model
+from app.services.ai.vision_analyzer import (
+    _load_json_system_setting,
+    _resolve_top_active_model,
+    antigravity_thinking_config,
+    resolve_antigravity_model,
+)
 from app.services.ai.web_search_service import WebSearchService
 from app.services.ai.token_refresh_service import TokenRefreshService
 from app.services.ai.oauth_state import create_state, consume_state
@@ -40,6 +45,7 @@ class CredentialCheckRequest(BaseModel):
 
 @router.post("/verify-provider-key")
 async def verify_provider_key(payload: CredentialCheckRequest, db: AsyncSession = Depends(get_db)):
+    from app.services.ai.openrouter_direct import get_openrouter_headers, is_openrouter_endpoint, verify_openrouter_key
     from app.services.ai.provider_model_discovery import discover_provider_models
 
     api_key = payload.api_key.strip()
@@ -47,6 +53,9 @@ async def verify_provider_key(payload: CredentialCheckRequest, db: AsyncSession 
         raise HTTPException(400, "Nhập API key hợp lệ.")
     provider = await db.get(AiProvider, payload.provider_id)
     try:
+        if payload.provider_id == "openrouter" or (provider and is_openrouter_endpoint(provider.base_url or "")):
+            or_headers = await get_openrouter_headers(db)
+            await verify_openrouter_key(api_key, headers=or_headers)
         models = await discover_provider_models(provider or payload.provider_id, api_key)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
@@ -116,13 +125,20 @@ async def _refresh_google_oauth_token(refresh_token: str, client_id: str = None,
 
 async def _call_openai_compatible(base_url: str, api_key: str, model: str, prompt: str) -> dict:
     from app.services.ai.nous_direct import apply_nous_attribution, is_nous_endpoint, normalize_nous_model
+    from app.services.ai.openrouter_direct import get_openrouter_headers, is_openrouter_endpoint, normalize_openrouter_model
 
     url = f"{base_url.rstrip('/')}/chat/completions"
     headers = {
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
     }
-    req_model = normalize_nous_model(model) if is_nous_endpoint(url) else model
+    if is_openrouter_endpoint(url):
+        headers = {**(await get_openrouter_headers()), **headers}
+        req_model = normalize_openrouter_model(model)
+    elif is_nous_endpoint(url):
+        req_model = normalize_nous_model(model)
+    else:
+        req_model = model
     payload = apply_nous_attribution({
         "model": req_model,
         "messages": [{"role": "user", "content": prompt}],
@@ -161,10 +177,12 @@ async def _call_antigravity(api_key: str, model: str, prompt: str) -> dict:
     auth_header = active_token if active_token.lower().startswith("bearer ") else f"Bearer {active_token}"
 
     # 2. Xử lý model chuẩn cho Google Antigravity
-    target_model = normalize_antigravity_model(model)
-    target_model = re.sub(r"-tiered\([a-z]+\)", "", target_model)
+    target_model = await resolve_antigravity_model(model)
     if not target_model or target_model.startswith("ag/"):
-        target_model = "gemini-4-hydrogen-sonar"
+        fallback = await _resolve_top_active_model("antigravity")
+        if not fallback:
+            raise RuntimeError("Chưa cấu hình model hoạt động cho Antigravity trong Admin.")
+        target_model = await resolve_antigravity_model(fallback)
 
     url = "https://daily-cloudcode-pa.googleapis.com/v1internal:generateContent"
     headers = {
@@ -194,7 +212,9 @@ async def _call_antigravity(api_key: str, model: str, prompt: str) -> dict:
             "generationConfig": {
                 "maxOutputTokens": 150,
                 "temperature": 0.2,
-                "thinkingConfig": antigravity_thinking_config(model),
+                "thinkingConfig": antigravity_thinking_config(
+                    model, overrides=await _load_json_system_setting("ai_model_thinking_configs")
+                ),
             }
         }
     }
@@ -455,7 +475,7 @@ async def test_ai_connection(
             "openai": "gpt-6.2-sol",
             "anthropic": "claude-sonnet-5-5",
             "groq": "meta-llama/llama-4-maverick-17b-128e-instruct",
-            "openrouter": "google/gemini-3.8-flash",
+            "openrouter": "stealth/tinsel-alpha",
             "nous": "upstage/solar-mini-4-5:free",
             "nvidia": "nvidia/nemotron-3.5-bolt-e4b",
             "ollama": "llama3.2",
@@ -911,9 +931,9 @@ async def detect_ai_key(req: DetectKeyRequest):
             provider_name="OpenRouter",
             auth_type="api_key",
             format_name="OpenRouter Unified API Key",
-            suggested_model="google/gemini-3.8-flash",
+            suggested_model="stealth/tinsel-alpha",
             base_url="https://openrouter.ai/api/v1",
-            note="Cổng kết nối đa mô hình OpenRouter (gọi Gemini 3.8/4, Claude 5.5, GPT-6.2, DeepSeek... qua 1 key)."
+            note="Free tier: 27+ model miễn phí (200 req/ngày) và cổng kết nối đa mô hình OpenRouter."
         )
 
     # 7. xAI (Grok) API Key

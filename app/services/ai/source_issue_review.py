@@ -6,6 +6,7 @@ import tempfile
 from pathlib import Path
 
 from app.schemas.ai import ExtractedDeviceSchema
+from app.services.ai.el_progress import run_step
 from app.services.ai.response_parser import ResponseParserService
 
 
@@ -149,7 +150,15 @@ async def adjudicate_issues(image, regions, parts, issues, call_image, *, concur
                         'spec': n.get('spec'), 'observed_text': n.get('observed_text') or observations(n).get('observed_text')}
                        for i, n in enumerate(parts[region_id]['notes']) if isinstance(n, dict)]
         async with gate:
-            raw = await call_image(str(target), 'Đọc độc lập ảnh nguồn PHÓNG TO để phân xử nghi vấn. '
+            field_hint = {
+                'tag': 'mã lộ',
+                'connected_load': 'tên tải',
+                'spec': 'thông số',
+                'devices': 'thiết bị',
+            }.get(str(issue.get('field') or ''), 'chi tiết')
+            raw = await run_step(
+                f'Đang phóng to kiểm chứng {field_hint} · Phần {region_id + 1}/{len(parts)}',
+                call_image(str(target), 'Đọc độc lập ảnh nguồn PHÓNG TO để phân xử nghi vấn. '
                 'Không tin phản biện hoặc danh mục là đúng sẵn. Số ghi nguyên văn trên nhãn có ưu tiên '
                 'hơn suy luận đếm nhánh. Không đổi số nút ấn thành số nhánh chỉ vì chúng khác nhau. '
                 'Một nhãn khối mạch chưa chứng minh có thiết bị phần cứng mua rời. '
@@ -167,7 +176,7 @@ async def adjudicate_issues(image, regions, parts, issues, call_image, *, concur
                 'connected_load=null là đúng khi đã giữ nhãn dự phòng trong electrical_function/source_function. '
                 'JSON {"decision":"candidate_correct|candidate_wrong|source_conflict|unclear",'
                 '"observed_text":"trích chữ nguồn","confirmed_values":[],"classification":null,"reason":""}.\n' +
-                json.dumps({'dispute': issue.get('reason'), 'candidate': claims, 'notes': note_claims}, ensure_ascii=False))
+                json.dumps({'dispute': issue.get('reason'), 'candidate': claims, 'notes': note_claims}, ensure_ascii=False)))
         answer = next((p for p in ResponseParserService.extract_json_blocks(raw) if isinstance(p, dict) and 'decision' in p), {})
         if not isinstance(answer.get('observed_text'), str) or not answer['observed_text'].strip():
             return issue, None

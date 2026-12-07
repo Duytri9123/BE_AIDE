@@ -15,7 +15,7 @@ _PRIVATE = re.compile(r'\bag/|\bgemini[\w.-]*|\bgpt-[\w.-]*|\bclaude[\w.-]*|\b(?
 def public_activity(activity):
     """Do not transmit provider diagnostics to customer event streams."""
     if activity.get('tool')=='model_request' or re.search(r'(?:chờ|nhận) phản hồi model',activity.get('label',''),re.I):return None
-    event={k:v for k,v in activity.items() if k in {'id','tool','label','state','detail','progress','changesProject'}}
+    event={k:v for k,v in activity.items() if k in {'id','tool','label','state','detail','progress','changesProject','started_at','duration_s'}}
     event['label']='ElQuote đang xử lý yêu cầu' if _PRIVATE.search(event.get('label','')) else event.get('label','')
     event['tool']='elquote' if _PRIVATE.search(event.get('tool','')) else event.get('tool','elquote')
     parts=[p for p in event.get('detail','').split(' · ') if not _PRIVATE.search(p) and not p.startswith(('Đang ','Đã ','ElQuote đang '))]
@@ -35,6 +35,7 @@ async def run_step(label, operation, *, detail='', tool='elquote'):
     if sink is None:
         return await operation
     event = dict(id=uuid4().hex, tool=tool, label=label, state='running',
+                 started_at=round(time.time(), 3),
                  detail=' · '.join(str(v) for v in (_scope.get(), detail) if v))
     started = time.monotonic()
     sink(dict(type='activity', activity=event))
@@ -42,13 +43,16 @@ async def run_step(label, operation, *, detail='', tool='elquote'):
     try:
         result = await operation
     except BaseException as exc:
-        sink(dict(type='activity', activity={**event, 'state':'error',
-            'detail':event['detail'] + (' · Đã dừng' if isinstance(exc, asyncio.CancelledError) else ' · Thao tác chưa hoàn tất')}))
+        elapsed = round(time.monotonic() - started, 1)
+        sink(dict(type='activity', activity={**event, 'state':'error', 'duration_s': elapsed,
+            'detail': ' · '.join(v for v in (event['detail'], f'{elapsed:.1f} giây', 'Đã dừng' if isinstance(exc, asyncio.CancelledError) else 'Thao tác chưa hoàn tất') if v)}))
         raise
     finally:
         _scope.reset(token)
-    sink(dict(type='activity', activity={**event, 'state':'success', 'label':label.replace('Đang ', 'Đã ', 1).replace('ElQuote đang ', 'ElQuote đã ', 1),
-        'detail':' · '.join(v for v in (event['detail'], f'{time.monotonic()-started:.1f} giây') if v)}))
+    elapsed = round(time.monotonic() - started, 1)
+    sink(dict(type='activity', activity={**event, 'state':'success', 'duration_s': elapsed,
+        'label':label.replace('Đang ', 'Đã ', 1).replace('ElQuote đang ', 'ElQuote đã ', 1),
+        'detail':' · '.join(v for v in (event['detail'], f'{elapsed:.1f} giây') if v)}))
     return result
 
 async def progress_events(operation, *, heartbeat=15):

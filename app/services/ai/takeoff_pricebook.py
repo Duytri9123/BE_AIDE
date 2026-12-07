@@ -4,7 +4,7 @@ import re
 from functools import lru_cache
 from pathlib import Path
 from app.services.ai.manufacturer_registry import canonical_brand
-from app.services.device_catalog_browser import build_catalog_page, load_supplier_items, load_web_offers
+from app.services.device_catalog_browser import build_catalog_page, load_supplier_items
 from app.services.ai.device_price_resolver import CustomPriceStore, CUSTOM_PRICES_PATH
 from app.services.pricebook_library_links import load_links, load_price_options
 
@@ -16,12 +16,12 @@ def public_id(row):
 @lru_cache(maxsize=1)
 def _published_rows(revision):
     return build_catalog_page([], CustomPriceStore.list_all(), supplier_items=load_supplier_items(),
-                              web_offers=load_web_offers(), library_links=load_links(), limit=100000)['items']
+                              library_links=load_links(), limit=100000)['items']
 
 
 def published_rows():
     root = Path(__file__).resolve().parents[2] / 'data'
-    files = [root / name for name in ('supplier_pricebooks.json', 'web_catalog_offers.json',
+    files = [root / name for name in ('supplier_pricebooks.json',
                                      'pricebook_library_links.json', 'library_price_options.json','pricebook_authorities.json')]+[Path(CUSTOM_PRICES_PATH)]
     revision = tuple((str(p), p.stat().st_mtime_ns, p.stat().st_size) for p in files if p.is_file())
     return _published_rows(revision)
@@ -69,6 +69,50 @@ GENERIC_DESIGNATIONS = {
 }
 
 
+def _resolve_sqlite_db_path():
+    from app.core.config import settings
+    url = str(getattr(settings, 'DATABASE_URL', '') or '')
+    if 'sqlite' not in url.lower() or '///' not in url:
+        return None
+    raw = url.split('///', 1)[-1]
+    p = Path(raw)
+    if not p.is_absolute():
+        p = Path(__file__).resolve().parents[3] / p
+    return p if p.is_file() else None
+
+
+@lru_cache(maxsize=1)
+def _db_catalog_brands(revision, db_path_str):
+    import sqlite3
+    if not db_path_str:
+        return frozenset()
+    try:
+        conn = sqlite3.connect(f'file:{db_path_str}?mode=ro', uri=True)
+        names = [row[0] for row in conn.execute('SELECT name FROM brands').fetchall() if row and row[0]]
+        conn.close()
+    except Exception:
+        return frozenset()
+    result = set()
+    for name in names:
+        cleaned = re.sub(r'\s*\([^)]*\)\s*', ' ', str(name)).strip()
+        if not cleaned or 'chưa xác định' in cleaned.casefold():
+            continue
+        result.add(canonical_brand(cleaned).casefold())
+        result.add(cleaned.casefold())
+    return frozenset(result)
+
+
+def is_db_catalog_brand(brand) -> bool:
+    """Return True when the brand is registered in the dynamic database brands catalog."""
+    if not brand:
+        return False
+    db_path = _resolve_sqlite_db_path()
+    revision = (db_path.stat().st_mtime_ns, db_path.stat().st_size) if db_path else (0, 0)
+    catalog_brands = _db_catalog_brands(revision, str(db_path) if db_path else '')
+    canon = canonical_brand(brand)
+    return canon.casefold() in catalog_brands or str(brand).strip().casefold() in catalog_brands
+
+
 def is_generic_code(c: str) -> bool:
     cl = re.sub(r'[\s_-]+', '', str(c or '')).upper()
     if cl in GENERIC_DESIGNATIONS:
@@ -78,7 +122,7 @@ def is_generic_code(c: str) -> bool:
     return False
 
 
-def match_device(device, rows, *, candidate_limit=30):
+def match_device(device, rows, *, candidate_limit=30, price_options=None):
     device = dict(device)
     source_spec = str(device.get('spec') or '')
     for field, pattern in [('poles', r'(?<!\w)([1-4])\s*P\b'),
@@ -235,14 +279,19 @@ def match_device(device, rows, *, candidate_limit=30):
         )
         if category == 'CT' and not residual and not ct_ratio_verified:
             automatic = False
-        matches.append((row, automatic))
-    matches.sort(key=lambda match: (not isinstance(match[0].get('price'), (int, float)) or match[0]['price'] <= 0,
-                                    match[0].get('price') if isinstance(match[0].get('price'), (int, float)) else float('inf'),
-                                    match[0]['id']))
-    matched = (len(matches)==1 and bool(matches[0][1])) or (bool(matches) and bool(matches[0][1]) and bool(exact))
-    options = load_price_options()
+        matches.append((row, automatic, exact))
+    matches.sort(key=lambda match: (
+        not bool(match[0].get('equipment_catalog_id') or match[0].get('has_cad') or match[0].get('cad_price_option_id')),
+        not is_db_catalog_brand(match[0].get('brand')),
+        match[0].get('source_kind') != 'supplier_pricebook',
+        not isinstance(match[0].get('price'), (int, float)) or match[0]['price'] <= 0,
+        match[0].get('price') if isinstance(match[0].get('price'), (int, float)) else float('inf'),
+        match[0]['id'],
+    ))
+    matched = bool(matches and matches[0][1] and (len(matches) == 1 or matches[0][2]))
+    options = load_price_options() if price_options is None else price_options
     choices = []
-    for row, auto in matches[:candidate_limit]:
+    for row, auto, exact in matches[:candidate_limit]:
         choices.append({'price_row_id':public_id(row), 'catalog_id':public_id(row),
                         'sku':row.get('sku') or row['item_name'], 'name':row['item_name'],
                         'brand':row['brand'], 'price':row['price'], 'price_source':'published_pricebook',
@@ -267,6 +316,33 @@ def link_devices(devices, rows=None):
     rows = published_rows() if rows is None else rows
     for device in devices:
         data = device if isinstance(device,dict) else device.model_dump()
+        panel_match = data.get('pricebook_match') or {}
+        if panel_match.get('scope') == 'panel_pricebook':
+            # Revalidate the exact selection against today's price. An empty line
+            # in the takeoff must also stay empty when the quotation is refreshed.
+            choice = data.get('selected_product') or {}
+            from app.services.ai.panel_pricebook_selection import CATEGORIES
+            kind = str(data.get('category') or '').upper()
+            trial = {**data, 'category': CATEGORIES.get(kind, kind), 'detected_brand': '',
+                     'selection_source': 'user_selected'}
+            verified = None
+            if choice.get('price_row_id') and choice.get('sku') == data.get('part_number'):
+                matches = match_device(trial, rows)['candidates']
+                verified = next((r for r in matches if r['price_row_id'] == choice['price_row_id']
+                                 and canonical_brand(r['brand']) == canonical_brand(panel_match.get('brand'))), None)
+            code = verified['sku'] if verified else ''
+            updates = dict(brand=panel_match.get('brand') or '', sku=code, part_number=code, selected_product=verified,
+                           pricebook_match={**panel_match, 'status': 'matched' if verified else 'needs_selection',
+                                            'row': verified, 'price_row_id': verified['price_row_id'] if verified else None})
+            for key, value in updates.items():
+                if isinstance(device, dict):
+                    device[key] = value
+                else:
+                    setattr(device, key, value)
+            link_devices(data.get('accompanying_accessories') or [], rows)
+            if not isinstance(device, dict):
+                device.accompanying_accessories = data.get('accompanying_accessories')
+            continue
         match = match_device(data, rows)
         grouped = dict(data.get('catalog_candidates') or {})
         for choice in match['candidates']:

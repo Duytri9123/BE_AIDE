@@ -168,7 +168,7 @@ def classify_motor_starter_type(identity: str) -> str | None:
         return None
     if re.search(r'\b(?:Y[-/]?\s*Δ|Y[-/]?\s*D|STAR[-_\s]*DELTA|SAO\s*[-–]?\s*TAM\s*GIÁC)\b', identity, re.I):
         return 'STAR_DELTA'
-    if re.search(r'\b(?:REV|REVERSING|F[-_/]?R|FORWARD[-_\s]*REVERSE|ĐẢO\s*CHIỀU)\b', identity, re.I):
+    if re.search(r'\b(?:REV|REVERSING|FWD[-_/]?REV|F/R|FORWARD[-_\s]*REVERSE|ĐẢO\s*CHIỀU)\b', identity, re.I):
         return 'REVERSING'
     if re.search(r'\b(?:SOFT[-_\s]*STARTER|KĐ\s*MỀM|KHỞI\s*ĐỘNG\s*MỀM|\bSS\b)\b', identity, re.I):
         return 'SOFT_STARTER'
@@ -331,6 +331,14 @@ PANEL_CONTROL_ROLES = {'CONTROL_PROTECTION', 'PHASE_RELAY', 'ALTERNATING_RELAY'}
 def _control_roles(row):
     group = _norm_cat_group(row.get('category'))
     label = plain(' '.join(str(row.get(k) or '') for k in ('category', 'name', 'spec', 'tag')).replace('_', ' '))
+    if group not in {'CONTROL_PROTECTION', 'BREAKER', 'FUSE', 'FUSE_HOLDER', 'SELECTOR', 'ALTERNATING_RELAY',
+                     'PHASE_RELAY', 'TIMER', 'RELAY', 'PLC', 'CONTROLLER', 'INDICATOR', 'PUSH_BUTTON'}:
+        if re.search(r'\b(?:nut nhan|nut an|push\s*button)\b', label):
+            group = 'PUSH_BUTTON'
+        elif re.search(r'\b(?:den bao|pilot\s*light|indicator)\b', label):
+            group = 'INDICATOR'
+        elif re.search(r'\b(?:mcb|mccb|aptomat)\b', label):
+            group = 'BREAKER'
     if group == 'CONTROL_PROTECTION' or (
         group in {'BREAKER', 'FUSE', 'FUSE_HOLDER'} and re.search(r'dieu khien|control|\bdk\b', label)
     ):
@@ -351,6 +359,8 @@ def _control_roles(row):
             roles.add('RUN')
         if re.search(r'\b(?:trip|fault|loi|su co|qua tai)\b', label):
             roles.add('TRIP')
+        if not roles and str(row.get('quantity')).isdigit() and int(row['quantity']) >= 2:
+            roles.update({'RUN', 'TRIP'})
         return roles
     if group == 'PUSH_BUTTON':
         roles = set()
@@ -892,17 +902,26 @@ def enrich_motor_starters(devices):
                 *_observed_control_components(),
             ]
 
-        # A DOL symbol may describe the same contactor/overload already itemized on its branch.
+        # A DOL symbol may describe the same contactor/overload/breaker already itemized on its branch.
         if assembly_type == 'DOL':
             def power_role(part):
                 cat = str(part.get('category') or '').upper()
-                return 'OVERLOAD' if cat in {'THERMAL_RELAY', 'OVERLOAD_PROTECTION', 'OVERLOAD_RELAY'} else cat
+                pname = plain(f"{cat} {part.get('name') or ''}")
+                if cat in {'THERMAL_RELAY', 'OVERLOAD_PROTECTION', 'OVERLOAD_RELAY'} or re.search(r'\b(?:r[oơ]\s*le\s*nhiet|relay\s*nhiet|overload)\b', pname):
+                    return 'OVERLOAD'
+                if cat == 'CONTACTOR' or re.search(r'\b(?:contactor|khoi\s*dong\s*tu)\b', pname):
+                    return 'CONTACTOR'
+                if cat in {'MCB', 'MCCB', 'ACB', 'MPCB', 'RCBO', 'RCCB', 'BREAKER'} or re.search(r'\b(?:mccb|mcb|aptomat)\b', pname):
+                    return 'BREAKER'
+                return cat
 
             branch_load = str(device.get('connected_load') or '').casefold().strip()
             standalone = {power_role(row) for row in devices if row is not device and panel_key(row) == panel_key(device)
                           and branch_load and str(row.get('connected_load') or '').casefold().strip() == branch_load}
+            if upstream:
+                standalone.add('BREAKER')
             observed_power = {power_role(part) for part in components if part.get('basis') == 'ai_observed'}
-            components = [part for part in components if power_role(part) not in {'CONTACTOR', 'OVERLOAD'} or
+            components = [part for part in components if power_role(part) not in {'CONTACTOR', 'OVERLOAD', 'BREAKER'} or
                           (power_role(part) not in standalone and
                            (part.get('basis') != 'assembly_function' or power_role(part) not in observed_power))]
 

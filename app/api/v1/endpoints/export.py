@@ -66,6 +66,7 @@ class MatchQuotationRequest(BaseModel):
     default_brand: Optional[str] = None
     devices: Optional[List[dict]] = None
     preserve_rows: bool = False
+    panel_pricebook: bool = False
 
 
 class AssemblyAccessoryOptionsRequest(BaseModel):
@@ -145,11 +146,15 @@ async def match_quotation(
             if latest_iter and latest_iter.ai_parsed_devices:
                 devices = latest_iter.ai_parsed_devices
 
-    if payload.preserve_rows:
+    if payload.preserve_rows or payload.panel_pricebook:
         owned = await db.scalar(select(Project.id).where(
             Project.id == payload.project_id, Project.user_id == current_user.id))
         if owned is None:
             raise HTTPException(status_code=404, detail="Không tìm thấy dự án")
+        if payload.panel_pricebook:
+            from app.services.ai.panel_pricebook_selection import panel_pricebook_selections
+            items = await asyncio.to_thread(panel_pricebook_selections, devices, payload.default_brand)
+            return {"items": items}
         from app.services.ai.compatible_brand_selection import research_brand_replacements
         items, changed = await research_brand_replacements(devices, payload.default_brand, db)
         return {"items": items, "changed_count": changed}

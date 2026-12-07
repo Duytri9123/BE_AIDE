@@ -274,4 +274,28 @@
       }
     });
   }
+
+  const headersEditor = panel.querySelector('[data-custom-headers-editor]');
+  if (headersEditor) {
+    const list = headersEditor.querySelector('[data-headers-list]');
+    const addBtn = headersEditor.querySelector('[data-add-header-row]');
+    addBtn?.addEventListener('click', () => {
+      if (!list) return;
+      const row = document.createElement('div');
+      row.className = 'custom-header-row';
+      row.setAttribute('data-header-row', '');
+      row.innerHTML = `
+        <input type="text" class="form-control form-control-sm custom-header-key" name="header_name" maxlength="128" placeholder="Tên header (vd: HTTP-Referer)" aria-label="Tên header">
+        <input type="text" class="form-control form-control-sm custom-header-val" name="header_value" maxlength="500" placeholder="Giá trị header" aria-label="Giá trị header">
+        <button type="button" class="btn btn-sm btn-icon-only btn-icon-danger" data-remove-header-row title="Xóa header" aria-label="Xóa header"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button>
+      `;
+      list.appendChild(row);
+      row.querySelector('input[name="header_name"]')?.focus();
+    });
+    headersEditor.addEventListener('click', event => {
+      const removeBtn = event.target.closest('[data-remove-header-row]');
+      if (!removeBtn) return;
+      removeBtn.closest('[data-header-row]')?.remove();
+    });
+  }
 })();

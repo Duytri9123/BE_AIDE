@@ -123,15 +123,13 @@ DEFAULT_PROVIDERS = [
         "slug": "openrouter",
         "api_type": "openai_compatible",
         "base_url": "https://openrouter.ai/api/v1",
-        "description": "Cổng kết nối đa mô hình: Gemini 4/3.8, Claude 5.5, GPT-6.2, DeepSeek, Llama",
+        "learn_more_url": "https://openrouter.ai/keys",
+        "description": "Free tier: 27+ free models, không cần thẻ tín dụng, 200 req/ngày. Sau 0 credit: 1.000 req/ngày.",
         "icon": "/admin/static/providers/openrouter.png",
         "is_active": True,
         "sort_order": 5,
         "models": [
-            {"model_key": "google/gemini-3.8-flash", "label": "Gemini 3.8 Flash (qua OpenRouter)", "sort_order": 1},
-            {"model_key": "anthropic/claude-sonnet-5-5", "label": "Claude Sonnet 5.5 (qua OpenRouter)", "sort_order": 2},
-            {"model_key": "openai/gpt-6.2-sol", "label": "GPT-6.2 Sol (qua OpenRouter)", "sort_order": 3},
-            {"model_key": "deepseek/deepseek-chat", "label": "DeepSeek-V3 (qua OpenRouter)", "sort_order": 4},
+            {"model_key": "stealth/tinsel-alpha", "label": "Tinsel Alpha (Free · Vision 1M)", "sort_order": 1},
         ]
     },
     {

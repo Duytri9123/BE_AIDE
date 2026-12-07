@@ -278,11 +278,18 @@ class ConnectionPoolService:
         # The caller must not override the model selected for a BE connection.
         call_kwargs.pop("model", None)
         if getattr(call_fn, "__name__", "") == "analyze_image" and len(connections) > 1:
-            from app.services.ai.model_capabilities import can_read_image, classify_model_capability
+            from app.services.ai.model_capabilities import (
+                can_read_image, classify_model_capability, load_selected_model_capabilities,
+            )
+
+            async with _get_db_lock(db):
+                selected_capabilities = await load_selected_model_capabilities(db, connections)
 
             def _is_img_conn(conn: AiConnection) -> bool:
                 m = (conn.selected_model or "").strip()
-                return bool(m) and can_read_image(classify_model_capability(conn.provider, m))
+                return bool(m) and can_read_image(classify_model_capability(
+                    conn.provider, m, configured=selected_capabilities.get((conn.provider, m)),
+                ))
 
             img_conns = [c for c in connections if _is_img_conn(c)]
             if img_conns:

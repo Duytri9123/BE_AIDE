@@ -94,16 +94,22 @@ async def complete_evidence(image, image_path, devices, audited, call_image, *, 
         with tempfile.TemporaryDirectory(prefix='aide_evidence_detail_') as folder:
             read_path = image_path
             region_boxes=[(r.get('source_region') or {}).get('box_2d') for r in missing]
+            is_wire_band = any((r.get('source_region') or {}).get('wire_band') for r in missing)
             source_window=None
-            if attempt==0 and region_boxes and all(b and b==region_boxes[0] for b in region_boxes):
+            if attempt==0 and not is_wire_band and region_boxes and all(b and b==region_boxes[0] for b in region_boxes):
                 from app.schemas.ai import ExtractedDeviceSchema
                 try:
                     source_window=ExtractedDeviceSchema.normalize_evidence_box(region_boxes[0])
                 except (ValueError,TypeError,OverflowError):
                     source_window=None
                 if source_window:
-                    source_window=[max(0,source_window[0]-50),max(0,source_window[1]-40),
-                                   min(1000,source_window[2]+50),min(1000,source_window[3]+40)]
+                    # Keep connected vertical/horizontal panel context so devices in one
+                    # sub-region can still trace wires to incomer or load labels in another.
+                    if (source_window[2] - source_window[0]) < 550 or (source_window[3] - source_window[1]) < 550:
+                        source_window = None
+                    else:
+                        source_window=[max(0,source_window[0]-80),max(0,source_window[1]-60),
+                                       min(1000,source_window[2]+80),min(1000,source_window[3]+60)]
             anchors = [(boxes.get(r['device_id']) or {}).get('symbol_box_2d') for r in missing]
             anchored_parts = all(
                 (not devices[int(r['device_id'])].connected_load or (boxes.get(r['device_id']) or {}).get('load_box_2d'))

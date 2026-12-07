@@ -71,7 +71,7 @@ async def audit_device_previews(image, call_image, devices, payload, *, concurre
     semaphore = asyncio.Semaphore(max(3, min(concurrency, 6)))
     retryable_batches = []
 
-    async def audit_batch(batch, *, retry=False):
+    async def audit_batch(batch, *, retry=False, batch_index=0, total_batches=1):
         async with semaphore:
             row_h = 560
             sheet = Image.new('RGB', (1600, row_h*len(batch)), 'white')
@@ -150,6 +150,7 @@ async def audit_device_previews(image, call_image, devices, payload, *, concurre
                 path = handle.name
             try:
                 sheet.save(path)
+                batch_detail = f'Nhóm {batch_index + 1}/{total_batches}' if total_batches > 1 else ''
                 raw = await run_step('Đang đối chiếu ảnh và dây nối: ' + ', '.join(str(r['tag'] or r['name']) for r in requests), call_image(path,
                     'Kiểm ảnh xuất (trái) với ảnh nguồn khung đỏ & ngữ cảnh dây (phải). '
                     'Mỗi PART theo vai trò trong exported_parts: SYMBOL/LABELED_BLOCK chứa ký hiệu/ô thật; RATING chứa định mức; TAG chứa mã lộ; LOAD/CONTEXT chứa nhãn tải & dây nối; MATERIAL_NOTE là ghi chú vật tư có số lượng. '
@@ -157,7 +158,7 @@ async def audit_device_previews(image, call_image, devices, payload, *, concurre
                     'Sơ đồ một sợi cho phép 1 ký hiệu đại diện thiết bị 2P/3P/4P và chữ/dây chồng lấn như nguồn (source_overlap=true, identity_unambiguous=true nếu đọc rõ đúng nhánh). '
                     'Với tag: kiểm đúng mã lộ (không cần tên tải nếu có ảnh LOAD riêng); với tải: load_matches & relationship_verified=true khi thấy nhãn và lần được dây; với shared_label=true: kiểm tiêu đề chung và quan hệ nhóm. '
                     'Trả JSON {"checks":[{"device_id":"0","matches":true,"symbol_complete":true,"label_complete":true,"note_complete":true,"note_matches":true,"quantity_matches":true,"unsupported_claims":[],"isolated":true,"source_overlap":false,"identity_unambiguous":true,"shared_label_matches":true,"tag_matches":true,"load_matches":true,"relationship_verified":true,"observed":"nhãn/hình thực thấy","reason":"lỗi cụ thể nếu có"}]}.\n'
-                    + json.dumps(requests, ensure_ascii=False)))
+                    + json.dumps(requests, ensure_ascii=False)), detail=batch_detail)
                 blocks = ResponseParserService.extract_json_blocks(raw)
                 checks = next((b['checks'] for b in blocks if isinstance(b, dict) and isinstance(b.get('checks'), list)), [])
                 for identity in batch:
@@ -203,7 +204,9 @@ async def audit_device_previews(image, call_image, devices, payload, *, concurre
                 os.remove(path)
 
     batch_size=max(1,min(8,int(batch_size)))
-    tasks=[asyncio.create_task(audit_batch(identities[start:start+batch_size])) for start in range(0,len(identities),batch_size)]
+    batches = [identities[start:start+batch_size] for start in range(0, len(identities), batch_size)]
+    total_batches = len(batches)
+    tasks=[asyncio.create_task(audit_batch(b, batch_index=i, total_batches=total_batches)) for i, b in enumerate(batches)]
     try:
         await asyncio.gather(*tasks)
     except BaseException:
@@ -213,7 +216,7 @@ async def audit_device_previews(image, call_image, devices, payload, *, concurre
     if 0<len(retryable_batches)<=2:
         # Recover an isolated network interruption once, after sibling checks
         # finish. Never rerun successful batches or start waves during an outage.
-        for batch in retryable_batches:
-            await audit_batch(batch,retry=True)
+        for i, batch in enumerate(retryable_batches):
+            await audit_batch(batch, retry=True, batch_index=i, total_batches=len(retryable_batches))
     return {'boxes': list(rows.values()),
             'processing_interrupted':any(row.get('processing_interrupted') for row in rows.values())}

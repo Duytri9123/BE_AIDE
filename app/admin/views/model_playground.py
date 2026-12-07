@@ -19,6 +19,7 @@ from app.models.ai_provider import AiProvider
 from app.models.ai_provider_model import AiProviderModel
 from app.models.system_setting import SystemSetting
 from app.services.ai.connection_pool import call_connection_request
+from app.services.ai.model_capabilities import can_read_image, classify_model_capability
 from app.services.ai.vision_analyzer import VisionAnalyzerService
 
 
@@ -98,24 +99,36 @@ async def playground_connections(db):
     )).all()
     providers = {row.provider for row in rows}
     catalog = (await db.execute(
-        select(AiProviderModel.provider_id, AiProviderModel.model_key, AiProviderModel.is_active)
+        select(
+            AiProviderModel.provider_id, AiProviderModel.model_key, AiProviderModel.is_active,
+            AiProviderModel.label, AiProviderModel.input_capability,
+        )
         .where(AiProviderModel.provider_id.in_(providers))
         .order_by(AiProviderModel.sort_order, AiProviderModel.id)
     )).all()
     options = {}
     for row in catalog:
-        options.setdefault(row.provider_id, {})[row.model_key] = row.is_active
+        options.setdefault(row.provider_id, {})[row.model_key] = row
     connections = []
     for row in rows:
-        statuses = options.get(row.provider, {})
-        models = [name for name, active in statuses.items() if active]
-        if row.selected_model and statuses.get(row.selected_model, True) and row.selected_model not in models:
+        registered = options.get(row.provider, {})
+        models = [name for name, entry in registered.items() if entry.is_active]
+        if row.selected_model and row.selected_model not in registered:
             models.insert(0, row.selected_model)
         if models:
+            image_models = []
+            for name in models:
+                entry = registered.get(name)
+                capability = classify_model_capability(
+                    row.provider, name, entry.label if entry else "",
+                    configured=entry.input_capability if entry else None,
+                )
+                if can_read_image(capability):
+                    image_models.append(name)
             connections.append({
                 "id": str(row.id), "name": row.name, "provider": row.provider,
                 "provider_name": row.provider_name, "provider_icon": row.provider_icon,
-                "models": models, "default_model": row.selected_model,
+                "models": models, "default_model": row.selected_model, "image_models": image_models,
             })
     return connections
 

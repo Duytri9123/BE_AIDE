@@ -739,8 +739,12 @@ async def extract_confirmed_panels(db, project_id, panels, message, *, input_con
                     elif isinstance(region.get("candidate_region"), dict) and any(
                         region["candidate_region"].get(k) for k in ("symbol_box_2d", "text_box_2d", "tag_box_2d", "load_box_2d")
                     ):
-                        # Giữ ảnh cắt vùng đề xuất để người dùng đối chiếu khi chưa verify đủ 100% nhãn/ký hiệu
-                        device.evidence_images = device_preview(image, region["candidate_region"], tight=True)
+                        # Giữ ảnh cắt vùng đề xuất kèm ngữ cảnh rộng hơn khi chưa verify đủ 100% nhãn/ký hiệu
+                        candidate_reg = {
+                            **region["candidate_region"],
+                            **({"geometry_source": region["geometry_source"]} if region.get("geometry_source") else {}),
+                        }
+                        device.evidence_images = device_preview(image, candidate_reg, tight=False)
                     device.evidence_image = next((i["evidence_image"] for i in (device.evidence_images or [])), None)
                 for device_index, (device, row) in enumerate(zip(devices, original)):
                     region = device.evidence_region or {}
@@ -871,13 +875,7 @@ async def extract_confirmed_panels(db, project_id, panels, message, *, input_con
                 row['source_observations'] = {**(row.get('source_observations') or {}),
                     'analysis_review': {'status': 'needs_review', 'reason': 'Chưa hoàn tất phân tích chức năng và quan hệ mạch.'}}
     result = expand_motor_starters_to_devices(result)
-    # Danh mục các hãng chính hãng có trong catalog / hệ thống báo giá của người dùng
-    SYSTEM_CATALOG_BRANDS = {
-        'ls', 'ls electric', 'schneider', 'schneider electric', 'chint', 'abb',
-        'mitsubishi', 'mitsubishi electric', 'shihlin', 'emic', 'mikro',
-        'panasonic', 'selec', 'samwha', 'hyundai', 'hager', 'siemens',
-        'idec', 'smartgen', 'risesun', 'nuintek', 'robot'
-    }
+    from app.services.ai.takeoff_pricebook import is_db_catalog_brand
 
     # 1. Chỉ áp dụng quy tắc người dùng đã chốt hoặc suy luận từ thiết bị đo được thực tế trên bản vẽ (không bịa spec cứng khi thiếu):
     for row in result:
@@ -936,8 +934,7 @@ async def extract_confirmed_panels(db, project_id, panels, message, *, input_con
                         if not row.get('brand'):
                             row['brand'] = first_brand
                             # Chỉ đánh dấu brand_is_candidate nếu hãng thực sự nằm ngoài catalog hệ thống
-                            brand_norm = first_brand.lower().strip()
-                            if brand_norm not in SYSTEM_CATALOG_BRANDS:
+                            if not is_db_catalog_brand(first_brand):
                                 row['brand_is_candidate'] = True
 
     # Phân nhóm mạch logic chuẩn xác (Logic mạch sơ đồ nguyên lý SLD):

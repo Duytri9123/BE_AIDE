@@ -17,7 +17,13 @@ import httpx
 
 from app.core.config import settings
 from app.services.cache_service import cache_service
-from app.services.ai.vision_analyzer import antigravity_thinking_config, normalize_antigravity_model
+from app.services.ai.vision_analyzer import (
+    _load_json_system_setting,
+    _resolve_provider_info,
+    _resolve_top_active_model,
+    antigravity_thinking_config,
+    resolve_antigravity_model,
+)
 from app.services.ai.token_refresh_service import TokenRefreshService
 
 logger = logging.getLogger(__name__)
@@ -187,7 +193,10 @@ class WebSearchService:
         else:
             active_token = clean_token
         auth_header = active_token if active_token.lower().startswith("bearer ") else f"Bearer {active_token}"
-        target_model = normalize_antigravity_model(model or "gemini-4-hydrogen-sonar")
+        raw_model = (model or await _resolve_top_active_model("antigravity") or "").strip()
+        if not raw_model:
+            raise Exception("Chưa cấu hình model hoạt động cho Antigravity trong Admin.")
+        target_model = await resolve_antigravity_model(raw_model)
         pid = project_id or "aicode-consumers"
 
         url = "https://daily-cloudcode-pa.googleapis.com/v1internal:generateContent"
@@ -198,11 +207,13 @@ class WebSearchService:
             "x-request-source": "local",
         }
 
+        thinking_overrides = await _load_json_system_setting("ai_model_thinking_configs")
+        thinking_cfg = antigravity_thinking_config(raw_model, overrides=thinking_overrides)
         generation_config: Dict[str, Any] = {
             "maxOutputTokens": 4096,
-            "thinkingConfig": antigravity_thinking_config(model or target_model),
+            "thinkingConfig": thinking_cfg,
         }
-        if not re.search(r"gemini-3\.8|gemini-4-", target_model, re.I):
+        if "thinkingLevel" not in thinking_cfg:
             generation_config["temperature"] = 1.0
 
         payload = {
@@ -323,7 +334,9 @@ class WebSearchService:
         Tool: google_search
         """
         clean_key = api_key.strip()
-        target_model = (model or "gemini-3.8-flash").strip()
+        target_model = (model or await _resolve_top_active_model("google") or "").strip()
+        if not target_model:
+            raise Exception("Chưa cấu hình model hoạt động cho Google Gemini trong Admin.")
         if target_model.startswith("ag/"):
             target_model = target_model[3:]
         target_model = re.sub(r"-(tiered\(.*?\)|high|medium|low)", "", target_model)
@@ -394,8 +407,11 @@ class WebSearchService:
         base_url: Optional[str] = None
     ) -> Dict[str, Any]:
         """Gọi OpenAI với tool web_search để lấy câu trả lời và trích dẫn."""
-        target_model = model or "gpt-6.2-sol"
-        target_base = (base_url or "https://api.openai.com/v1").rstrip("/")
+        target_model = (model or await _resolve_top_active_model("openai") or "").strip()
+        if not target_model:
+            raise Exception("Chưa cấu hình model hoạt động cho OpenAI trong Admin.")
+        _, db_base_url = await _resolve_provider_info("openai")
+        target_base = (base_url or db_base_url or settings.AI_COMPATIBLE_DEFAULT_BASE_URL).rstrip("/")
         url = f"{target_base}/chat/completions"
         headers = {
             "Authorization": f"Bearer {api_key.strip()}",

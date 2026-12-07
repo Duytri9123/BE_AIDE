@@ -6,11 +6,13 @@ import httpx
 from fastapi import HTTPException
 from sqlalchemy import select
 
+from app.core.config import settings
 from app.models.ai_connection import AiConnection
 from app.models.ai_provider import AiProvider
 from app.models.ai_provider_model import AiProviderModel
+from app.services.ai.openrouter_direct import get_openrouter_headers, is_openrouter_endpoint, normalize_openrouter_model
 from app.services.ai.token_refresh_service import TokenRefreshService
-from app.services.ai.vision_analyzer import normalize_antigravity_model
+from app.services.ai.vision_analyzer import resolve_antigravity_model
 
 MODEL_CACHE = {}
 SUPPORTED_TYPES = {'openai_compatible', 'anthropic', 'google_gemini', 'antigravity_engine'}
@@ -82,11 +84,12 @@ async def discover_models(provider, connection):
             options = [model_option(model_id, row.get('displayName') or row.get('modelDisplayName') or model_id)
                 for model_id, row in models.items()
                 if not re.search(r'^(?:chat_|tab_)|image|tiered$|-disabled$', model_id, re.I)
-                and re.search(r'^(?:gemini-4-(?:hydrogen|carbon|neon)|claude-(?:opus|sonnet)-5-5)', model_id, re.I)
                 and not row.get('deprecated')]
             return sorted(options, key=model_recency, reverse=True)
     else:
         url = f'{base}/models'
+        if provider.id == 'openrouter' or is_openrouter_endpoint(base):
+            headers = {**(await get_openrouter_headers()), **headers}
     items = []
     params = {}
     async with httpx.AsyncClient(timeout=None, follow_redirects=False) as client:
@@ -140,13 +143,13 @@ async def native_request(provider, connection, model, payload, stream):
     """Choose the destination from trusted server metadata, never a caller URL."""
     kind = protocol(provider)
     key = connection.api_key.strip()
-    base = (provider.base_url or 'https://api.openai.com/v1').rstrip('/')
+    base = (provider.base_url or settings.AI_COMPATIBLE_DEFAULT_BASE_URL).rstrip('/')
     headers = {'Content-Type': 'application/json'}
     body = dict(payload)
     if kind == 'antigravity':
         key = await TokenRefreshService.get_active_token(key)
         # Preserve the selected model family while mapping thinking-effort aliases to the live native ID.
-        body['model'] = normalize_antigravity_model(model)
+        body['model'] = await resolve_antigravity_model(model)
         body['project'] = await TokenRefreshService.get_project_id(key)
         url = 'https://daily-cloudcode-pa.googleapis.com/v1internal:' + (
             'streamGenerateContent?alt=sse' if stream else 'generateContent')
@@ -162,8 +165,13 @@ async def native_request(provider, connection, model, payload, stream):
         body.update(model=model, stream=stream)
     else:
         url = f'{base}/chat/completions'
+        if provider.id == 'openrouter' or is_openrouter_endpoint(base):
+            headers.update(await get_openrouter_headers())
+            req_model = normalize_openrouter_model(model)
+        else:
+            req_model = model
         headers['Authorization'] = f'Bearer {key.removeprefix("Bearer ")}'
-        body.update(model=model, stream=stream)
+        body.update(model=req_model, stream=stream)
         for message in body.get('messages', []):
             if message.get('role') == 'developer':
                 message['role'] = 'system'

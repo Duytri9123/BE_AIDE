@@ -366,8 +366,8 @@ class MultiAgentOrchestrator:
             device['catalog_price'] = None
             device['catalog_candidates'] = []
             device['catalog_selection_status'] = 'deferred_until_design'
-        from app.services.ai.takeoff_pricebook import link_devices
-        link_devices(state.devices)
+        from app.services.ai.panel_pricebook_selection import apply_panel_pricebook
+        await asyncio.to_thread(apply_panel_pricebook, state.devices)
         for device in state.devices:
             device['catalog_selection_status'] = device['pricebook_match']['status']
             device['catalog_matched'] = device['pricebook_match']['status'] == 'matched'

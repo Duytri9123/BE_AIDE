@@ -548,6 +548,125 @@
     renderSubCharts(usage.recent);
   }
 
+  function formatInlineMarkdown(escapedText) {
+    const codeSlots = [];
+    let out = escapedText.replace(/`([^`\n]+)`/g, (_, code) => {
+      const idx = codeSlots.length;
+      codeSlots.push(`<code class="pg-md-code">${code}</code>`);
+      return `\u0000CODE${idx}\u0000`;
+    });
+    out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, label, url) =>
+      `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`
+    );
+    out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    out = out.replace(/__([^_]+)__/g, '<strong>$1</strong>');
+    out = out.replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,!?:;]|$)/g, '$1<em>$2</em>');
+    return out.replace(/\u0000CODE(\d+)\u0000/g, (_, idx) => codeSlots[Number(idx)] || '');
+  }
+
+  function renderChatMarkdown(rawText) {
+    const source = String(rawText || '').replace(/\r\n?/g, '\n').trim();
+    if (!source) return '';
+    const blockSlots = [];
+    const withPlaceholders = source.replace(/```([a-zA-Z0-9_+-]*)\n([\s\S]*?)```/g, (_, lang, code) => {
+      const idx = blockSlots.length;
+      const langBadge = lang ? `<div class="pg-md-lang">${escapeSvg(lang)}</div>` : '';
+      blockSlots.push(`<pre class="pg-md-pre">${langBadge}<code>${escapeSvg(code.replace(/\n$/, ''))}</code></pre>`);
+      return `\n\u0000BLOCK${idx}\u0000\n`;
+    });
+
+    const lines = escapeSvg(withPlaceholders).split('\n');
+    const html = [];
+    let i = 0;
+
+    const isTableSep = line => /^\s*\|?(?:\s*:?-+:?\s*\|)+\s*:?-+:?\s*\|?\s*$/.test(line);
+    const splitCells = line => line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
+
+    while (i < lines.length) {
+      const line = lines[i];
+      const trimmed = line.trim();
+      if (!trimmed) { i++; continue; }
+
+      const blockMatch = trimmed.match(/^\u0000BLOCK(\d+)\u0000$/);
+      if (blockMatch) {
+        html.push(blockSlots[Number(blockMatch[1])] || '');
+        i++;
+        continue;
+      }
+
+      if (/^#{1,4}\s+/.test(trimmed)) {
+        const text = trimmed.replace(/^#{1,4}\s+/, '');
+        html.push(`<h4 class="pg-md-h">${formatInlineMarkdown(text)}</h4>`);
+        i++;
+        continue;
+      }
+
+      if (/^[-*_]{3,}$/.test(trimmed)) {
+        html.push('<hr class="pg-md-hr">');
+        i++;
+        continue;
+      }
+
+      if (trimmed.includes('|') && i + 1 < lines.length && isTableSep(lines[i + 1])) {
+        const headers = splitCells(trimmed);
+        i += 2;
+        const rows = [];
+        while (i < lines.length && lines[i].trim().includes('|') && lines[i].trim() !== '') {
+          rows.push(splitCells(lines[i]));
+          i++;
+        }
+        const ths = headers.map(h => `<th>${formatInlineMarkdown(h)}</th>`).join('');
+        const trs = rows.map(r => `<tr>${headers.map((_, idx) => `<td>${formatInlineMarkdown(r[idx] ?? '')}</td>`).join('')}</tr>`).join('');
+        html.push(`<div class="pg-md-table-wrap"><table class="pg-md-table"><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table></div>`);
+        continue;
+      }
+
+      if (/^&gt;\s?/.test(trimmed)) {
+        const quoteLines = [];
+        while (i < lines.length && /^&gt;\s?/.test(lines[i].trim())) {
+          quoteLines.push(formatInlineMarkdown(lines[i].trim().replace(/^&gt;\s?/, '')));
+          i++;
+        }
+        html.push(`<blockquote class="pg-md-quote">${quoteLines.join('<br>')}</blockquote>`);
+        continue;
+      }
+
+      if (/^[-*+]\s+/.test(trimmed)) {
+        const items = [];
+        while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) {
+          items.push(`<li>${formatInlineMarkdown(lines[i].replace(/^\s*[-*+]\s+/, ''))}</li>`);
+          i++;
+        }
+        html.push(`<ul class="pg-md-list">${items.join('')}</ul>`);
+        continue;
+      }
+
+      if (/^\d+\.\s+/.test(trimmed)) {
+        const items = [];
+        while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
+          items.push(`<li>${formatInlineMarkdown(lines[i].replace(/^\s*\d+\.\s+/, ''))}</li>`);
+          i++;
+        }
+        html.push(`<ol class="pg-md-list">${items.join('')}</ol>`);
+        continue;
+      }
+
+      const para = [];
+      while (i < lines.length) {
+        const cur = lines[i].trim();
+        if (!cur || /^\u0000BLOCK\d+\u0000$/.test(cur) || /^#{1,4}\s+/.test(cur) || /^[-*_]{3,}$/.test(cur) ||
+            /^&gt;\s?/.test(cur) || /^[-*+]\s+/.test(cur) || /^\d+\.\s+/.test(cur) ||
+            (cur.includes('|') && i + 1 < lines.length && isTableSep(lines[i + 1]))) {
+          break;
+        }
+        para.push(formatInlineMarkdown(cur));
+        i++;
+      }
+      if (para.length) html.push(`<p>${para.join('<br>')}</p>`);
+    }
+    return html.join('');
+  }
+
   function appendMessage(role, text, modelLabel, files) {
     const row = document.createElement('div');
     row.className = 'playground-msg-row ' + (role === 'user' ? 'is-user' : 'is-assistant');
@@ -561,13 +680,13 @@
     const bubble = document.createElement('article');
     bubble.className = 'playground-bubble';
 
-    const head = document.createElement('div');
-    head.className = 'playground-bubble-head';
-    const label = document.createElement('strong');
-    label.textContent = role === 'user' ? 'Bạn' : (modelLabel || model.value);
-    head.append(label);
-
     if (role === 'assistant') {
+      const head = document.createElement('div');
+      head.className = 'playground-bubble-head';
+      const label = document.createElement('strong');
+      label.textContent = modelLabel || model.value || 'AI';
+      head.append(label);
+
       const copyBtn = document.createElement('button');
       copyBtn.type = 'button';
       copyBtn.className = 'playground-copy-btn';
@@ -581,25 +700,62 @@
         } catch {}
       });
       head.append(copyBtn);
+      bubble.append(head);
     }
 
-    bubble.append(head);
     if (Array.isArray(files) && files.length) {
       const filesWrap = document.createElement('div');
       filesWrap.className = 'chatbot-msg-files';
       for (const f of files) {
-        const tag = document.createElement('span');
-        tag.className = 'chatbot-msg-file-tag';
-        tag.innerHTML = `<i class="fa-regular fa-file" aria-hidden="true"></i><span>${escapeSvg(f.name)}</span>`;
-        filesWrap.append(tag);
+        if ((f.mime || '').startsWith('image/') && f.data_b64) {
+          const thumb = document.createElement('div');
+          thumb.className = 'chatbot-msg-img-card';
+          const img = document.createElement('img');
+          img.src = f.data_b64;
+          img.alt = f.name || 'image';
+          const cap = document.createElement('span');
+          cap.textContent = f.name || 'image';
+          cap.title = f.name || '';
+          thumb.append(img, cap);
+          filesWrap.append(thumb);
+        } else {
+          const tag = document.createElement('span');
+          tag.className = 'chatbot-msg-file-tag';
+          tag.title = f.name || '';
+          tag.innerHTML = `<i class="fa-regular fa-file-lines" aria-hidden="true"></i><span>${escapeSvg(f.name)}</span>`;
+          filesWrap.append(tag);
+        }
       }
       bubble.append(filesWrap);
     }
 
-    const content = document.createElement('p');
-    content.textContent = text;
-    bubble.append(content);
+    if (role === 'assistant') {
+      const content = document.createElement('div');
+      content.className = 'playground-md';
+      content.innerHTML = renderChatMarkdown(text);
+      bubble.append(content);
+    } else {
+      const content = document.createElement('p');
+      content.className = 'playground-user-text';
+      content.textContent = text;
+      bubble.append(content);
+    }
     row.append(avatar, bubble);
+    thread.append(row);
+    thread.scrollTop = thread.scrollHeight;
+    return row;
+  }
+
+  function appendTypingIndicator() {
+    const row = document.createElement('div');
+    row.className = 'playground-msg-row is-assistant is-typing';
+    row.innerHTML = `
+      <div class="playground-avatar"><i class="fa-solid fa-robot"></i></div>
+      <article class="playground-bubble">
+        <div class="playground-bubble-head"><strong>${escapeSvg(model.value || 'AI')}</strong></div>
+        <div class="playground-typing-dots" aria-label="Đang trả lời"><span></span><span></span><span></span></div>
+      </article>
+    `;
     thread.append(row);
     thread.scrollTop = thread.scrollHeight;
     return row;
@@ -637,8 +793,10 @@
         const opt = document.createElement('button');
         opt.type = 'button';
         const active = conn.id === connection.value && mName === model.value;
+        const readsImage = conn.image_models?.includes(mName);
+        if (readsImage) opt.setAttribute('aria-label', `${mName} · Đọc ảnh`);
         opt.className = 'chatbot-model-option' + (active ? ' is-active' : '');
-        opt.innerHTML = `<i class="fa-solid fa-wand-magic-sparkles opacity-75" aria-hidden="true"></i>
+        opt.innerHTML = `<i class="fa-${readsImage ? 'regular fa-image' : 'solid fa-wand-magic-sparkles'} opacity-75" ${readsImage ? 'title="Đọc ảnh"' : ''} aria-hidden="true"></i>
           <span class="chatbot-model-option-name font-monospace" title="${escapeSvg(mName)}">${escapeSvg(mName)}</span>
           ${active ? '<i class="fa-solid fa-check text-primary" aria-hidden="true"></i>' : ''}`;
         opt.addEventListener('click', () => {
@@ -906,6 +1064,7 @@
     const text = rawText || `Hãy xem ${filesCopy.map(f => f.name).join(', ')} và hỗ trợ tôi.`;
     chat.querySelector('.playground-empty')?.remove();
     const userBubble = appendMessage('user', text, null, filesCopy);
+    const typingRow = appendTypingIndicator();
     const turn = {role: 'user', text};
     busy = true;
     message.value = '';
@@ -926,6 +1085,7 @@
         if (analytics) renderUsage(filterByRange(latestUsage, activeRange));
       }
       if (!response.ok) throw new Error(data.error || 'Yêu cầu thất bại.');
+      typingRow.remove();
       appendMessage('assistant', data.reply);
       const historyNote = filesCopy.length ? `${text} [${filesCopy.map(f => f.name).join(', ')}]` : text;
       history.push({role: 'user', text: historyNote}, {role: 'assistant', text: data.reply.slice(0, 6000)});
@@ -933,6 +1093,7 @@
       syncActiveSession();
       status.textContent = '';
     } catch (error) {
+      typingRow.remove();
       userBubble.remove();
       pendingFiles.push(...filesCopy);
       renderAttachments();

@@ -96,10 +96,52 @@ def owns_symbol(box, ownership, slope):
     return ownership[0]<=y<ownership[1] or ownership[1]==1000 and y==1000
 
 
-def circuit_bands(image, slope):
-    """Use source wire baselines for small reads; never infer device counts."""
+def has_vertical_circuit_columns(image) -> bool:
+    """Detect whether the panel schematic routes feeders vertically into columns."""
     import cv2
     import numpy as np
+
+    canvas = image.copy()
+    canvas.thumbnail((1600, 1600))
+    w, h = canvas.size
+    if w <= 0 or h <= 0:
+        return False
+    gray = cv2.cvtColor(np.asarray(canvas.convert('RGB')), cv2.COLOR_RGB2GRAY)
+    lines = cv2.HoughLinesP(
+        cv2.Canny(gray, 50, 150), 1, np.pi / 1800, 50,
+        minLineLength=max(24, h * 0.11), maxLineGap=25,
+    )
+    if lines is None:
+        return False
+    vertical_xs = []
+    for x1, y1, x2, y2 in lines.reshape(-1, 4):
+        dy = abs(y2 - y1)
+        dx = abs(x2 - x1)
+        if dy == 0 or dx / dy > 0.12:
+            continue
+        x_mid = (x1 + x2) / 2.0 / w
+        y_mid = (y1 + y2) / 2.0 / h
+        # Ignore outer drawing border frames near left/right edges
+        if 0.08 < x_mid < 0.92 and 0.12 < y_mid < 0.88:
+            vertical_xs.append(x_mid)
+    if len(vertical_xs) < 3:
+        return False
+    clusters = []
+    for x in sorted(vertical_xs):
+        if clusters and abs(x - clusters[-1][-1]) < 0.04:
+            clusters[-1].append(x)
+        else:
+            clusters.append([x])
+    distinct = [sum(c) / len(c) for c in clusters]
+    return bool(len(distinct) >= 3 and (max(distinct) - min(distinct)) >= 0.25)
+
+
+def circuit_bands(image, slope):
+    """Use source wire baselines for small reads; never sever vertical-column feeders."""
+    import cv2
+    import numpy as np
+    if has_vertical_circuit_columns(image):
+        return []
     canvas=image.copy();canvas.thumbnail((1600,1600));w,h=canvas.size
     gray=cv2.cvtColor(np.asarray(canvas.convert('RGB')),cv2.COLOR_RGB2GRAY)
     lines=cv2.HoughLinesP(cv2.Canny(gray,50,150),1,np.pi/1800,50,
@@ -123,8 +165,8 @@ def circuit_bands(image, slope):
     while i<len(edges)-1:
         if edges[i][0]-edges[i-1][0]<30:edges.pop(i)
         else:i+=1
-    bands=[{'box_2d':[max(0,min(a[0]-a[1]*250,a[0]+a[1]*750)-10),0,
-                       min(1000,max(b[0]-b[1]*250,b[0]+b[1]*750)+10),1000],
+    bands=[{'box_2d':[max(0,min(a[0]-a[1]*250,a[0]+a[1]*750)-28),0,
+                       min(1000,max(b[0]-b[1]*250,b[0]+b[1]*750)+28),1000],
              'ownership_y':{'upper':a,'lower':b}, 'wire_band':True,'rotation_degrees':0,
              'label':'Hàng dây nguồn '+str(i+1)} for i,(a,b) in enumerate(zip(edges,edges[1:]))]
     # Keep up to three complete neighbours in a bounded-height source crop.
@@ -143,7 +185,7 @@ def circuit_bands(image, slope):
 
 
 def crop_band(image, bounds, ownership, slope):
-    """Keep the original pixel frame while hiding neighbouring sloped rows."""
+    """Keep the original pixel frame with connected overlap margin around neighbouring rows."""
     import numpy as np
     from PIL import Image
     left,top,right,bottom=bounds
@@ -152,12 +194,12 @@ def crop_band(image, bounds, ownership, slope):
         y=np.arange(top,bottom)[:,None]*1000/image.height
         x=np.arange(left,right)[None,:]*1000/image.width
         upper,lower=ownership['upper'],ownership['lower']
-        pixels[(y<upper[0]+upper[1]*(x-250)-10)|(y>lower[0]+lower[1]*(x-250)+10)]=255
+        pixels[(y<upper[0]+upper[1]*(x-250)-26)|(y>lower[0]+lower[1]*(x-250)+26)]=255
     elif ownership and slope is not None:
         y=np.arange(top,bottom)[:,None]*1000/image.height
         x=np.arange(left,right)[None,:]*1000/image.width
         projected=y-slope*(x-250)
-        pixels[(projected<ownership[0]-10)|(projected>ownership[1]+10)]=255
+        pixels[(projected<ownership[0]-26)|(projected>ownership[1]+26)]=255
     return Image.fromarray(pixels)
 
 

@@ -9,6 +9,7 @@ class AiProviderModel(Base, TimestampMixin):
     provider_id: Mapped[str] = mapped_column(String(255), ForeignKey("ai_providers.id", ondelete="CASCADE"), index=True)
     model_key: Mapped[str] = mapped_column(String(255), index=True)
     label: Mapped[str] = mapped_column(String(255))
+    input_capability: Mapped[str | None] = mapped_column(String(10), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
 

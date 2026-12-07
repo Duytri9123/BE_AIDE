@@ -1,7 +1,27 @@
+from urllib.parse import quote
+
 import httpx
 
 from app.services.ai.gemini_direct import list_gemini_models
+from app.services.ai.model_capabilities import ModelCapability, capability_from_modalities
 from app.services.ai.nous_direct import is_nous_endpoint, list_nous_models
+from app.services.ai.openrouter_direct import OPENROUTER_BASE_URL, get_openrouter_headers, is_openrouter_endpoint
+
+
+async def lookup_openrouter_model(model_key: str) -> tuple[str, ModelCapability | None] | None:
+    author, slug = (quote(part, safe="") for part in model_key.split("/", 1))
+    async with httpx.AsyncClient(timeout=5) as client:
+        try:
+            response = await client.get(f"{OPENROUTER_BASE_URL}/model/{author}/{slug}")
+            response.raise_for_status()
+            payload = response.json()
+        except (httpx.HTTPError, ValueError):
+            return None
+    row = payload.get("data") if isinstance(payload, dict) else None
+    if not isinstance(row, dict) or row.get("id") != model_key:
+        return None
+    architecture = row.get("architecture") or {}
+    return str(row.get("name") or model_key)[:255], capability_from_modalities(architecture.get("input_modalities"))
 
 
 def can_discover_provider(provider) -> bool:
@@ -22,6 +42,7 @@ async def discover_provider_models(
     *,
     api_type: str | None = None,
     base_url: str | None = None,
+    input_capabilities: dict[str, ModelCapability] | None = None,
 ) -> dict[str, str]:
     if not isinstance(provider_or_id, str):
         api_type = api_type or getattr(provider_or_id, "api_type", "")
@@ -46,6 +67,8 @@ async def discover_provider_models(
             raise ValueError("Nhập API key hợp lệ để đồng bộ model.")
         url = resolved_url if resolved_url.endswith("/models") else f"{resolved_url}/models"
         headers = {"Authorization": f"Bearer {api_key.strip()}"}
+        if provider_id == "openrouter" or is_openrouter_endpoint(resolved_url):
+            headers = {**(await get_openrouter_headers()), **headers}
     else:
         raise ValueError(f"Nhà cung cấp {provider_id or ''} chưa cấu hình API endpoint để đồng bộ model.")
 
@@ -61,13 +84,18 @@ async def discover_provider_models(
             for row in rows:
                 if not isinstance(row, dict):
                     continue
-                modalities = (row.get("architecture") or {}).get("output_modalities")
+                architecture = row.get("architecture") or {}
+                modalities = architecture.get("output_modalities")
                 if isinstance(modalities, list) and len(modalities) > 0 and "text" not in modalities:
                     continue
                 model_id = row.get("id")
                 if isinstance(model_id, str) and 0 < len(model_id.strip()) <= 255:
                     clean_id = model_id.strip()
                     models[clean_id] = str(row.get("display_name") or row.get("name") or clean_id)[:255]
+                    if input_capabilities is not None:
+                        capability = capability_from_modalities(architecture.get("input_modalities"))
+                        if capability is not None:
+                            input_capabilities[clean_id] = capability
             if resolved_type != "anthropic" or not isinstance(page, dict) or not page.get("has_more"):
                 return models
             cursor = page.get("last_id")

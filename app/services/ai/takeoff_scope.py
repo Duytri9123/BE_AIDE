@@ -75,7 +75,7 @@ def compatible_accessory_candidates(parent, candidates, required_brand=''):
     return output
 
 
-async def complete_accessories(devices, requirement, connections, db, preferred_brand=None, include_devices=False, progress_callback=None):
+async def complete_accessories(devices, requirement, connections, db, preferred_brand=None, include_devices=False, progress_callback=None, pricebook_only=False):
     requested=bool(re.search(r'shunt|suntrip|cuộn\s*cắt|phụ\s*kiện|undervoltage|tiếp\s*điểm\s*phụ',requirement or '',re.I))
     if not include_devices and not requested and not any(d.accompanying_accessories for d in devices):return
     if requested:
@@ -83,6 +83,8 @@ async def complete_accessories(devices, requirement, connections, db, preferred_
         answer,_=await ConnectionPoolService.call_with_fallback(db=db,connections=connections,call_fn=VisionAnalyzerService.analyze_text,prompt=prompt)
         payload=next((b for b in ResponseParserService.extract_json_blocks(answer) if isinstance(b,dict) and 'accessories' in b),{})
         apply_requested_accessories(devices,payload,requirement or '')
+    if pricebook_only:
+        return
     from app.services.ai.web_device_recommendations import research_device_products
     from app.services.ai.takeoff_pricebook import link_devices
     children = []

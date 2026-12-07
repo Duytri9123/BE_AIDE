@@ -1,3 +1,4 @@
+import re
 from secrets import compare_digest, token_urlsafe
 
 import httpx
@@ -14,18 +15,34 @@ from app.models.ai_provider import AiProvider
 from app.models.ai_provider_model import AiProviderModel
 from app.models.system_setting import SystemSetting
 from app.services.ai.gemini_direct import gemini_model_id, provider_rotation_key
-from app.services.ai.model_capabilities import capability_meta, classify_model_capability, sort_models_by_capability
+from app.services.ai.model_capabilities import (
+    CAPABILITY_META, ModelCapability, capability_meta, classify_model_capability, sort_models_by_capability,
+)
 from app.services.ai.nous_direct import (
     get_nous_active_token,
     is_nous_endpoint,
     poll_nous_device_token,
     request_nous_device_code,
 )
-from app.services.ai.provider_model_discovery import can_discover_provider, discover_provider_models
+from app.services.ai.openrouter_direct import (
+    is_openrouter_endpoint,
+    load_provider_custom_headers,
+    normalize_openrouter_model,
+    reset_provider_custom_headers,
+    save_provider_custom_headers,
+    verify_openrouter_key,
+)
+from app.services.ai.provider_model_discovery import can_discover_provider, discover_provider_models, lookup_openrouter_model
 
 
 def _supports_device_oauth(provider: AiProvider) -> bool:
     return is_nous_endpoint(getattr(provider, "base_url", "") or "")
+
+
+def _supports_custom_headers(provider: AiProvider) -> bool:
+    return (getattr(provider, "id", "") or "").lower() == "openrouter" or is_openrouter_endpoint(
+        getattr(provider, "base_url", "") or ""
+    )
 
 
 def _is_nous_connection(connection: AiConnection) -> bool:
@@ -55,10 +72,17 @@ class GeminiManagementView(BaseView):
         return_url = request.url.replace_query_params(provider=provider_id, **({"fragment": "1"} if fragment else {}))
         csrf = request.session.setdefault("provider_management_csrf", token_urlsafe(32))
         thinking = "auto"
-        message = ""
+        msg_code = request.query_params.get("msg", "")
+        message = {
+            "headers_saved": "Đã lưu Custom Headers.",
+            "headers_reset": "Đã đặt lại Custom Headers mặc định.",
+            "model_saved": "Đã lưu cấu hình model.",
+        }.get(msg_code, "")
         checks = []
         error = ""
         open_add = False
+        model_form = {"key": "", "label": "", "capability": "auto", "enabled": True}
+        open_model_form = False
         save_models = False
         async with self._admin_ref.session_maker() as db:
             if not provider_id:
@@ -78,6 +102,8 @@ class GeminiManagementView(BaseView):
                 .order_by(AiProviderModel.sort_order, AiProviderModel.id)
             ))
             policy = await db.scalar(select(SystemSetting).where(SystemSetting.key == provider_rotation_key(provider_id)))
+            supports_headers = _supports_custom_headers(provider)
+            custom_headers = await load_provider_custom_headers(db, provider_id) if supports_headers else {}
             if request.method == "POST":
                 form = await request.form()
                 sent = form.get("csrf_token")
@@ -177,34 +203,72 @@ class GeminiManagementView(BaseView):
                     if action == "add_model":
                         key = str(form.get("model_key", "")).strip()
                         label = str(form.get("label", "")).strip()
+                        capability = str(form.get("input_capability", "auto"))
+                        enabled = form.get("model_enabled") == "1"
+                        model_form = {"key": key, "label": label, "capability": capability, "enabled": enabled}
                         if provider.api_type == "google_gemini":
                             key = gemini_model_id(key)
+                        elif supports_headers:
+                            key = normalize_openrouter_model(re.sub(r"^https://openrouter\.ai/", "", key))
+                            if not re.fullmatch(r"[a-zA-Z0-9][\w.-]*/[a-zA-Z0-9][\w.-]*(?::[\w.-]+)?", key, re.ASCII):
+                                raise ValueError("Nhập mã OpenRouter theo dạng nhà-phát-hành/tên-model.")
                         if not key or len(key) > 255 or len(label) > 255:
                             raise ValueError("Nhập mã model hợp lệ và tên tối đa 255 ký tự.")
-                        if any(existing.model_key == key for existing in models):
-                            raise ValueError("Mã model đã có trong danh mục.")
-                        db.add(AiProviderModel(provider_id=provider_id, model_key=key, label=label or key, is_active=False))
+                        if capability != "auto" and capability not in CAPABILITY_META:
+                            raise ValueError("Chọn loại đầu vào hợp lệ.")
+                        existing = next((m for m in models if m.model_key == key), None)
+                        detected = await lookup_openrouter_model(key) if supports_headers and capability == "auto" else None
+                        input_capability = detected[1] if detected else None
+                        if capability != "auto":
+                            input_capability = capability
+                        if existing is None:
+                            existing = AiProviderModel(provider_id=provider_id, model_key=key)
+                            db.add(existing)
+                        existing.label = label or existing.label or (detected[0] if detected else key)
+                        existing.is_active = enabled
+                        existing.input_capability = input_capability
                         await db.commit()
-                        return RedirectResponse(return_url, status_code=303)
+                        return RedirectResponse(return_url.include_query_params(msg="model_saved"), status_code=303)
+                    if action == "save_headers" and supports_headers:
+                        names = form.getlist("header_name")
+                        values = form.getlist("header_value")
+                        custom_headers = await save_provider_custom_headers(db, provider_id, names, values)
+                        target_url = return_url.include_query_params(msg="headers_saved")
+                        return RedirectResponse(target_url, status_code=303)
+                    if action == "reset_headers" and supports_headers:
+                        custom_headers = await reset_provider_custom_headers(db, provider_id)
+                        target_url = return_url.include_query_params(msg="headers_reset")
+                        return RedirectResponse(target_url, status_code=303)
                     if action == "sync" and connection and connection.api_key:
                         if _is_nous_connection(connection):
                             sync_key = await get_nous_active_token(connection)
                             save_models = True
                         else:
                             sync_key = connection.api_key
-                        discovered = await discover_provider_models(provider, sync_key)
+                        if supports_headers:
+                            await verify_openrouter_key(sync_key, headers=custom_headers)
+                        input_capabilities: dict[str, ModelCapability] = {}
+                        discovered = await discover_provider_models(provider, sync_key, input_capabilities=input_capabilities)
+                        for existing in models:
+                            detected_capability = input_capabilities.get(existing.model_key)
+                            if existing.input_capability is None and detected_capability is not None:
+                                existing.input_capability = detected_capability
+                                save_models = True
                         registered = {
                             m.model_key.removeprefix("models/").removeprefix("gemini/") if provider.api_type == "google_gemini" else m.model_key
                             for m in models
                         }
                         additions = [
-                            AiProviderModel(provider_id=provider_id, model_key=key, label=label, is_active=False)
+                            AiProviderModel(
+                                provider_id=provider_id, model_key=key, label=label, is_active=False,
+                                input_capability=input_capabilities.get(key),
+                            )
                             for key, label in discovered.items() if key not in registered
                         ]
                         db.add_all(additions)
                         await db.flush()
                         models.extend(additions)
-                        save_models = bool(additions)
+                        save_models = save_models or bool(additions)
                         message = f"{provider.name} trả về {len(discovered)} model. Đã thêm {len(additions)} model ở trạng thái tắt."
                     elif action in {"test", "test_all", "test_model"}:
                         thinking = str(form.get("thinking", "auto"))
@@ -256,6 +320,7 @@ class GeminiManagementView(BaseView):
                 except ValueError as exc:
                     error = str(exc)
                     open_add = action == "add_connection"
+                    open_model_form = action == "add_model"
                     if request.headers.get("x-requested-with") == "fetch":
                         return JSONResponse({"error": error}, status_code=400)
 
@@ -265,16 +330,21 @@ class GeminiManagementView(BaseView):
                 provider_fn=lambda m: provider_id,
                 model_fn=lambda m: m.model_key,
                 label_fn=lambda m: m.label or "",
+                capability_fn=lambda m: m.input_capability,
             )
             model_caps = {
-                m.id: capability_meta(classify_model_capability(provider_id, m.model_key, m.label or ""))
+                m.id: capability_meta(classify_model_capability(
+                    provider_id, m.model_key, m.label or "", configured=m.input_capability,
+                ))
                 for m in sorted_models
             }
             template = "ai/provider_management_panel.html" if fragment else "ai/provider_management.html"
             response = await self.templates.TemplateResponse(request, template, {
                 "title": provider.name, "csrf": csrf, "provider": provider, "connections": connections,
                 "can_sync": can_discover_provider(provider), "supports_device_oauth": _supports_device_oauth(provider),
+                "supports_custom_headers": supports_headers, "custom_headers": list(custom_headers.items()),
                 "thinking": thinking, "fragment": fragment, "open_add": open_add,
+                "model_form": model_form, "open_model_form": open_model_form,
                 "models": sorted_models, "model_caps": model_caps, "sticky": sticky, "checks": checks, "message": message, "error": error,
             })
             if save_models:

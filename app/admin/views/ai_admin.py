@@ -189,6 +189,9 @@ class AiProviderAdmin(ModelView, model=AiProvider):
     icon = "fa-solid fa-server"
     category = "Cấu hình AI"
     list_template = "ai/providers_list.html"
+    page_size = 50
+    page_size_options = [20, 50, 100]
+    column_default_sort = [(AiProvider.sort_order, False), (AiProvider.id, False)]
     
     column_list = [
         AiProvider.id,
@@ -249,11 +252,16 @@ class AiProviderAdmin(ModelView, model=AiProvider):
     async def on_model_delete(self, model: Any, request: Request) -> None:
         from app.models.system_setting import SystemSetting
         from app.services.ai.gemini_direct import provider_rotation_key
+        from app.services.ai.openrouter_direct import provider_headers_setting_key
 
         async with self.session_maker() as session:
             await session.execute(delete(AiConnection).where(AiConnection.provider == model.id))
             await session.execute(delete(AiProviderModel).where(AiProviderModel.provider_id == model.id))
-            await session.execute(delete(SystemSetting).where(SystemSetting.key == provider_rotation_key(model.id)))
+            await session.execute(
+                delete(SystemSetting).where(
+                    SystemSetting.key.in_([provider_rotation_key(model.id), provider_headers_setting_key(model.id)])
+                )
+            )
             await session.commit()
 
     async def list_context(self, request: Request) -> dict[str, Any]:

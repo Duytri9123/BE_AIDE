@@ -29,18 +29,124 @@ logger = logging.getLogger(__name__)
 ANTIGRAVITY_IDE_USER_AGENT = "antigravity/ide/2.11.0 darwin/arm64"
 CODEX_CLI_USER_AGENT = "codex_cli_rs/0.154.0"
 
-# Mặc định base URL cho các provider OpenAI-compatible
-DEFAULT_PROVIDER_BASE_URLS = {
-    "openai": "https://api.openai.com/v1",
-    "openrouter": "https://openrouter.ai/api/v1",
-    "groq": "https://api.groq.com/openai/v1",
-    "xai": "https://api.x.ai/v1",
-    "mistral": "https://api.mistral.ai/v1",
-    "ollama": "http://localhost:11434/v1",
-    "deepseek": "https://api.deepseek.com/v1",
-    "nous": "https://inference-api.nousresearch.com/v1",
-    "nvidia": "https://integrate.api.nvidia.com/v1",
-}
+_PROVIDER_META_CACHE: Dict[str, tuple[float, str, str]] = {}
+_MODEL_META_CACHE: Dict[str, tuple[float, Any]] = {}
+_META_CACHE_TTL_SEC = 60.0
+
+
+async def _resolve_provider_info(provider_id: str) -> tuple[str, str]:
+    """Load provider api_type and base_url dynamically from DB instead of hardcoding URLs."""
+    prov = (provider_id or "").lower().strip()
+    now = time.monotonic()
+    cached = _PROVIDER_META_CACHE.get(prov)
+    if cached and cached[0] > now:
+        return cached[1], cached[2]
+
+    api_type = ""
+    base_url = ""
+    if prov:
+        try:
+            from sqlalchemy import or_, select
+            from app.db.session import AsyncSessionLocal
+            from app.models.ai_provider import AiProvider
+
+            async with AsyncSessionLocal() as session:
+                row = (
+                    await session.execute(
+                        select(AiProvider.api_type, AiProvider.base_url)
+                        .where(or_(AiProvider.id == prov, AiProvider.slug == prov))
+                        .limit(1)
+                    )
+                ).first()
+                if row:
+                    api_type = (row[0] or "").strip().lower()
+                    base_url = (row[1] or "").strip().rstrip("/")
+        except Exception as exc:
+            logger.debug("Provider metadata lookup fallback for %s: %s", prov, exc)
+
+    resolved_url = base_url or settings.AI_COMPATIBLE_DEFAULT_BASE_URL.rstrip("/")
+    _PROVIDER_META_CACHE[prov] = (now + _META_CACHE_TTL_SEC, api_type, resolved_url)
+    return api_type, resolved_url
+
+
+async def _resolve_top_active_model(provider_id: str) -> Optional[str]:
+    """Load the highest-priority active model configured in DB for a provider."""
+    prov = (provider_id or "").lower().strip()
+    if not prov:
+        return None
+    cache_key = f"top_model:{prov}"
+    now = time.monotonic()
+    cached = _MODEL_META_CACHE.get(cache_key)
+    if cached and cached[0] > now:
+        return cached[1]
+    model_key: Optional[str] = None
+    try:
+        from sqlalchemy import select
+        from app.db.session import AsyncSessionLocal
+        from app.models.ai_provider_model import AiProviderModel
+
+        async with AsyncSessionLocal() as session:
+            model_key = await session.scalar(
+                select(AiProviderModel.model_key)
+                .where(AiProviderModel.provider_id == prov, AiProviderModel.is_active.is_(True))
+                .order_by(AiProviderModel.sort_order.asc(), AiProviderModel.id.asc())
+                .limit(1)
+            )
+    except Exception as exc:
+        logger.debug("Top model lookup fallback for %s: %s", prov, exc)
+    _MODEL_META_CACHE[cache_key] = (now + _META_CACHE_TTL_SEC, model_key)
+    return model_key
+
+
+async def _load_provider_model_keys(provider_id: str) -> set[str]:
+    prov = (provider_id or "").lower().strip()
+    cache_key = f"model_keys:{prov}"
+    now = time.monotonic()
+    cached = _MODEL_META_CACHE.get(cache_key)
+    if cached and cached[0] > now:
+        return cached[1]
+    keys: set[str] = set()
+    try:
+        from sqlalchemy import select
+        from app.db.session import AsyncSessionLocal
+        from app.models.ai_provider_model import AiProviderModel
+
+        async with AsyncSessionLocal() as session:
+            rows = (
+                await session.execute(
+                    select(AiProviderModel.model_key)
+                    .where(AiProviderModel.provider_id == prov, AiProviderModel.is_active.is_(True))
+                )
+            ).scalars().all()
+            keys = {str(k).strip().removeprefix("ag/").removeprefix("models/").lower() for k in rows if k}
+    except Exception as exc:
+        logger.debug("Provider model list lookup fallback for %s: %s", prov, exc)
+    _MODEL_META_CACHE[cache_key] = (now + _META_CACHE_TTL_SEC, keys)
+    return keys
+
+
+async def _load_json_system_setting(key: str) -> dict[str, Any]:
+    cache_key = f"setting:{key}"
+    now = time.monotonic()
+    cached = _MODEL_META_CACHE.get(cache_key)
+    if cached and cached[0] > now:
+        return cached[1]
+    parsed: dict[str, Any] = {}
+    try:
+        from sqlalchemy import select
+        from app.db.session import AsyncSessionLocal
+        from app.models.system_setting import SystemSetting
+
+        async with AsyncSessionLocal() as session:
+            raw = await session.scalar(select(SystemSetting.value).where(SystemSetting.key == key))
+            if raw:
+                data = json.loads(raw)
+                if isinstance(data, dict):
+                    parsed = {str(k).lower().strip(): v for k, v in data.items()}
+    except Exception as exc:
+        logger.debug("SystemSetting %s lookup skipped: %s", key, exc)
+    _MODEL_META_CACHE[cache_key] = (now + _META_CACHE_TTL_SEC, parsed)
+    return parsed
 
 
 def normalize_vision_image_bytes(img_bytes):
@@ -104,44 +210,57 @@ def extract_antigravity_output(data: dict) -> str:
                         {'code': 'empty_model_response', 'finish_reason': reason})
 
 
-def normalize_antigravity_model(model: str) -> str:
-    """Remove local catalog namespaces and map Antigravity effort variants to native model IDs."""
+def normalize_antigravity_model(model: str, *, alias_map: Optional[Dict[str, str]] = None) -> str:
+    """Remove local catalog namespaces without hardcoding specific model IDs."""
     native = (model or '').strip().removeprefix('ag/').removeprefix('models/')
     if not native:
         raise AIVisionError('Chưa chọn model cho kết nối AI.', {'hint': 'missing_selected_model'})
-    if re.fullmatch(r'gemini-4-hydrogen(?:-(?:sonar|low|medium|high|extra-high))?', native, re.I):
-        return 'gemini-4-hydrogen-sonar'
+    native = re.sub(r'-tiered\([^)]+\)$', '', native, flags=re.I)
+    if alias_map:
+        mapped = alias_map.get(native.lower())
+        if isinstance(mapped, str) and mapped.strip():
+            return mapped.strip()
     return native
 
 
-def antigravity_thinking_config(model: str) -> Dict[str, Any]:
-    """Use the configured thinking effort or lowest supported extraction setting."""
-    clean = (model or "").lower().strip()
-    if re.search(r'gemini-4-hydrogen-extra-high$', clean):
+async def resolve_antigravity_model(model: str) -> str:
+    """Resolve model ID using DB system aliases and active provider catalog without hardcoding models."""
+    aliases = await _load_json_system_setting("ai_model_aliases")
+    native = normalize_antigravity_model(model, alias_map=aliases)
+    # If UI selected an effort variant (e.g. <base>-high) while DB registers <base>-sonar as the active endpoint ID,
+    # resolve dynamically against the DB catalog.
+    effort_match = re.fullmatch(r'(.+?)-(?:sonar|minimal|low|medium|high|extra[-_]?high)', native, re.I)
+    if effort_match:
+        base_name = effort_match.group(1).lower()
+        active_keys = await _load_provider_model_keys("antigravity")
+        sonar_candidate = f"{base_name}-sonar"
+        if sonar_candidate in active_keys and native.lower() != sonar_candidate:
+            return sonar_candidate
+    return native
+
+
+def antigravity_thinking_config(model: str, *, overrides: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Derive thinking configuration from generic effort suffixes or DB overrides without hardcoding models."""
+    clean = (model or "").lower().strip().removeprefix("ag/").removeprefix("models/")
+    if overrides and clean in overrides and isinstance(overrides[clean], dict):
+        return dict(overrides[clean])
+    if re.search(r'(?:-|_)extra[-_]?high$', clean):
         return {'thinkingLevel': 'extra_high', 'includeThoughts': False}
-    if re.search(r'gemini-4-hydrogen-high$', clean):
+    if re.search(r'-high$', clean):
         return {'thinkingLevel': 'high', 'includeThoughts': False}
-    if re.search(r'gemini-4-hydrogen-medium$', clean):
+    if re.search(r'-medium$', clean):
         return {'thinkingLevel': 'medium', 'includeThoughts': False}
-    if re.search(r'gemini-4-hydrogen-low$', clean):
+    if re.search(r'-low$', clean):
         return {'thinkingLevel': 'low', 'includeThoughts': False}
-    if re.search(r'gemini-4-hydrogen', clean):
-        return {'thinkingBudget': 0, 'includeThoughts': False}
-    if re.search(r'gemini-4-(?:carbon|neon)', clean):
+    if re.search(r'-minimal$', clean):
+        return {'thinkingLevel': 'minimal', 'includeThoughts': False}
+    if re.search(r'-sonar$', clean):
         return {'thinkingLevel': 'low', 'includeThoughts': False}
-    if re.search(r'gemini-3\.8',clean):
-        return {'thinkingLevel':'low','includeThoughts':False}
-    if re.search(r'gemini-3\.(?:6|5|1)-flash|gemini-3-flash',clean):
-        return {'thinkingLevel':'minimal','includeThoughts':False}
-    if re.search(r'gemini-3',clean):
-        return {'thinkingLevel':'low','includeThoughts':False}
-    if re.search(r'gemini-2\.5.*flash',clean):
-        return {'thinkingBudget':0,'includeThoughts':False}
-    if re.search(r"(?:-|tiered\()high\)?$", clean):
+    if re.search(r'-tiered\(high\)$', clean):
         return {"thinkingBudget": 8192}
-    if re.search(r"(?:-|tiered\()low\)?$", clean):
+    if re.search(r'-tiered\(low\)$', clean):
         return {"thinkingBudget": 1024}
-    return {"thinkingBudget": 4096}
+    return {'includeThoughts': False}
 
 
 class VisionAnalyzerService:
@@ -206,12 +325,17 @@ class VisionAnalyzerService:
             })
             
             result = None
-            if prov == "antigravity":
+            api_type, db_base_url = await _resolve_provider_info(prov)
+            effective_base = (base_url or db_base_url).rstrip("/")
+
+            if api_type == "antigravity_engine" or prov == "antigravity":
                 if api_key and api_key.strip().startswith("AIza"):
                     logger.info("[VisionAnalyzerService] Phát hiện API Key Google Studio (AIza) trong cấu hình Antigravity -> Tự động chuyển hướng sang Google Gemini API an toàn.")
                     cleaned_model = model.removeprefix("ag/") if model.startswith("ag/") else model
                     if not cleaned_model or "gemini" not in cleaned_model.lower():
-                        cleaned_model = "gemini-4-hydrogen"
+                        cleaned_model = await _resolve_top_active_model("google") or ""
+                    if not cleaned_model:
+                        raise AIVisionError("Chưa cấu hình model hoạt động cho Google Gemini trong Admin.", {"hint": "missing_selected_model"})
                     result = await VisionAnalyzerService._call_google_genai(
                         img_b64, prompt, api_key, cleaned_model, provider_name="Google", enable_web_search=enable_web_search, json_mode=json_mode, response_schema=response_schema
                     )
@@ -219,34 +343,31 @@ class VisionAnalyzerService:
                     result = await VisionAnalyzerService._call_antigravity(
                         img_b64, prompt, api_key, model, enable_web_search=enable_web_search, project_id=project_id, json_mode=json_mode, response_schema=response_schema
                     )
-            elif prov == "codex":
+            elif api_type == "openai_codex" or prov == "codex":
                 result = await VisionAnalyzerService._call_codex(
                     img_b64, prompt, api_key, model, base_url=base_url
                 )
-            elif prov in ("anthropic", "claude"):
+            elif api_type == "anthropic" or prov in ("anthropic", "claude"):
                 result = await VisionAnalyzerService._call_anthropic(
                     img_b64, prompt, api_key, model
                 )
-            elif prov in ("gemini", "google"):
-                cleaned_model = model
-                if cleaned_model.startswith("ag/"):
-                    cleaned_model = cleaned_model[3:]
+            elif api_type == "google_gemini" or prov in ("gemini", "google"):
+                cleaned_model = model[3:] if model.startswith("ag/") else model
                 result = await VisionAnalyzerService._call_google_genai(
                     img_b64, prompt, api_key, cleaned_model, provider_name="Google", enable_web_search=enable_web_search, json_mode=json_mode, response_schema=response_schema
                 )
-            elif prov == "openai":
+            elif prov == "openai" and not base_url and api_type != "openai_compatible":
                 result = await VisionAnalyzerService._call_openai(
-                    img_b64, prompt, api_key, model, base_url=base_url, provider_name="OpenAI"
+                    img_b64, prompt, api_key, model, base_url=effective_base, provider_name="OpenAI"
                 )
-            elif prov in DEFAULT_PROVIDER_BASE_URLS or base_url:
-                # OpenRouter, Groq, xAI, Mistral, Ollama, DeepSeek...
+            elif api_type == "openai_compatible" or effective_base:
                 result = await VisionAnalyzerService._call_openai_compatible(
-                    img_b64, prompt, api_key, model, base_url=base_url, provider_name=provider
+                    img_b64, prompt, api_key, model, base_url=effective_base, provider_name=provider
                 )
             else:
                 raise AIVisionError(
-                    f"Provider không được hỗ trợ: {provider}",
-                    {"provider": provider, "supported": ["antigravity", "codex", "openai", "anthropic", "gemini", "google", "openrouter", "groq", "xai", "mistral", "ollama"]}
+                    f"Provider không được hỗ trợ hoặc chưa cấu hình base_url: {provider}",
+                    {"provider": provider}
                 )
 
             # Lưu vào cache (TTL 7 ngày = 604800s)
@@ -291,12 +412,17 @@ class VisionAnalyzerService:
             pass
 
         result = None
-        if prov == "antigravity":
+        api_type, db_base_url = await _resolve_provider_info(prov)
+        effective_base = (base_url or db_base_url).rstrip("/")
+
+        if api_type == "antigravity_engine" or prov == "antigravity":
             if api_key and api_key.strip().startswith("AIza"):
                 logger.info("[VisionAnalyzerService] Phát hiện API Key Google Studio (AIza) trong cấu hình Antigravity -> Tự động chuyển hướng sang Google Gemini API an toàn.")
                 cleaned_model = model.removeprefix("ag/") if model.startswith("ag/") else model
                 if not cleaned_model or "gemini" not in cleaned_model.lower():
-                    cleaned_model = "gemini-3.8-flash"
+                    cleaned_model = await _resolve_top_active_model("google") or ""
+                if not cleaned_model:
+                    raise AIVisionError("Chưa cấu hình model hoạt động cho Google Gemini trong Admin.", {"hint": "missing_selected_model"})
                 result = await VisionAnalyzerService._call_google_genai(
                     "", prompt, api_key, cleaned_model, provider_name="Google", enable_web_search=enable_web_search
                 )
@@ -304,34 +430,31 @@ class VisionAnalyzerService:
                 result = await VisionAnalyzerService._call_antigravity(
                     "", prompt, api_key, model, enable_web_search=enable_web_search, project_id=project_id
                 )
-        elif prov == "codex":
+        elif api_type == "openai_codex" or prov == "codex":
             result = await VisionAnalyzerService._call_codex(
                 "", prompt, api_key, model, base_url=base_url
             )
-        elif prov in ("anthropic", "claude"):
+        elif api_type == "anthropic" or prov in ("anthropic", "claude"):
             result = await VisionAnalyzerService._call_anthropic(
                 "", prompt, api_key, model
             )
-        elif prov in ("gemini", "google"):
-            cleaned_model = model
-            if cleaned_model.startswith("ag/"):
-                cleaned_model = cleaned_model[3:]
+        elif api_type == "google_gemini" or prov in ("gemini", "google"):
+            cleaned_model = model[3:] if model.startswith("ag/") else model
             result = await VisionAnalyzerService._call_google_genai(
                 "", prompt, api_key, cleaned_model, provider_name="Google", enable_web_search=enable_web_search
             )
-        elif prov == "openai":
+        elif prov == "openai" and not base_url and api_type != "openai_compatible":
             result = await VisionAnalyzerService._call_openai(
-                "", prompt, api_key, model, base_url=base_url, provider_name="OpenAI"
+                "", prompt, api_key, model, base_url=effective_base, provider_name="OpenAI"
             )
-        elif prov in DEFAULT_PROVIDER_BASE_URLS or base_url:
-            # OpenRouter, Groq, xAI, Mistral, Ollama, DeepSeek...
+        elif api_type == "openai_compatible" or effective_base:
             result = await VisionAnalyzerService._call_openai_compatible(
-                "", prompt, api_key, model, base_url=base_url, provider_name=provider
+                "", prompt, api_key, model, base_url=effective_base, provider_name=provider
             )
         else:
             raise AIVisionError(
-                f"Provider không được hỗ trợ: {provider}",
-                {"provider": provider, "supported": ["antigravity", "codex", "openai", "anthropic", "gemini", "google", "openrouter", "groq", "xai", "mistral", "ollama"]}
+                f"Provider không được hỗ trợ hoặc chưa cấu hình base_url: {provider}",
+                {"provider": provider}
             )
 
         if use_cache and ai_cache_enabled() and result and len(result) > 20:
@@ -490,8 +613,10 @@ class VisionAnalyzerService:
     ) -> str:
         """Call các nhà cung cấp chuẩn OpenAI-compatible (OpenRouter, Groq, xAI, Mistral, Ollama)."""
         prov_key = (provider_name or "").lower().strip()
-        default_url = DEFAULT_PROVIDER_BASE_URLS.get(prov_key, settings.AI_COMPATIBLE_DEFAULT_BASE_URL)
-        target_base = (base_url or default_url).rstrip("/")
+        if base_url and base_url.strip():
+            target_base = base_url.strip().rstrip("/")
+        else:
+            _, target_base = await _resolve_provider_info(prov_key)
 
         headers = {
             "Content-Type": "application/json"
@@ -507,9 +632,16 @@ class VisionAnalyzerService:
             })
 
         from app.services.ai.nous_direct import apply_nous_attribution, is_nous_endpoint, normalize_nous_model
+        from app.services.ai.openrouter_direct import get_openrouter_headers, is_openrouter_endpoint, normalize_openrouter_model
 
         target_url = f"{target_base}/chat/completions"
-        req_model = normalize_nous_model(model) if (prov_key == "nous" or is_nous_endpoint(target_url)) else model
+        if prov_key == "openrouter" or is_openrouter_endpoint(target_url):
+            headers = {**(await get_openrouter_headers()), **headers}
+            req_model = normalize_openrouter_model(model)
+        elif prov_key == "nous" or is_nous_endpoint(target_url):
+            req_model = normalize_nous_model(model)
+        else:
+            req_model = model
         payload: Dict[str, Any] = {
             "model": req_model,
             "messages": [{"role": "user", "content": content}],
@@ -812,9 +944,10 @@ class VisionAnalyzerService:
         else:
             active_token = clean_token
         auth_header = active_token if active_token.lower().startswith("bearer ") else f"Bearer {active_token}"
-        mapped_model = normalize_antigravity_model(model)
+        mapped_model = await resolve_antigravity_model(model)
         logger.info("Antigravity request configured_model=%s native_model=%s", model, mapped_model)
-        thinking_config = antigravity_thinking_config(model)
+        thinking_overrides = await _load_json_system_setting("ai_model_thinking_configs")
+        thinking_config = antigravity_thinking_config(model, overrides=thinking_overrides)
 
         # 2. Lấy project ID thực tế hoặc dùng default 'aicode-consumers'
         pid = project_id
@@ -863,11 +996,12 @@ class VisionAnalyzerService:
         }
         if tools:
             payload["request"]["tools"] = tools
-        if re.search(r'gemini-3\.8|gemini-4-',mapped_model,re.I):
-            payload['request']['generationConfig'].pop('temperature',None)
-        if (json_mode or response_schema) and 'gemini' in mapped_model.lower() and not tools:
+        if 'thinkingLevel' in thinking_config:
+            payload['request']['generationConfig'].pop('temperature', None)
+        if (json_mode or response_schema) and not mapped_model.lower().startswith('claude') and not tools:
             payload['request']['generationConfig']['responseMimeType'] = 'application/json'
-            if response_schema:payload['request']['generationConfig']['responseSchema']=response_schema
+            if response_schema:
+                payload['request']['generationConfig']['responseSchema'] = response_schema
         
         timeout = float(settings.AI_VISION_TIMEOUT)
         try:

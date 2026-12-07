@@ -1390,14 +1390,6 @@ Dữ liệu đã đọc:\n""" + str(source_file_contexts)
                 dev.brand = '' if raw_brand.casefold() in {'asian', 'asia', 'oem', '-', '---'} else raw_brand
                 if dev.selection_source != 'user_request':
                     dev.detected_brand = dev.brand
-                from app.services.ai.takeoff_brand_request import apply_takeoff_brand, requested_brand_candidates
-                applied_brand = apply_takeoff_brand(dev, requested_brand)
-                from app.services.ai.device_recommendations import recommendations
-                dev.catalog_candidates = recommendations(catalog_engine, dev, requested_brand)
-                if applied_brand:
-                    dev.catalog_candidates = requested_brand_candidates(dev.catalog_candidates, requested_brand)
-                else:
-                    dev.technical_match_note = 'Gợi ý catalog theo thông số; chọn mã trong bảng thiết bị trước khi lập báo giá.'
                 continue
 
             cat_upper = (dev.category or "").upper()
@@ -1630,31 +1622,24 @@ Dữ liệu đã đọc:\n""" + str(source_file_contexts)
 
         log_event(stage="web_product_research", title="Đang đối chiếu catalog hệ thống",
                   detail="Tìm sản phẩm khớp loại thiết bị, số cực, dòng định mức và khả năng cắt.", status="running")
-        from app.services.ai.takeoff_pricebook import link_devices
-        link_devices(extracted_devices)
+        from app.services.ai.takeoff_scope import complete_accessories
         def report_product_lookup(event):
             log_event(stage=event['stage'], title=event['title'], detail=event.get('detail', ''), status=event['status'])
-        from app.services.ai.takeoff_scope import complete_accessories
         await complete_accessories(extracted_devices, user_prompt or '',
             all_connections or ([active_ai] if active_ai else []), db,
             preferred_brand=requested_brand, include_devices=True,
-            progress_callback=report_product_lookup)
-        link_devices(extracted_devices)
-        if requested_brand and not catalog_for_quotation:
-            from app.services.ai.takeoff_brand_request import apply_takeoff_brand, requested_brand_candidates
-            requested_count = 0
-            for device in extracted_devices:
-                if apply_takeoff_brand(device, requested_brand):
-                    device.catalog_candidates = requested_brand_candidates(device.catalog_candidates, requested_brand)
-                    for accessory in device.accompanying_accessories or []:
-                        if accessory.get('selection_source') == 'user_request':
-                            accessory['catalog_candidates'] = requested_brand_candidates(accessory.get('catalog_candidates'), requested_brand)
-                    requested_count += 1
-            log_event(stage='takeoff_brand_request', title=f'Đã áp dụng yêu cầu {requested_brand} trong bóc tách',
-                      detail=f'{requested_count} dòng thiết bị chính/phụ kiện đồng bộ hãng đã được đối chiếu {requested_brand}; giữ thông số và nhận diện nguồn riêng. Mã chưa đủ căn cứ vẫn cần xác minh.',
-                      status='success')
-        from app.services.ai.takeoff_product_policy import apply_product_policy
-        apply_product_policy(extracted_devices)
+            progress_callback=report_product_lookup, pricebook_only=not catalog_for_quotation)
+        if catalog_for_quotation:
+            from app.services.ai.takeoff_pricebook import link_devices
+            from app.services.ai.takeoff_product_policy import apply_product_policy
+            link_devices(extracted_devices)
+            apply_product_policy(extracted_devices)
+        else:
+            from app.services.ai.panel_pricebook_selection import apply_panel_pricebook
+            priced_devices = await asyncio.to_thread(apply_panel_pricebook,
+                                                     [d.model_dump() for d in extracted_devices], requested_brand)
+            extracted_devices = [ExtractedDeviceSchema.model_validate(d) for d in priced_devices]
+            device_price_map.update({d['part_number']: d['price'] for d in priced_devices if d['selected_product']})
         unavailable = [str(d.tag or d.name) for d in extracted_devices
                        if (d.web_research or {}).get('status') == 'search_unavailable']
         unavailable.extend(str(a.get('name') or 'Phụ kiện') for d in extracted_devices for a in (d.accompanying_accessories or [])
@@ -1714,7 +1699,7 @@ Dữ liệu đã đọc:\n""" + str(source_file_contexts)
 
         # 6. Bổ sung thông số kích thước & parameters từ Catalog cho các model đã khớp
         for dev in extracted_devices:
-            if catalog_engine is not None and dev.part_number:
+            if catalog_for_quotation and catalog_engine is not None and dev.part_number:
                 exact = catalog_engine.get_by_sku(dev.part_number)
                 if exact:
                     if not dev.name or dev.name == "Thiết bị":
@@ -3987,7 +3972,11 @@ Chỉ trả một JSON hợp lệ, không markdown:
         from app.services.ai.quotation_selection import select_quotation_devices
         selection_brand = requested_design_brand if requested_preference.casefold() in {
             '', 'theo thiết kế', 'theo thiet ke', 'default', 'auto'} else requested_preference
-        devices = select_quotation_devices(devices, selection_brand or brand_preference)
+        if any((d.get('pricebook_match') or {}).get('scope') == 'panel_pricebook' for d in devices):
+            from app.services.ai.takeoff_pricebook import link_devices
+            await asyncio.to_thread(link_devices, devices)
+        else:
+            devices = select_quotation_devices(devices, selection_brand or brand_preference)
         from app.services.cad.catalogtb_assets import assets as live_cad_assets
         live_cad_assets(refresh=True)
         devices = expand_devices(devices)
@@ -4099,6 +4088,9 @@ Chỉ trả một JSON hợp lệ, không markdown:
 
         for dev in extracted_devices:
             selected = dev.selected_product or {}
+            if (dev.pricebook_match or {}).get('scope') == 'panel_pricebook':
+                device_price_map[dev.part_number or dev.name] = selected.get('price') or 0
+                continue
             if dev.selection_source == 'user_selected' and selected.get('price_source') == 'web_reference':
                 from app.services.ai.web_device_recommendations import public_url
                 price = selected.get('price')

@@ -25,12 +25,13 @@
           {% if provider.learn_more_url %}
             <a class="gemini-ext-link" href="{{ provider.learn_more_url }}" target="_blank" rel="noopener">{{ ai_icon('external') }} Lấy API key</a>
           {% endif %}
+          <span class="text-muted small">· {{ connections|length }} kết nối</span>
         </div>
       </div>
     </div>
   {% endif %}
 
-  {% if provider.id == 'nvidia' and provider.description %}
+  {% if provider.id in ['nvidia', 'openrouter'] and provider.description %}
     <div class="gemini-info-banner" role="note">
       <div class="d-flex align-items-center gap-2 min-w-0">
         <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
@@ -44,7 +45,7 @@
 
   <section class="connection-editor" aria-label="{{ provider.name }}">
     <div class="gemini-body">
-      {% if error and not open_add %}<div class="alert alert-danger mb-0" role="alert">{{ error }}</div>{% endif %}
+      {% if error and not open_add and not open_model_form %}<div class="alert alert-danger mb-0" role="alert">{{ error }}</div>{% endif %}
       {% if message %}<div class="alert alert-success mb-0" role="status">{{ message }}</div>{% endif %}
       {% if not provider or not provider.is_active %}
         <div class="alert alert-warning mb-0" role="status">Bật {{ provider.name }} trong danh sách nhà cung cấp để dùng kết nối trong AIDE.</div>
@@ -132,6 +133,35 @@
     </div>
   </section>
 
+  {% if supports_custom_headers %}
+  <section class="connection-editor" aria-labelledby="provider-headers-title">
+    <div class="gemini-body" data-custom-headers-editor>
+      <div class="gemini-row gemini-routing-bar">
+        <h2 class="gemini-section-title mb-0" id="provider-headers-title">Custom Headers</h2>
+      </div>
+      <form method="post" class="d-grid gap-3">
+        <input type="hidden" name="csrf_token" value="{{ csrf }}">
+        <div class="custom-headers-list" data-headers-list>
+          {% for h_name, h_val in custom_headers %}
+            <div class="custom-header-row" data-header-row>
+              <input type="text" class="form-control form-control-sm custom-header-key" name="header_name" value="{{ h_name }}" maxlength="128" placeholder="Tên header (vd: HTTP-Referer)" aria-label="Tên header">
+              <input type="text" class="form-control form-control-sm custom-header-val" name="header_value" value="{{ h_val }}" maxlength="500" placeholder="Giá trị header" aria-label="Giá trị header">
+              <button type="button" class="btn btn-sm btn-icon-only btn-icon-danger" data-remove-header-row title="Xóa header" aria-label="Xóa header"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button>
+            </div>
+          {% endfor %}
+        </div>
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+          <button type="button" class="btn btn-sm gemini-btn-subtle" data-add-header-row>{{ ai_icon('plus') }} Thêm header</button>
+          <div class="gemini-actions">
+            <button type="submit" name="action" value="reset_headers" class="btn btn-sm gemini-btn-subtle">Đặt lại</button>
+            <button type="submit" name="action" value="save_headers" class="btn btn-sm btn-primary gemini-add-btn">Lưu</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </section>
+  {% endif %}
+
   <section class="connection-editor" aria-labelledby="provider-model-title">
     <div class="gemini-body">
       <div class="gemini-row gemini-models-header">
@@ -156,7 +186,7 @@
       <div class="gemini-models-flow">
         {% for model in models if model.is_active %}
           {% set failed_model = checks|selectattr('1', 'equalto', model.model_key)|rejectattr('2')|list|length > 0 %}
-          {% set display_code = ('gemini/' ~ model.model_key ~ ('(' ~ thinking ~ ')' if thinking != 'auto' else '')) if provider.api_type == 'google_gemini' else (provider.id ~ '/' ~ model.model_key) %}
+          {% set display_code = ('gemini/' ~ model.model_key ~ ('(' ~ thinking ~ ')' if thinking != 'auto' else '')) if provider.api_type == 'google_gemini' else model.model_key if supports_custom_headers else (provider.id ~ '/' ~ model.model_key) %}
           <article class="gemini-model-chip{% if failed_model %} is-failed{% endif %}" data-model-chip data-provider-id="{{ provider.id }}" data-provider-api-type="{{ provider.api_type }}" data-model-key="{{ model.model_key }}">
             <div class="gemini-model-bot" aria-hidden="true">
               {% if failed_model %}
@@ -196,22 +226,36 @@
         </button>
       </div>
 
-      <form method="post" id="add-model-box" class="gemini-add-model-form" hidden>
+      <form method="post" id="add-model-box" class="gemini-add-model-form"{% if not open_model_form %} hidden{% endif %}>
         <input type="hidden" name="csrf_token" value="{{ csrf }}">
         <input type="hidden" name="action" value="add_model">
+        {% if open_model_form and error %}<div class="alert alert-danger py-2 mb-2" role="alert">{{ error }}</div>{% endif %}
         <div class="row g-2 align-items-end">
-          <div class="col-md-5">
+          <div class="col-md-4">
             <label class="connection-label mb-1" for="provider-model-key">Mã model</label>
-            <input class="form-control form-control-sm" id="provider-model-key" name="model_key" maxlength="255" placeholder="vd: gemini-2.5-flash" required>
+            <input class="form-control form-control-sm" id="provider-model-key" name="model_key" maxlength="255" value="{{ model_form.key }}" placeholder="{{ 'nhà-phát-hành/tên-model' if supports_custom_headers else 'Nhập mã model' }}" required>
           </div>
-          <div class="col-md-5">
+          <div class="col-md-4">
             <label class="connection-label mb-1" for="provider-model-label">Tên hiển thị</label>
-            <input class="form-control form-control-sm" id="provider-model-label" name="label" maxlength="255" placeholder="vd: Gemini 2.5 Flash">
+            <input class="form-control form-control-sm" id="provider-model-label" name="label" value="{{ model_form.label }}" maxlength="255" placeholder="Không bắt buộc">
           </div>
-          <div class="col-md-2">
-            <button class="btn btn-sm btn-primary w-100" type="submit">Thêm</button>
+          <div class="col-md-4">
+            <label class="connection-label mb-1" for="provider-model-capability">Loại đầu vào</label>
+            <select class="form-select form-select-sm" id="provider-model-capability" name="input_capability">
+              {% for value, label in [('auto', 'Tự nhận dạng'), ('both', 'Ảnh và văn bản'), ('vision', 'Chỉ ảnh'), ('text', 'Chỉ văn bản')] %}
+                <option value="{{ value }}"{% if model_form.capability == value %} selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-12 d-flex align-items-center justify-content-between gap-2">
+            <label class="form-check-label d-flex align-items-center gap-2">
+              <input class="form-check-input m-0" type="checkbox" name="model_enabled" value="1"{% if model_form.enabled %} checked{% endif %}>
+              Bật sau khi lưu
+            </label>
+            <button class="btn btn-sm btn-primary" type="submit">Lưu model</button>
           </div>
         </div>
+        <p class="connection-help mt-2 mb-0">Nhập lại mã model đã có để cập nhật loại đầu vào.</p>
       </form>
 
       {% set disabled_models = models|rejectattr("is_active")|list %}
@@ -251,7 +295,7 @@
     <div>
       <label class="connection-label" for="provider-key-value">API key</label>
       <div class="provider-key-entry">
-        <input class="form-control" id="provider-key-value" type="password" name="api_key" required maxlength="1000" autocomplete="new-password" placeholder="Dán API key…">
+        <input class="form-control" id="provider-key-value" type="password" name="api_key" required maxlength="1000" autocomplete="new-password" placeholder="{{ 'Dán OpenRouter key (sk-or-v1-...)' if provider.id == 'openrouter' else 'Dán API key…' }}">
         {% if can_sync %}<button type="button" class="btn btn-outline-primary" data-verify-key>Kiểm tra</button>{% endif %}
       </div>
       <p data-key-feedback class="connection-help mb-0" role="status"></p>

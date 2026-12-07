@@ -32,13 +32,25 @@ def _device_preview(image, region, *, tight=False):
         if not box:
             return None
         y1, x1, y2, x2 = box
-        # Dense CAD circuits have neighbouring symbols only a few pixels away.
-        # Following wire ink into whitespace or enforcing a minimum crop size
-        # can pull an entire measurement cluster into one device's thumbnail.
-        pad_x = 2
-        pad_y = 2
+        # Dense native CAD circuits have neighbouring symbols only a few pixels away.
+        # Raster/photo drawings have Vision bbox jitter and need safe margins so
+        # edge letters and symbols are not clipped.
+        is_native = str(region.get('geometry_source') or '').startswith('native_')
+        pad_x = 2 if is_native else max(28, min(72, round(image.width * 0.030)))
+        pad_y = 2 if is_native else max(14, min(36, round(image.height * 0.016)))
         left, top = max(0, int(x1*image.width/1000)-pad_x), max(0, int(y1*image.height/1000)-pad_y)
         right, bottom = min(image.width, math.ceil(x2*image.width/1000)+pad_x+1), min(image.height, math.ceil(y2*image.height/1000)+pad_y+1)
+        if not is_native:
+            min_w = max(48, round(image.width * 0.025))
+            min_h = max(36, round(image.height * 0.025))
+            if (right - left) < min_w:
+                diff = min_w - (right - left)
+                left = max(0, left - diff // 2)
+                right = min(image.width, right + (diff - diff // 2))
+            if (bottom - top) < min_h:
+                diff = min_h - (bottom - top)
+                top = max(0, top - diff // 2)
+                bottom = min(image.height, bottom + (diff - diff // 2))
         # Source symbols/text may overlap. A neighbour is not a clipping boundary.
         return (left,top,right,bottom) if right>left and bottom>top else None
 

@@ -51,7 +51,8 @@ def _row_rating_sort_key(row, req_in_a=None, req_icu=None):
     if req_in_a is not None and currents:
         matching = [abs(c - float(req_in_a)) for c in currents]
         in_penalty = min(matching) if matching else 9999.0
-    return (in_penalty, has_price, icu_penalty, float(price) if has_price == 0 else float('inf'), min_icu)
+    in_catalog = 0 if (row.get('equipment_catalog_id') or row.get('has_cad')) else 1
+    return (in_penalty, has_price, icu_penalty, in_catalog, float(price) if has_price == 0 else float('inf'), min_icu)
 
 
 def _replace_spec_amps(spec: str, new_amps: float) -> str:

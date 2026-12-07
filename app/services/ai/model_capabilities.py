@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from typing import Any, Callable, Iterable, Literal, TypeVar
+from typing import Any, Callable, Iterable, Literal, TypeVar, cast
 
 ModelCapability = Literal["both", "vision", "text"]
 
@@ -46,8 +46,20 @@ _TEXT_ONLY_SUFFIX_RE = re.compile(
 _T = TypeVar("_T")
 
 
-def classify_model_capability(provider_id: str, model_key: str, label: str = "") -> ModelCapability:
+def capability_from_modalities(modalities: object) -> ModelCapability | None:
+    if not isinstance(modalities, list) or not modalities:
+        return None
+    if "image" in modalities:
+        return "both" if "text" in modalities else "vision"
+    return "text" if "text" in modalities else None
+
+
+def classify_model_capability(
+    provider_id: str, model_key: str, label: str = "", *, configured: str | None = None,
+) -> ModelCapability:
     """Phân loại model thành 'both' (Ảnh & Text), 'vision' (Chỉ đọc ảnh), hoặc 'text' (Chỉ đọc Text)."""
+    if configured in CAPABILITY_META:
+        return cast(ModelCapability, configured)
     prov = (provider_id or "").strip().lower()
     raw_key = (model_key or "").strip().lower()
     clean_key = raw_key.removeprefix("models/").removeprefix("gemini/").removeprefix("ag/")
@@ -73,10 +85,12 @@ def classify_model_capability(provider_id: str, model_key: str, label: str = "")
         if "grok-4" in clean_key or "vision" in clean_key:
             return "both"
     elif prov == "openrouter":
-        if any(
+        if clean_key in {"openrouter/free", "openrouter/auto"} or any(
             prefix in clean_key
             for prefix in (
                 "google/gemini",
+                "google/gemma-3",
+                "google/gemma-4",
                 "anthropic/claude",
                 "openai/gpt-4o",
                 "openai/gpt-4.1",
@@ -84,6 +98,10 @@ def classify_model_capability(provider_id: str, model_key: str, label: str = "")
                 "openai/gpt-6",
                 "x-ai/grok-4",
                 "meta-llama/llama-4",
+                "nvidia/nemotron-3.5-super-vl",
+                "mistralai/pixtral",
+                "qwen/",
+                "stealth/tinsel-alpha",
             )
         ):
             return "both"
@@ -100,6 +118,22 @@ def can_read_image(capability: str) -> bool:
 
 def can_read_text(capability: str) -> bool:
     return capability in {"both", "text"}
+
+
+async def load_selected_model_capabilities(db, connections: Iterable[Any]) -> dict[tuple[str, str], str]:
+    from sqlalchemy import select, tuple_
+    from app.models.ai_provider_model import AiProviderModel
+
+    keys = {(conn.provider, conn.selected_model.strip()) for conn in connections if (conn.selected_model or "").strip()}
+    if not keys:
+        return {}
+    model = AiProviderModel
+    rows = await db.execute(
+        select(model.provider_id, model.model_key, model.input_capability)
+        .where(tuple_(model.provider_id, model.model_key).in_(keys), model.input_capability.is_not(None))
+        .order_by(model.id.desc())
+    )
+    return {(provider, key): capability for provider, key, capability in rows}
 
 
 def capability_meta(capability: str) -> dict[str, str | int]:
@@ -120,6 +154,7 @@ def sort_models_by_capability(
     provider_fn: Callable[[_T], str],
     model_fn: Callable[[_T], str],
     label_fn: Callable[[_T], str] | None = None,
+    capability_fn: Callable[[_T], str | None] | None = None,
     prefer: Literal["both_first", "vision_first", "text_first"] = "both_first",
 ) -> list[_T]:
     """Sắp xếp danh sách model/kết nối theo nhóm năng lực giữ nguyên thứ tự gốc bên trong mỗi nhóm."""
@@ -131,6 +166,7 @@ def sort_models_by_capability(
                     provider_fn(pair[1]),
                     model_fn(pair[1]),
                     label_fn(pair[1]) if label_fn else "",
+                    configured=capability_fn(pair[1]) if capability_fn else None,
                 ),
                 prefer=prefer,
             ),
@@ -155,21 +191,21 @@ def summarize_connection_models(
         conn_name = getattr(conn, "name", "") or prov
         selected = (getattr(conn, "selected_model", "") or "").strip()
 
-        candidates: list[tuple[str, str]] = []
+        candidates: dict[str, tuple[str, str | None]] = {}
         if selected:
-            candidates.append((selected, selected))
+            candidates[selected] = (selected, None)
         for m in models_map.get(prov, []):
             m_key = (getattr(m, "model_key", "") or "").strip()
             m_label = (getattr(m, "label", "") or m_key).strip()
             if m_key:
-                candidates.append((m_key, m_label))
+                candidates[m_key] = (m_label, getattr(m, "input_capability", None))
 
-        for m_key, m_label in candidates:
+        for m_key, (m_label, configured) in candidates.items():
             dedup_key = (conn_id, prov, m_key)
             if dedup_key in seen:
                 continue
             seen.add(dedup_key)
-            cap = classify_model_capability(prov, m_key, m_label)
+            cap = classify_model_capability(prov, m_key, m_label, configured=configured)
             meta = capability_meta(cap)
             grouped[cap].append({
                 "value": f"{conn_id}::{m_key}",
