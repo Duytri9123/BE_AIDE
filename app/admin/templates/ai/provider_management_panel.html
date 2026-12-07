@@ -349,62 +349,115 @@
 </dialog>
 {% endif %}
 
-{# ── Kiro AI: Import Token / JSON dialog ── #}
+{# ── Kiro AI: Connect dialog (2-step: choose method → enter credentials) ── #}
 {% if provider.id == 'kiro' and not fragment %}
-<dialog id="kiro-import-dialog" class="provider-manager-dialog provider-key-dialog" aria-labelledby="kiro-import-title">
+<dialog id="kiro-import-dialog" class="provider-manager-dialog provider-key-dialog" aria-labelledby="kiro-import-title"
+        style="max-width:520px;">
   <header class="provider-manager-header">
-    <h2 class="m-0 provider-section-title" style="font-size:16px;font-weight:700;" id="kiro-import-title">
-      {{ provider_logo('kiro', 22) }} Kết nối Kiro AI
-    </h2>
+    <div class="d-flex align-items-center gap-2">
+      {# Step dots #}
+      <span id="kiro-dot-1" style="width:12px;height:12px;border-radius:50%;background:#e53e3e;display:inline-block;"></span>
+      <span id="kiro-dot-2" style="width:12px;height:12px;border-radius:50%;background:#cbd5e0;display:inline-block;"></span>
+      <span id="kiro-dot-3" style="width:12px;height:12px;border-radius:50%;background:#cbd5e0;display:inline-block;"></span>
+      <h2 class="m-0 provider-section-title ms-1" style="font-size:16px;font-weight:700;" id="kiro-import-title">Connect Kiro</h2>
+    </div>
     <button type="button" class="btn-close" data-kiro-close aria-label="Đóng"></button>
   </header>
-  <div class="provider-manager-content provider-key-form">
 
-    {# Risk notice #}
-    <div class="alert mb-0 py-2 px-3" style="background:#fff8ed;border:1px solid #fed7aa;border-radius:8px;font-size:12.5px;">
-      <i class="fa-solid fa-triangle-exclamation text-warning me-1"></i>
-      Provider này dùng OAuth session subscription, không phải API key chính thức. Có thể bị giới hạn. Tự chịu rủi ro.
+  {# ── STEP 1: Choose auth method ── #}
+  <div id="kiro-step-1" class="provider-manager-content provider-key-form">
+    <p class="connection-help mb-0">Choose your authentication method:</p>
+    <div class="d-grid gap-2">
+
+      <button type="button" class="kiro-method-card" data-kiro-method="builder_id">
+        <span class="kiro-method-icon" style="color:#e53e3e;"><i class="fa-solid fa-shield-halved fa-lg"></i></span>
+        <span class="kiro-method-text">
+          <strong>AWS Builder ID</strong>
+          <span>Recommended for most users. Free AWS account required.</span>
+        </span>
+        <i class="fa-solid fa-chevron-right text-muted small ms-auto"></i>
+      </button>
+
+      <button type="button" class="kiro-method-card" data-kiro-method="iam">
+        <span class="kiro-method-icon" style="color:#e53e3e;"><i class="fa-solid fa-building-columns fa-lg"></i></span>
+        <span class="kiro-method-text">
+          <strong>AWS IAM Identity Center</strong>
+          <span>For enterprise users with custom AWS IAM Identity Center.</span>
+        </span>
+        <i class="fa-solid fa-chevron-right text-muted small ms-auto"></i>
+      </button>
+
+      <button type="button" class="kiro-method-card" data-kiro-method="api_key">
+        <span class="kiro-method-icon" style="color:#e53e3e;"><i class="fa-solid fa-key fa-lg"></i></span>
+        <span class="kiro-method-text">
+          <strong>API Key</strong>
+          <span>Use a long-lived Kiro/CodeWhisperer API key (headless auth).</span>
+        </span>
+        <i class="fa-solid fa-chevron-right text-muted small ms-auto"></i>
+      </button>
+
+      <button type="button" class="kiro-method-card" data-kiro-method="import_token">
+        <span class="kiro-method-icon" style="color:#e53e3e;"><i class="fa-solid fa-file-import fa-lg"></i></span>
+        <span class="kiro-method-text">
+          <strong>Import Token</strong>
+          <span>Paste refresh token from Kiro IDE.</span>
+        </span>
+        <i class="fa-solid fa-chevron-right text-muted small ms-auto"></i>
+      </button>
+
+      <button type="button" class="kiro-method-card" data-kiro-method="import_json">
+        <span class="kiro-method-icon" style="color:#e53e3e;"><i class="fa-solid fa-code fa-lg"></i></span>
+        <span class="kiro-method-text">
+          <strong>Import CLIProxyAPI JSON</strong>
+          <span>Paste external_idp auth JSON from CLIProxyAPI/Kiro Microsoft login.</span>
+        </span>
+        <i class="fa-solid fa-chevron-right text-muted small ms-auto"></i>
+      </button>
+
+    </div>
+  </div>
+
+  {# ── STEP 2: Enter credentials ── #}
+  <div id="kiro-step-2" class="provider-manager-content provider-key-form" hidden>
+    <button type="button" class="btn btn-sm btn-link px-0 mb-1 text-muted" data-kiro-back style="font-size:13px;">
+      <i class="fa-solid fa-arrow-left me-1"></i> Quay lại
+    </button>
+    <p id="kiro-step2-title" class="connection-help mb-0 fw-semibold" style="font-size:14px;"></p>
+    <p id="kiro-step2-desc"  class="connection-help mb-0" style="font-size:12.5px;"></p>
+
+    {# AWS Builder ID / IAM: hướng dẫn lấy token #}
+    <div id="kiro-guide-aws" hidden class="p-3 rounded-3" style="background:#f8fafc;border:1px solid #e2e8f0;font-size:12.5px;">
+      <ol class="mb-0 ps-3 d-grid gap-1">
+        <li>Mở Kiro IDE → đăng nhập bằng <strong>AWS Builder ID</strong> hoặc <strong>IAM Identity Center</strong>.</li>
+        <li>Sau khi đăng nhập, mở file:<br>
+            <code style="font-size:11px;">~/.aws/sso/cache/kiro-auth-token.json</code>
+        </li>
+        <li>Sao chép toàn bộ nội dung file và dán vào ô <strong>Import JSON</strong> bên dưới, hoặc chỉ sao chép giá trị <code>refreshToken</code> và dán vào ô <strong>Import Token</strong>.</li>
+      </ol>
     </div>
 
-    {# Auth method tabs #}
-    <div class="d-flex gap-2 flex-wrap" role="tablist">
-      <button type="button" class="btn btn-sm btn-primary" data-kiro-tab="json" role="tab" aria-selected="true">
-        <i class="fa-solid fa-file-code me-1"></i> Import JSON
-      </button>
-      <button type="button" class="btn btn-sm btn-outline-secondary" data-kiro-tab="refresh" role="tab">
-        <i class="fa-solid fa-rotate me-1"></i> Import Token
-      </button>
-      <button type="button" class="btn btn-sm btn-outline-secondary" data-kiro-tab="access" role="tab">
-        <i class="fa-solid fa-key me-1"></i> API Key
-      </button>
-    </div>
-
-    {# Tab: Import JSON #}
-    <div id="kiro-tab-json" data-kiro-panel>
-      <label class="connection-label">Paste nội dung <code>~/.aws/sso/cache/kiro-auth-token.json</code></label>
-      <textarea id="kiro-json-input" class="form-control font-monospace" rows="5"
-                style="font-size:11.5px;resize:vertical;"
+    {# Input: JSON (import_json + builder_id + iam) #}
+    <div id="kiro-input-json" hidden>
+      <label class="connection-label">Nội dung <code>kiro-auth-token.json</code></label>
+      <textarea id="kiro-json-val" class="form-control font-monospace" rows="5"
+                style="font-size:11px;resize:vertical;"
                 placeholder='{"accessToken":"aoaA...","refreshToken":"aorA...","profileArn":"arn:aws:...","expiresAt":"...","authMethod":"social","provider":"Google"}'></textarea>
-      <p class="connection-help mb-0 mt-1">Mở file JSON, chọn tất cả (Ctrl+A), sao chép và dán vào đây.</p>
     </div>
 
-    {# Tab: Import refresh token #}
-    <div id="kiro-tab-refresh" data-kiro-panel hidden>
-      <label class="connection-label">Refresh Token <span class="text-muted small">(bắt đầu bằng <code>aorA</code>)</span></label>
-      <input id="kiro-refresh-input" class="form-control font-monospace" type="password"
+    {# Input: refresh token #}
+    <div id="kiro-input-refresh" hidden>
+      <label class="connection-label">Refresh Token <span class="text-muted small">(giá trị <code>refreshToken</code>, bắt đầu <code>aorA</code>)</span></label>
+      <input id="kiro-refresh-val" class="form-control font-monospace" type="password"
              autocomplete="new-password" placeholder="aorAAAAAGtId...">
-      <p class="connection-help mb-0 mt-1">Lấy giá trị <code>refreshToken</code> từ file <code>kiro-auth-token.json</code>. Token này tự gia hạn.</p>
     </div>
 
-    {# Tab: Import access token #}
-    <div id="kiro-tab-access" data-kiro-panel hidden>
-      <label class="connection-label">Access Token <span class="text-muted small">(bắt đầu bằng <code>aoaA</code>)</span></label>
-      <input id="kiro-access-input" class="form-control font-monospace" type="password"
-             autocomplete="new-password" placeholder="aoaAAAAAGsWg...">
-      <p class="connection-help mb-0 mt-1">Lấy giá trị <code>accessToken</code> từ file <code>kiro-auth-token.json</code>. Hiệu lực ~1 giờ, không tự gia hạn.</p>
+    {# Input: API key #}
+    <div id="kiro-input-apikey" hidden>
+      <label class="connection-label">Kiro / CodeWhisperer API Key</label>
+      <input id="kiro-apikey-val" class="form-control font-monospace" type="password"
+             autocomplete="new-password" placeholder="aoaA... hoặc API key headless">
     </div>
 
-    {# Connection name + model #}
     <div>
       <label class="connection-label" for="kiro-conn-name">Tên kết nối</label>
       <input id="kiro-conn-name" class="form-control" maxlength="255"
@@ -412,73 +465,128 @@
              value="Kiro Account #{{ connections|length + 1 }}">
     </div>
 
-    {# Status feedback #}
-    <p id="kiro-import-status" class="connection-help mb-0" role="status" style="min-height:1.4em;"></p>
+    <p id="kiro-status" class="connection-help mb-0" role="status" style="min-height:1.3em;"></p>
 
     <footer class="gemini-actions justify-content-end">
       <button type="button" class="btn btn-outline-secondary" data-kiro-close>Hủy</button>
-      <button type="button" class="btn btn-primary" id="kiro-import-btn">
-        <i class="fa-solid fa-bolt me-1"></i> Kết nối & Lưu
+      <button type="button" class="btn btn-primary" id="kiro-submit-btn">
+        <i class="fa-solid fa-bolt me-1"></i> Kết nối &amp; Lưu
       </button>
     </footer>
   </div>
 </dialog>
 
+<style>
+.kiro-method-card {
+  display: flex; align-items: center; gap: 14px;
+  padding: 12px 14px; border: 1px solid #e2e8f0; border-radius: 10px;
+  background: #fff; cursor: pointer; text-align: left; width: 100%;
+  transition: border-color .15s, background .15s;
+}
+.kiro-method-card:hover { border-color: #e53e3e; background: #fff5f5; }
+.kiro-method-icon { flex-shrink: 0; width: 28px; text-align: center; }
+.kiro-method-text { flex: 1; display: flex; flex-direction: column; gap: 2px; line-height: 1.35; }
+.kiro-method-text strong { font-size: 13.5px; color: #1a202c; }
+.kiro-method-text span   { font-size: 12px;   color: #64748b; }
+</style>
+
 <script>
 (function () {
-  /* ── Kiro import dialog logic ── */
-  const dialog   = document.getElementById('kiro-import-dialog');
-  const statusEl = document.getElementById('kiro-import-status');
-  const btn      = document.getElementById('kiro-import-btn');
+  const dialog  = document.getElementById('kiro-import-dialog');
+  const step1   = document.getElementById('kiro-step-1');
+  const step2   = document.getElementById('kiro-step-2');
+  const dot2    = document.getElementById('kiro-dot-2');
+  const statusEl= document.getElementById('kiro-status');
+  const submitBtn = document.getElementById('kiro-submit-btn');
   if (!dialog) return;
 
-  /* Open */
+  let currentMethod = '';
+
+  /* Helpers */
+  function showStep1() {
+    step1.hidden = false; step2.hidden = true;
+    dot2.style.background = '#cbd5e0';
+  }
+  function showStep2(method) {
+    currentMethod = method;
+    step1.hidden = true; step2.hidden = false;
+    dot2.style.background = '#e53e3e';
+    statusEl.textContent = '';
+
+    /* Hide all inputs */
+    ['json','refresh','apikey'].forEach(id =>
+      document.getElementById('kiro-input-' + id).hidden = true
+    );
+    document.getElementById('kiro-guide-aws').hidden = true;
+
+    const titles = {
+      builder_id:   ['AWS Builder ID',          'Đăng nhập bằng tài khoản AWS Builder ID miễn phí.'],
+      iam:          ['AWS IAM Identity Center',  'Dành cho doanh nghiệp với IAM Identity Center riêng.'],
+      api_key:      ['API Key',                  'Dán Kiro/CodeWhisperer API key (headless auth).'],
+      import_token: ['Import Token',             'Dán refresh token từ file kiro-auth-token.json.'],
+      import_json:  ['Import CLIProxyAPI JSON',  'Dán toàn bộ nội dung file kiro-auth-token.json.'],
+    };
+    const [title, desc] = titles[method] || ['Kết nối Kiro', ''];
+    document.getElementById('kiro-step2-title').textContent = title;
+    document.getElementById('kiro-step2-desc').textContent  = desc;
+
+    if (method === 'builder_id' || method === 'iam') {
+      document.getElementById('kiro-guide-aws').hidden = false;
+      document.getElementById('kiro-input-json').hidden = false;
+      document.getElementById('kiro-input-refresh').hidden = false;
+    } else if (method === 'import_json') {
+      document.getElementById('kiro-input-json').hidden = false;
+    } else if (method === 'import_token') {
+      document.getElementById('kiro-input-refresh').hidden = false;
+    } else if (method === 'api_key') {
+      document.getElementById('kiro-input-apikey').hidden = false;
+    }
+  }
+
+  /* Open / close */
   document.querySelectorAll('[data-kiro-import-open]').forEach(el =>
-    el.addEventListener('click', () => dialog.showModal())
+    el.addEventListener('click', () => { showStep1(); dialog.showModal(); })
   );
-  /* Close */
   document.querySelectorAll('[data-kiro-close]').forEach(el =>
     el.addEventListener('click', () => dialog.close())
   );
+  document.querySelector('[data-kiro-back]')
+    .addEventListener('click', showStep1);
 
-  /* Tabs */
-  let activeTab = 'json';
-  document.querySelectorAll('[data-kiro-tab]').forEach(tabBtn => {
-    tabBtn.addEventListener('click', () => {
-      activeTab = tabBtn.dataset.kiroTab;
-      document.querySelectorAll('[data-kiro-tab]').forEach(b => {
-        b.classList.toggle('btn-primary', b.dataset.kiroTab === activeTab);
-        b.classList.toggle('btn-outline-secondary', b.dataset.kiroTab !== activeTab);
-        b.setAttribute('aria-selected', b.dataset.kiroTab === activeTab);
-      });
-      document.querySelectorAll('[data-kiro-panel]').forEach(p => { p.hidden = true; });
-      const panel = document.getElementById('kiro-tab-' + activeTab);
-      if (panel) panel.hidden = false;
-    });
-  });
+  /* Method cards */
+  document.querySelectorAll('[data-kiro-method]').forEach(card =>
+    card.addEventListener('click', () => showStep2(card.dataset.kiroMethod))
+  );
 
   /* Submit */
-  btn.addEventListener('click', async () => {
-    statusEl.textContent = '';
-    statusEl.style.color = '';
-    btn.disabled = true;
-    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i> Đang kết nối…';
+  submitBtn.addEventListener('click', async () => {
+    statusEl.textContent = ''; statusEl.style.color = '';
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i> Đang kết nối…';
 
     const name = (document.getElementById('kiro-conn-name').value || '').trim();
     const payload = { name: name || undefined };
 
-    if (activeTab === 'json') {
-      const raw = (document.getElementById('kiro-json-input').value || '').trim();
-      if (!raw) { showErr('Vui lòng dán nội dung JSON.'); return; }
-      payload.json_credentials = raw;
-    } else if (activeTab === 'refresh') {
-      const rt = (document.getElementById('kiro-refresh-input').value || '').trim();
-      if (!rt) { showErr('Vui lòng nhập refresh token.'); return; }
-      payload.refresh_token = rt;
+    const jsonVal    = (document.getElementById('kiro-json-val').value    || '').trim();
+    const refreshVal = (document.getElementById('kiro-refresh-val').value || '').trim();
+    const apikeyVal  = (document.getElementById('kiro-apikey-val').value  || '').trim();
+
+    if (currentMethod === 'import_json') {
+      if (!jsonVal) { return showErr('Vui lòng dán nội dung JSON.'); }
+      payload.json_credentials = jsonVal;
+    } else if (currentMethod === 'builder_id' || currentMethod === 'iam') {
+      /* Ưu tiên JSON, fallback sang refresh token */
+      if (jsonVal)    { payload.json_credentials = jsonVal; }
+      else if (refreshVal) { payload.refresh_token = refreshVal; }
+      else { return showErr('Vui lòng dán JSON hoặc refresh token từ file kiro-auth-token.json.'); }
+    } else if (currentMethod === 'import_token') {
+      if (!refreshVal) { return showErr('Vui lòng nhập refresh token (aorA...).'); }
+      payload.refresh_token = refreshVal;
+    } else if (currentMethod === 'api_key') {
+      if (!apikeyVal) { return showErr('Vui lòng nhập API key.'); }
+      payload.access_token = apikeyVal;
     } else {
-      const at = (document.getElementById('kiro-access-input').value || '').trim();
-      if (!at) { showErr('Vui lòng nhập access token.'); return; }
-      payload.access_token = at;
+      return showErr('Vui lòng chọn phương thức xác thực.');
     }
 
     try {
@@ -491,20 +599,21 @@
       if (data.success) {
         statusEl.style.color = '#16a34a';
         statusEl.innerHTML = '<i class="fa-solid fa-circle-check me-1"></i>' +
-          data.message + (data.latency_ms ? ' · ' + data.latency_ms + ' ms' : '');
-        setTimeout(() => { dialog.close(); window.location.reload(); }, 1500);
+          data.message + (data.latency_ms ? ' · ' + data.latency_ms + 'ms' : '');
+        document.getElementById('kiro-dot-3').style.background = '#e53e3e';
+        setTimeout(() => { dialog.close(); window.location.reload(); }, 1600);
       } else {
         showErr(data.message || data.detail || 'Kết nối thất bại.');
       }
     } catch (e) {
-      showErr('Lỗi kết nối máy chủ: ' + e.message);
+      showErr('Lỗi kết nối: ' + e.message);
     }
 
     function showErr(msg) {
       statusEl.style.color = '#dc2626';
       statusEl.innerHTML = '<i class="fa-solid fa-circle-xmark me-1"></i>' + msg;
-      btn.disabled = false;
-      btn.innerHTML = '<i class="fa-solid fa-bolt me-1"></i> Kết nối & Lưu';
+      submitBtn.disabled = false;
+      submitBtn.innerHTML = '<i class="fa-solid fa-bolt me-1"></i> Kết nối &amp; Lưu';
     }
   });
 })();
