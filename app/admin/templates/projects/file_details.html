@@ -88,7 +88,7 @@
         <button type="button" class="file-viewer-cad-exit" data-fv-exit-fullscreen hidden>
           <i class="fa-solid fa-compress" aria-hidden="true"></i> Thu nhỏ
         </button>
-        <iframe class="file-viewer-cad-frame" data-fv-cad-frame src="/cabinet-preview.html?full=1" title="{{ model.filename }}"></iframe>
+        <iframe class="file-viewer-cad-frame" data-fv-cad-frame src="/cabinet-preview.html" title="{{ model.filename }}"></iframe>
       </div>
     {% elif viewer_kind in ['spreadsheet', 'text'] %}
       <div class="file-viewer-doc" data-fv-doc>
@@ -332,6 +332,7 @@
     const fsBtn = document.querySelector('[data-fv-fullscreen]');
     const exitFsBtn = stage.querySelector('[data-fv-exit-fullscreen]');
     let bufferPromise = null;
+    let readyReceived = false;
 
     function toggleFullscreen(force) {
       if (!cadWrap) return;
@@ -364,6 +365,12 @@
       cadWrap.replaceChildren(empty);
     }
 
+    const readyTimer = setTimeout(() => {
+      if (!readyReceived) {
+        showCadFallback('Không nạp được trình xem CAD (/cabinet-preview.html). Vui lòng khởi động lại backend và tải lại trang.');
+      }
+    }, 12000);
+
     bufferPromise = fetch(rawUrl, { credentials: 'same-origin' })
       .then(async resp => {
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
@@ -374,6 +381,8 @@
       if (event.origin !== window.location.origin || event.source !== frame?.contentWindow) return;
       const type = event.data?.type;
       if (type === 'cabinet-preview-ready') {
+        readyReceived = true;
+        clearTimeout(readyTimer);
         try {
           const content = await bufferPromise;
           const copy = content.slice(0);
@@ -382,6 +391,7 @@
             window.location.origin,
             [copy]
           );
+          if (loading) loading.remove();
         } catch (err) {
           showCadFallback(`Không tải được dữ liệu bản vẽ (${err?.message || 'lỗi mạng'}).`);
         }

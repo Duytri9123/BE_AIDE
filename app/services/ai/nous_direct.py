@@ -125,20 +125,24 @@ async def mint_nous_agent_key(access_token: str) -> dict[str, Any]:
 
 
 async def poll_nous_device_token(device_code: str) -> dict[str, Any]:
-    async with httpx.AsyncClient(timeout=25.0) as client:
-        resp = await client.post(
-            NOUS_TOKEN_URL,
-            headers={"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"},
-            data={
-                "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
-                "client_id": NOUS_CLIENT_ID,
-                "device_code": device_code.strip(),
-            },
-        )
-        try:
-            data = resp.json()
-        except Exception:
-            data = {"error": "invalid_response", "error_description": resp.text[:200]}
+    try:
+        async with httpx.AsyncClient(timeout=25.0) as client:
+            resp = await client.post(
+                NOUS_TOKEN_URL,
+                headers={"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"},
+                data={
+                    "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
+                    "client_id": NOUS_CLIENT_ID,
+                    "device_code": device_code.strip(),
+                },
+            )
+    except httpx.HTTPError as exc:
+        logger.warning("[Nous] Lỗi kết nối khi kiểm tra device_code: %s", exc)
+        return {"status": "pending", "error": "network_retry", "interval": 5}
+    try:
+        data = resp.json()
+    except Exception:
+        data = {"error": "invalid_response", "error_description": resp.text[:200]}
 
     err = data.get("error")
     if err in {"authorization_pending", "slow_down"}:

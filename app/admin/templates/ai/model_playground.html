@@ -1,223 +1,101 @@
-<section class="connection-editor playground-editor" aria-labelledby="playground-title" id="model-playground"
-         data-csrf="{{ csrf }}">
-  <header class="connection-header playground-header">
-    <div class="connection-heading">
-      <span class="connection-emblem playground-emblem" aria-hidden="true"><i class="fa-solid fa-wand-magic-sparkles"></i></span>
-      <div>
-        <h1 id="playground-title">Chat thử mô hình AI</h1>
-        <p>Kiểm tra phản hồi thực tế của các kết nối và model trước khi dùng cho agent.</p>
+<aside class="chatbot-dock" id="chatbot-dock" data-chatbot-dock>
+  <button type="button" class="chatbot-launcher-btn" data-chatbot-open title="Mở Chatbot AI">
+    <i class="fa-solid fa-robot" aria-hidden="true"></i>
+    <span>Chatbot AI</span>
+  </button>
+
+  <section class="connection-editor chatbot-panel" aria-labelledby="playground-title" id="model-playground"
+           data-csrf="{{ csrf }}" hidden>
+    <header class="connection-header chatbot-header">
+      <div class="connection-heading">
+        <span class="connection-emblem playground-emblem chatbot-emblem" aria-hidden="true"><i class="fa-solid fa-robot"></i></span>
+        <div class="min-w-0">
+          <h1 id="playground-title">Chatbot AI</h1>
+          <p data-chat-subtitle>Trò chuyện &amp; lưu lịch sử hội thoại</p>
+        </div>
+      </div>
+      <div class="chatbot-header-actions">
+        <button type="button" class="chatbot-icon-btn" data-history-toggle title="Lịch sử hội thoại" aria-expanded="false" aria-label="Lịch sử hội thoại">
+          <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>
+          <span>Lịch sử</span>
+          <span class="chatbot-history-badge" data-history-count hidden>0</span>
+        </button>
+        <button type="button" class="chatbot-icon-btn is-primary" data-clear-chat title="Cuộc chat mới" aria-label="Cuộc chat mới">
+          <i class="fa-regular fa-pen-to-square" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="chatbot-icon-btn" data-chatbot-close title="Thu gọn Chatbot" aria-label="Thu gọn Chatbot">
+          <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+        </button>
+      </div>
+    </header>
+
+    <select id="playground-connection" class="visually-hidden" tabindex="-1" aria-hidden="true">
+      <option value="">Chọn kết nối</option>
+      {% for item in chat_connections %}<option value="{{ item.id }}">{{ item.name }} · {{ item.provider }}</option>{% endfor %}
+    </select>
+    <select id="playground-model" class="visually-hidden" tabindex="-1" aria-hidden="true" disabled>
+      <option value="">Chọn model</option>
+    </select>
+
+    <div class="chatbot-history-drawer" data-history-drawer hidden aria-label="Lịch sử cuộc trò chuyện">
+      <div class="chatbot-history-head">
+        <span>Lịch sử trò chuyện</span>
+        <button type="button" class="chatbot-history-new" data-clear-chat>+ Cuộc chat mới</button>
+      </div>
+      <div class="chatbot-history-list" data-history-list></div>
+    </div>
+
+    <div class="playground-thread chatbot-thread" data-chat-thread role="log" aria-label="Cuộc hội thoại">
+      <div class="playground-empty">
+        <div class="playground-empty-icon" aria-hidden="true"><i class="fa-regular fa-comments"></i></div>
+        <p class="mb-1 fw-semibold text-dark">{{ 'Chatbot AI đã sẵn sàng' if chat_connections else 'Chưa có kết nối AI đang bật.' }}</p>
+        <p class="small text-muted mb-2">{{ 'Đặt câu hỏi hoặc bấm + để đính kèm ảnh, bản vẽ, tài liệu.' if chat_connections else 'Vào Nhà cung cấp AI để thêm API key và bật model.' }}</p>
+        {% if not chat_connections %}<a class="btn btn-sm btn-outline-primary" href="{{ url_for('admin:list', identity='ai-provider') }}">Mở Nhà cung cấp AI</a>{% endif %}
       </div>
     </div>
-    <div class="playground-header-controls">
-      <label class="visually-hidden" for="playground-connection">Kết nối</label>
-      <select id="playground-connection" class="form-select form-select-sm playground-ctrl">
-        <option value="">Chọn kết nối</option>
-        {% for item in chat_connections %}<option value="{{ item.id }}">{{ item.name }} · {{ item.provider }}</option>{% endfor %}
-      </select>
-      <label class="visually-hidden" for="playground-model">Model</label>
-      <select id="playground-model" class="form-select form-select-sm playground-ctrl" disabled>
-        <option value="">Chọn model</option>
-      </select>
-      <button type="button" class="btn btn-sm btn-outline-secondary playground-ctrl" data-clear-chat>
-        <i class="fa-solid fa-rotate-right" aria-hidden="true"></i><span>Cuộc chat mới</span>
-      </button>
-    </div>
-  </header>
 
-  <div class="playground-thread" data-chat-thread role="log" aria-label="Cuộc hội thoại">
-    <div class="playground-empty">
-      <div class="playground-empty-icon" aria-hidden="true"><i class="fa-regular fa-comments"></i></div>
-      <p class="mb-1 fw-semibold text-dark">{{ 'Sẵn sàng kiểm tra mô hình AI' if chat_connections else 'Chưa có kết nối đang bật với model khả dụng.' }}</p>
-      <p class="small text-muted mb-2">{{ 'Chọn kết nối, chọn model và gửi tin nhắn đầu tiên bên dưới.' if chat_connections else 'Vào Nhà cung cấp AI để thêm API key và bật model.' }}</p>
-      {% if not chat_connections %}<a class="btn btn-sm btn-outline-primary" href="{{ url_for('admin:list', identity='ai-provider') }}">Mở Nhà cung cấp AI</a>{% endif %}
-    </div>
-  </div>
-
-  <form class="playground-composer">
-    <div class="playground-composer-box">
-      <label class="visually-hidden" for="playground-message">Tin nhắn thử</label>
-      <textarea id="playground-message" class="playground-textarea" placeholder="Nhập tin nhắn kiểm tra model… (Enter để gửi, Shift+Enter xuống dòng)" rows="2" maxlength="4000" required></textarea>
-      <div class="playground-composer-bar">
-        <div class="playground-composer-left">
-          <div class="dropdown">
-            <button type="button" class="playground-plus-btn" data-bs-toggle="dropdown" aria-expanded="false" title="Mẫu câu kiểm tra nhanh" aria-label="Mẫu câu kiểm tra nhanh">
+    <form class="playground-composer chatbot-composer">
+      <div class="playground-composer-box">
+        <div class="chatbot-attachments-bar" data-attachments-bar hidden></div>
+        <label class="visually-hidden" for="playground-message">Tin nhắn</label>
+        <textarea id="playground-message" class="playground-textarea" placeholder="Nhập tin nhắn hoặc đính kèm file… (Enter gửi, Shift+Enter xuống dòng)" rows="2" maxlength="4000"></textarea>
+        <div class="playground-composer-bar">
+          <div class="playground-composer-left">
+            <input type="file" multiple accept="image/*,.dwg,.dxf,.pdf,.xlsx,.xls,.txt,.csv,.json,.md,.log,.py,.ts,.js,.html" hidden data-file-input>
+            <button type="button" class="playground-plus-btn" data-attach-file-btn title="Đính kèm tập tin / ảnh" aria-label="Đính kèm tập tin / ảnh">
               <i class="fa-solid fa-plus" aria-hidden="true"></i>
             </button>
-            <ul class="dropdown-menu shadow-sm">
-              <li><button type="button" class="dropdown-item small" data-quick-prompt="Xin chào, hãy giới thiệu ngắn về bạn.">Xin chào &amp; giới thiệu ngắn</button></li>
-              <li><button type="button" class="dropdown-item small" data-quick-prompt="Hãy trả lời chính xác: OK.">Kiểm tra phản hồi nhanh (OK)</button></li>
-              <li><button type="button" class="dropdown-item small" data-quick-prompt="Tóm tắt quy trình bóc tách thiết bị tủ điện từ sơ đồ đơn tuyến trong 3 gạch đầu dòng.">Test kiến thức tủ điện</button></li>
-            </ul>
-          </div>
-          <span class="playground-active-model-pill" data-active-model-pill>
-            <i class="fa-solid fa-wand-magic-sparkles text-primary" aria-hidden="true"></i>
-            <span>Chưa chọn model</span>
-          </span>
-          <span data-chat-status role="status" class="small text-muted ms-2"></span>
-        </div>
-        <div class="playground-composer-right">
-          <button class="playground-send-circle" type="submit" disabled aria-label="Gửi tin nhắn" title="Gửi tin nhắn">
-            <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
-          </button>
-        </div>
-      </div>
-    </div>
-  </form>
-  <script type="application/json" data-playground-connections>{{ chat_connections|tojson }}</script>
-</section>
 
-<section class="connection-editor playground-editor usage-analytics-card" id="playground-usage" aria-labelledby="usage-title">
-  <div class="usage-topbar">
-    <div class="usage-tabs" role="tablist" aria-label="Chế độ xem thống kê">
-      <button type="button" class="usage-tab active" data-usage-tab="overview" role="tab" aria-selected="true">Overview</button>
-      <button type="button" class="usage-tab" data-usage-tab="details" role="tab" aria-selected="false">Details</button>
-    </div>
-    <h2 id="usage-title" class="visually-hidden">Usage &amp; Analytics</h2>
-    <div class="usage-tabs usage-range-tabs" role="group" aria-label="Khoảng thời gian">
-      <button type="button" class="usage-tab active" data-usage-range="today">Today</button>
-      <button type="button" class="usage-tab" data-usage-range="24h">24h</button>
-      <button type="button" class="usage-tab" data-usage-range="7d">7D</button>
-      <button type="button" class="usage-tab" data-usage-range="30d">30D</button>
-      <button type="button" class="usage-tab" data-usage-range="all">All</button>
-    </div>
-  </div>
+            <div class="chatbot-model-picker-wrap">
+              <button type="button" class="playground-active-model-pill chatbot-model-trigger" data-model-picker-btn aria-expanded="false" title="Chọn kết nối &amp; model AI">
+                <i class="fa-solid fa-wand-magic-sparkles text-primary" aria-hidden="true"></i>
+                <span data-active-model-label>Chưa chọn model</span>
+                <i class="fa-solid fa-chevron-down chatbot-model-chevron" aria-hidden="true"></i>
+              </button>
 
-  <div class="playground-usage-body">
-    <div class="playground-metrics">
-      <div class="usage-stat-card">
-        <span class="usage-stat-label">TOTAL REQUESTS</span>
-        <strong class="usage-stat-val" data-metric="requests">{{ playground_usage.requests }}</strong>
-      </div>
-      <div class="usage-stat-card">
-        <span class="usage-stat-label">TOTAL INPUT TOKENS</span>
-        <strong class="usage-stat-val text-danger" data-metric="input">{{ playground_usage.input }}</strong>
-      </div>
-      <div class="usage-stat-card">
-        <span class="usage-stat-label">CACHED TOKENS</span>
-        <strong class="usage-stat-val text-primary" data-metric="cached">{{ playground_usage.cached|default(0) }}</strong>
-      </div>
-      <div class="usage-stat-card">
-        <span class="usage-stat-label">OUTPUT TOKENS</span>
-        <strong class="usage-stat-val text-success" data-metric="output">{{ playground_usage.output }}</strong>
-      </div>
-      <div class="usage-stat-card">
-        <span class="usage-stat-label">FAILED REQUESTS</span>
-        <strong class="usage-stat-val text-warning" data-metric="errors">{{ playground_usage.errors }}</strong>
-      </div>
-    </div>
-
-    <div class="playground-usage-grid" data-usage-panel="overview">
-      <div class="usage-panel-box usage-flow-box">
-        <div class="usage-flow-canvas" data-usage-flow>
-          <div class="usage-flow-stage" data-flow-stage>
-            <div class="usage-provider-nodes" data-usage-bars></div>
-            <svg class="usage-flow-lines" data-flow-svg aria-hidden="true"></svg>
-            <div class="usage-router-hub">
-              <img src="{{ url_for('admin_static', path='elquote-app-192.png') }}" alt="ElQuote" width="24" height="24" class="usage-router-logo">
-              <span>ElQuote Router</span>
+              <div class="chatbot-model-menu" data-model-menu hidden role="listbox" aria-label="Chọn Model">
+                <div class="chatbot-model-menu-head">
+                  <span>Model</span>
+                  <a href="{{ url_for('admin:list', identity='ai-provider') }}">Nhà cung cấp <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a>
+                </div>
+                <div class="chatbot-model-menu-list" data-model-menu-list></div>
+                <div class="chatbot-model-menu-foot">
+                  <a href="{{ url_for('admin:view-agent_management') }}?tab=usage"><i class="fa-solid fa-chart-line" aria-hidden="true"></i><span>Xem Usage &amp; Token</span><i class="fa-solid fa-chevron-right ms-auto" aria-hidden="true"></i></a>
+                </div>
+              </div>
             </div>
+
+            <span data-chat-status role="status" class="small text-muted"></span>
           </div>
-          <div class="usage-zoom-controls" aria-label="Phóng to thu nhỏ sơ đồ">
-            <button type="button" data-flow-zoom="in" title="Phóng to">+</button>
-            <button type="button" data-flow-zoom="out" title="Thu nhỏ">−</button>
-            <button type="button" data-flow-zoom="reset" title="Vừa khung"><i class="fa-solid fa-expand" aria-hidden="true"></i></button>
-          </div>
-        </div>
-      </div>
-
-      <div class="usage-panel-box usage-recent-box">
-        <div class="usage-panel-title">RECENT REQUESTS</div>
-        <div class="table-responsive usage-recent-scroll">
-          <table class="table table-sm table-borderless align-middle mb-0 usage-recent-table">
-            <thead>
-              <tr>
-                <th>Model</th>
-                <th class="text-end">In / Out</th>
-                <th class="text-end">When</th>
-              </tr>
-            </thead>
-            <tbody data-usage-rows></tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-
-    <div class="usage-panel-box usage-chart-box" data-usage-panel="overview">
-      <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
-        <div class="usage-tabs" role="tablist" aria-label="Biểu đồ thống kê">
-          <button type="button" class="usage-tab active" data-chart-mode="tokens">Tokens</button>
-          <button type="button" class="usage-tab" data-chart-mode="requests">Requests</button>
-        </div>
-        <span class="small text-muted" data-chart-summary></span>
-      </div>
-      <div class="usage-chart-wrap" data-usage-chart></div>
-    </div>
-
-    <div class="usage-subcharts-grid" data-usage-panel="overview">
-      <div class="usage-panel-box">
-        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
-          <span class="usage-panel-title mb-0">BY PROVIDER</span>
-          <div class="usage-tabs usage-mini-tabs">
-            <button type="button" class="usage-tab active" data-provider-metric="tokens">Tokens</button>
-            <button type="button" class="usage-tab" data-provider-metric="requests">Requests</button>
+          <div class="playground-composer-right">
+            <button class="playground-send-circle" type="submit" disabled aria-label="Gửi tin nhắn" title="Gửi tin nhắn">
+              <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+            </button>
           </div>
         </div>
-        <div class="usage-subchart-wrap" data-by-provider-chart></div>
       </div>
-
-      <div class="usage-panel-box">
-        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
-          <span class="usage-panel-title mb-0">TOP MODELS</span>
-          <div class="usage-tabs usage-mini-tabs">
-            <button type="button" class="usage-tab active" data-model-metric="tokens">Tokens</button>
-            <button type="button" class="usage-tab" data-model-metric="requests">Requests</button>
-          </div>
-        </div>
-        <div class="usage-subchart-wrap" data-top-models-chart></div>
-      </div>
-    </div>
-
-    <div class="usage-panel-box" data-usage-panel="overview">
-      <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
-        <span class="usage-panel-title mb-0">USAGE BY MODEL</span>
-        <span class="small text-muted">Tổng hợp theo từng model</span>
-      </div>
-      <div class="table-responsive">
-        <table class="table table-sm align-middle mb-0 usage-model-table">
-          <thead>
-            <tr>
-              <th>MODEL</th>
-              <th>PROVIDER</th>
-              <th class="text-end">REQUESTS</th>
-              <th class="text-end">LAST USED</th>
-              <th class="text-end">INPUT</th>
-              <th class="text-end">OUTPUT</th>
-              <th class="text-end">TOTAL TOKENS</th>
-            </tr>
-          </thead>
-          <tbody data-usage-by-model-rows></tbody>
-        </table>
-      </div>
-    </div>
-
-    <div class="usage-panel-box" data-usage-panel="details" hidden>
-      <div class="usage-panel-title">REQUEST LOGS</div>
-      <div class="table-responsive">
-        <table class="table table-sm align-middle mb-0 usage-detail-table">
-          <thead>
-            <tr>
-              <th>Nhà cung cấp</th>
-              <th>Model</th>
-              <th>Vào / Ra</th>
-              <th>Độ trễ</th>
-              <th>Kết quả</th>
-              <th>Thời gian</th>
-            </tr>
-          </thead>
-          <tbody data-usage-detail-rows></tbody>
-        </table>
-      </div>
-    </div>
-  </div>
-  <script type="application/json" data-playground-usage>{{ playground_usage|tojson }}</script>
-</section>
+    </form>
+    <script type="application/json" data-playground-connections>{{ chat_connections|tojson }}</script>
+    <script type="application/json" data-chat-sessions>{{ chat_sessions|default([])|tojson }}</script>
+  </section>
+</aside>

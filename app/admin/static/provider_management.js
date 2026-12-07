@@ -148,14 +148,22 @@
     const linkEl = nousDialog.querySelector('#nous-verify-link');
     const statusEl = nousDialog.querySelector('#nous-oauth-status');
     const nameInput = nousDialog.querySelector('#nous-oauth-name');
+    const checkNowBtn = nousDialog.querySelector('[data-nous-check-now]');
     let pollTimer = null;
+    let currentDeviceCode = '';
+    let currentIntervalSec = 5;
+    let isPolling = false;
+    let isAuthorized = false;
 
     function stopPolling() {
       if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+      currentDeviceCode = '';
     }
 
     openBtn?.addEventListener('click', () => {
       stopPolling();
+      isAuthorized = false;
+      isPolling = false;
       stepStart.hidden = false;
       stepCode.hidden = true;
       statusEl.textContent = '';
@@ -175,50 +183,90 @@
     });
 
     async function pollNous(deviceCode, intervalSec) {
-      if (!nousDialog.open) return;
+      if (!nousDialog.open || !deviceCode || isAuthorized || isPolling) return;
+      isPolling = true;
+      if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
       const fd = new FormData();
       fd.set('csrf_token', nousDialog.dataset.csrf);
       fd.set('action', 'nous_poll_token');
       fd.set('device_code', deviceCode);
       fd.set('name', (nameInput?.value || '').trim());
       try {
-        const resp = await fetch(window.location.href, { method: 'POST', body: fd });
+        const resp = await fetch(window.location.href, {
+          method: 'POST',
+          headers: { 'X-Requested-With': 'fetch' },
+          body: fd
+        });
+        const ctype = resp.headers.get('content-type') || '';
+        if (!ctype.includes('application/json')) {
+          throw new Error(`Máy chủ trả về HTTP ${resp.status} (vui lòng tải lại trang).`);
+        }
         const data = await resp.json();
         if (data.status === 'authorized') {
-          statusEl.textContent = 'Đăng nhập Nous OAuth thành công! Đang tải lại…';
+          isAuthorized = true;
+          stopPolling();
+          statusEl.textContent = `Đăng nhập thành công (${data.name || 'Nous OAuth'})! Đang tải lại…`;
+          statusEl.classList.remove('text-danger');
           statusEl.classList.add('text-success');
-          setTimeout(() => window.location.reload(), 600);
+          setTimeout(() => window.location.reload(), 500);
           return;
         }
         if (data.status === 'pending') {
-          const waitSec = Math.max(3, Number(data.interval || intervalSec || 5));
-          pollTimer = setTimeout(() => pollNous(deviceCode, waitSec), waitSec * 1000);
+          currentIntervalSec = Math.max(3, Number(data.interval || intervalSec || 5));
+          if (nousDialog.open && currentDeviceCode === deviceCode) {
+            pollTimer = setTimeout(() => pollNous(deviceCode, currentIntervalSec), currentIntervalSec * 1000);
+          }
           return;
         }
-        statusEl.textContent = data.detail || 'Xác thực Nous OAuth thất bại.';
+        stopPolling();
+        statusEl.textContent = data.detail || data.error || 'Xác thực Nous OAuth thất bại.';
         statusEl.classList.add('text-danger');
-      } catch {
-        pollTimer = setTimeout(() => pollNous(deviceCode, intervalSec || 5), 5000);
+      } catch (err) {
+        statusEl.textContent = err?.message || 'Lỗi kiểm tra xác nhận, đang thử lại…';
+        statusEl.classList.add('text-danger');
+        if (nousDialog.open && currentDeviceCode === deviceCode && !String(err?.message || '').includes('HTTP 403')) {
+          pollTimer = setTimeout(() => pollNous(deviceCode, intervalSec || 5), 5000);
+        }
+      } finally {
+        isPolling = false;
       }
     }
 
+    function nudgePoll() {
+      if (nousDialog.open && currentDeviceCode && !isAuthorized && !isPolling) {
+        pollNous(currentDeviceCode, currentIntervalSec);
+      }
+    }
+    window.addEventListener('focus', nudgePoll);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) nudgePoll();
+    });
+    checkNowBtn?.addEventListener('click', nudgePoll);
+
     startBtn?.addEventListener('click', async () => {
       startBtn.disabled = true;
+      isAuthorized = false;
       statusEl.textContent = 'Đang lấy mã xác thực từ Nous Portal…';
       statusEl.classList.remove('text-danger', 'text-success');
       const fd = new FormData();
       fd.set('csrf_token', nousDialog.dataset.csrf);
       fd.set('action', 'nous_device_code');
       try {
-        const resp = await fetch(window.location.href, { method: 'POST', body: fd });
+        const resp = await fetch(window.location.href, {
+          method: 'POST',
+          headers: { 'X-Requested-With': 'fetch' },
+          body: fd
+        });
         const data = await resp.json();
         if (!resp.ok || !data.device_code) throw new Error(data.error || 'Không lấy được mã xác thực.');
         codeEl.textContent = data.user_code || '';
         linkEl.href = data.verification_uri_complete || data.verification_uri || 'https://portal.nousresearch.com/device';
         stepStart.hidden = true;
         stepCode.hidden = false;
+        currentDeviceCode = data.device_code;
+        currentIntervalSec = data.interval || 5;
         statusEl.textContent = 'Bấm "Mở Nous Portal để xác nhận", đăng nhập rồi chờ hệ thống tự kết nối…';
-        pollNous(data.device_code, data.interval || 5);
+        pollNous(currentDeviceCode, currentIntervalSec);
       } catch (err) {
         statusEl.textContent = err.message;
         statusEl.classList.add('text-danger');

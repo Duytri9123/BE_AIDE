@@ -37,26 +37,40 @@ def compatible_brand_replacements(devices, brand, rows=None):
     for original, proposal in zip(devices, proposals):
         product = proposal.get('selected_product') or {}
         match = proposal.get('pricebook_match') or {}
-        verified = (product.get('sku') and match.get('status') in ('matched', 'needs_selection')
-                    and canonical_brand(product.get('brand')) == canonical_brand(brand)
-                    and not product.get('requires_confirmation')
-                    and product.get('match_kind') != 'conditional_alternative')
-        if not verified:
+        is_unified_accessory = (
+            proposal.get('selection_source') == 'unified_accessory_brand'
+            and bool(product.get('sku'))
+            and (
+                canonical_brand(original.get('brand')) != canonical_brand(product.get('brand'))
+                or (original.get('part_number') or original.get('sku')) != product.get('sku')
+            )
+        )
+        verified = (
+            bool(product.get('sku'))
+            and match.get('status') in ('matched', 'needs_selection')
+            and (
+                canonical_brand(product.get('brand')) == canonical_brand(brand)
+                and (not product.get('requires_confirmation') or product.get('auto_selectable') is True)
+            )
+        )
+        if not verified and not is_unified_accessory:
             product = next((candidate for candidates in (original.get('catalog_candidates') or {}).values()
                             for candidate in candidates if verified_web_product(candidate, brand, proposal)), None)
-        if not product or (canonical_brand(original.get('brand')) == canonical_brand(brand)
-                           and (original.get('part_number') or original.get('sku')) == product['sku']):
+        if not product or (canonical_brand(original.get('brand')) == canonical_brand(product.get('brand'))
+                           and (original.get('part_number') or original.get('sku')) == product['sku']
+                           and original.get('in_a') == proposal.get('in_a')):
             result.append(deepcopy(original))
             continue
-        updated = deepcopy(proposal if verified else original)
+        updated = deepcopy(proposal if (verified or is_unified_accessory) else original)
         observations = updated.setdefault('source_observations', {}) or {}
         updated['source_observations'] = observations
         observations.setdefault('quotation_source_identity', {key: original.get(key) for key in
-                                ('brand', 'detected_brand', 'part_number', 'spec')})
+                                ('brand', 'detected_brand', 'part_number', 'spec', 'in_a')})
         updated.update(brand=product['brand'], sku=product['sku'], part_number=product['sku'],
-                       selected_product=deepcopy(product), selection_source='user_request',
+                       selected_product=deepcopy(product),
+                       selection_source='unified_accessory_brand' if is_unified_accessory else 'user_request',
                        unit_price=product.get('price'), price=product.get('price'), catalog_matches={})
-        if not verified:
+        if not verified and not is_unified_accessory:
             updated['pricebook_match'] = None
         updated['catalog_candidates'] = {**deepcopy(original.get('catalog_candidates') or {}),
                                          **deepcopy(proposal.get('catalog_candidates') or {})}
@@ -70,8 +84,11 @@ async def research_brand_replacements(devices, brand, db):
     items, _ = await asyncio.to_thread(compatible_brand_replacements, devices, brand)
     if not brand:
         return items, 0
+    from app.services.library_review_scope import MAIN_DEVICE_TYPES
     unresolved = [index for index, (source, item) in enumerate(zip(devices, items))
-                  if item == source and canonical_brand(source.get('brand')) != canonical_brand(brand)
+                  if item == source
+                  and str(source.get('category') or '').upper().replace(' ', '_') in MAIN_DEVICE_TYPES
+                  and canonical_brand(source.get('brand')) != canonical_brand(brand)
                   and source.get('selection_source') != 'approved_quotation']
     if unresolved:
         try:

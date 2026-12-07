@@ -581,7 +581,11 @@ def enrich_motor_starters(devices):
 
         from app.core.config import settings
         brand = device.get('brand') or (upstream.get('brand') if upstream else None) or cat_brands.get('BREAKER') or cat_brands.get('CONTACTOR') or file_default_brand or settings.DEFAULT_BRAND
-        control_brand = cat_brands.get('INDICATOR') or cat_brands.get('PUSH_BUTTON') or cat_brands.get('SELECTOR') or brand
+        control_brand = cat_brands.get('FUSE') or cat_brands.get('INDICATOR') or cat_brands.get('PUSH_BUTTON') or cat_brands.get('SELECTOR')
+        if not control_brand:
+            from app.services.ai.quotation_selection import _choose_shared_accessory_brand
+            shared_acc_brand, _ = _choose_shared_accessory_brand(devices, pricebook_rows)
+            control_brand = shared_acc_brand or brand
         control_supply = str(circuit.get('control_voltage_type') or '').upper()
         if control_supply not in {'AC', 'DC'}:
             voltage_text = ' '.join(str(device.get(k) or '') for k in ('spec', 'notes', 'observed_text'))

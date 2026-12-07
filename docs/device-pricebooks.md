@@ -18,6 +18,8 @@ the previous manufacturer rows before replacement. The
 awaiting reconciliation.
 [The follow-up audit](equipment-pdf-followup-2026-11-30.json) records the ABB
 row completion and the TECO, Mennekes and multi-brand Mun Hean imports.
+[The December 7 review](equipment-pdf-index-2026-12-07.md) records the 50 dealer
+entries, the subsequent ABB recount and the four brands in the Meikosha scan.
 
 The corresponding price rows expose reviewed reference drawings for eight
 Himel HBSM models, four Mikro ZCT models and four LightStar KBC models. Drawing
@@ -46,8 +48,9 @@ The detail viewer labels them as references. Other manufacturers are preserved.
 The user-selected ABB Vietnam 2026 book has 218 pages and SHA-256
 `9b7c551100d713cd945b0485efeb207387bb547e49de979ae4b8232bc9c62f05`.
 `scripts/complete_abb_selected_pricebook.py <PDF path>` verifies the original
-4,437 order-code and price pairs and adds 92 separately printed rows, for
-4,529 active prices. The additional rows include accessories with repeated
+4,437 order-code and price pairs and adds 93 separately printed rows, for
+4,530 active prices. The per-page audit includes the VEM4 accessory under a
+merged ordering-code cell on page 108. The additional rows include accessories with repeated
 ordering codes and PSE rows for heavy-duty configurations. Nine previously imported records on
 pages 123–124 are weights in kg, not prices, and are quarantined in the validation
 report. Prices exclude VAT; an effective date is not asserted. ABB's authority
@@ -62,7 +65,7 @@ on pages 144–148 have their printed models, pole counts and currents normalize
 Run `scripts/reconcile_abb_pricebook_cad.py` after refreshing prices. It binds
 441 price rows to 38 existing family CAD profiles with configuration digests,
 checks 204 DXF/preview files, and checks every linked row through the detail
-service. The other 4,088 rows have no reviewed CAD association. These are existing
+service. The other 4,089 rows have no reviewed CAD association. These are existing
 family references, not newly downloaded manufacturer CAD or exact SKU approval.
 Product photographs must never be converted into installation CAD.
 `app/data/abb_selected_pricebook_validation.json` records exclusions, images,

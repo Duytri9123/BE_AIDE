@@ -25,24 +25,24 @@ def catalog_information(equipment_id:str,skip:int=Query(0,ge=0),limit:int=Query(
     try:selected_model_rows(device,[],model)
     except ValueError as e:raise HTTPException(400,str(e))
     from app.services.customer_equipment_information import customer_information_rows
-    if scope=='current':
+    if scope in ('current','same_brand'):
         selected=information_rows(device)
         if device.get('product_code'):
             selected=[r for r in selected if r.get('match_scope')=='source_family' or r.get('sku')==device['product_code']]
-        rows=customer_information_rows(selected,device)
-        rows=selected_model_rows(device,rows,model)
-    else:
+        current=customer_information_rows(selected,device,use_pricebook_amounts=True)
+        rows=selected_model_rows(device,current,model)
+    if scope!='current':
         from app.services.library_catalog_information import source_rows
         from app.services.catalog_product_sections import candidate_rows
         candidates=candidate_rows(device,source_rows(),other=scope=='other_brands')
+        existing={r['id'] for r in rows} if scope=='same_brand' else set()
         rows=[]
         if candidates:
-            existing={r.get('sku') for r in information_rows(device) if r.get('match_scope')=='source_family'} if scope=='same_brand' else set()
             for row in candidates:
-                if row.get('sku') in existing:continue
                 row={**row,'id':hashlib.sha256(row['id'].encode()).hexdigest()[:24],
                      'book_key':hashlib.sha256(json.dumps([row.get(k) for k in ('brand','group','columns','source_url','source_page')],ensure_ascii=False).encode()).hexdigest()[:24]}
-                public=customer_information_rows([row],{**device,'brand':row['brand']})
+                if row['id'] in existing:continue
+                public=customer_information_rows([row],{**device,'brand':row['brand']},use_pricebook_amounts=True)
                 rows.extend(r for r in public if r.get('id')!=device['id'])
     return {'items':rows[skip:skip+limit],'total':len(rows),'skip':skip,'limit':limit,
             'price_optional':True,'identity_verified':False}

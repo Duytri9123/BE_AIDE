@@ -457,6 +457,7 @@ async def test_ai_connection(
             "groq": "meta-llama/llama-4-maverick-17b-128e-instruct",
             "openrouter": "google/gemini-3.8-flash",
             "nous": "upstage/solar-mini-4-5:free",
+            "nvidia": "nvidia/nemotron-3.5-bolt-e4b",
             "ollama": "llama3.2",
             "mistral": "mistral-large-latest",
             "xai": "grok-4.7",
@@ -512,6 +513,8 @@ async def test_ai_connection(
             api_key = os.getenv("OPENROUTER_API_KEY")
         elif provider_id == "groq" and os.getenv("GROQ_API_KEY"):
             api_key = os.getenv("GROQ_API_KEY")
+        elif provider_id == "nvidia" and os.getenv("NVIDIA_API_KEY"):
+            api_key = os.getenv("NVIDIA_API_KEY")
 
     if not api_key:
         return TestConnectionResponse(
@@ -924,6 +927,19 @@ async def detect_ai_key(req: DetectKeyRequest):
             suggested_model="grok-4.7",
             base_url="https://api.x.ai/v1",
             note="Mô hình đa phương thức Grok 4 từ xAI (Elon Musk)."
+        )
+
+    # 8. NVIDIA NIM API Key
+    if raw.startswith("nvapi-"):
+        return DetectKeyResponse(
+            detected=True,
+            provider_id="nvidia",
+            provider_name="NVIDIA NIM",
+            auth_type="api_key",
+            format_name="NVIDIA NIM API Key",
+            suggested_model="nvidia/nemotron-3.5-bolt-e4b",
+            base_url="https://integrate.api.nvidia.com/v1",
+            note="Truy cập miễn phí cho thành viên NVIDIA Developer Program (prototyping & testing)."
         )
 
     # 8. OpenAI Project / Standard Key

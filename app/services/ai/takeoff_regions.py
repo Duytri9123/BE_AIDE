@@ -182,7 +182,7 @@ def detect_schematic_pdf_pages(pdf, requested_pages=None, max_pages=2):
 async def discover_panels(db, project_id, file_ids, user_message=None):
     from app.services.ai.requirement_analysis import render_pdf_page
     from app.services.ingestion.cad_parser import CadParserService
-    from app.services.ingestion.cad_visual_source import render_schematic_source
+    from app.services.ingestion.cad_visual_source import render_discovery_schematic
     from PIL import Image, ImageDraw
     import pymupdf
 
@@ -349,7 +349,7 @@ async def discover_panels(db, project_id, file_ids, user_message=None):
                 # Native drawing frames keep a small SLD readable beside large MEP layouts.
                 for viewport in native.get('discovery_regions') or [None]:
                     image = await run_step('Đang dựng vùng sơ đồ trong ' + file.filename,
-                        asyncio.to_thread(render_schematic_source, analysis, viewport))
+                        asyncio.to_thread(render_discovery_schematic, analysis, viewport))
                     if image:
                         work_items.append((file, Path(image), None, viewport, cad_bounds))
             elif path.suffix.lower() in ('.png', '.jpg', '.jpeg', '.webp'):

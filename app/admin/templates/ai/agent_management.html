@@ -2,84 +2,260 @@
 
 {% block head_css %}
 {{ super() }}
-<link rel="stylesheet" href="{{ url_for('admin_static', path='ai_connection_form.css') }}?v=4">
-<link rel="stylesheet" href="{{ url_for('admin_static', path='model_playground.css') }}?v=4">
-<script defer src="{{ url_for('admin_static', path='model_playground.js') }}?v=4"></script>
+<link rel="stylesheet" href="{{ url_for('admin_static', path='ai_connection_form.css') }}?v=9">
+<link rel="stylesheet" href="{{ url_for('admin_static', path='model_playground.css') }}?v=9">
+<script defer src="{{ url_for('admin_static', path='model_playground.js') }}?v=10"></script>
 {% endblock %}
 
 {% block content_header %}{% endblock %}
 
 {% block content %}
 {% include "ai/model_tabs.html" %}
-{% if chat_connections is defined %}{% include "ai/model_playground.html" %}{% endif %}
+{% set cap_groups = cap_groups|default({'both': [], 'vision': [], 'text': []}) %}
+{% set project_choices = project_choices|default([]) %}
+{% set selected_vision_target = selected_vision_target|default('') %}
+{% set selected_text_target = selected_text_target|default('') %}
+{% set auto_vision = auto_vision|default(none) %}
+{% set auto_text = auto_text|default(none) %}
+
+{% if usage_tab %}
+  {% if playground_usage is defined %}{% include "ai/model_usage.html" %}{% endif %}
+{% else %}
 <section class="connection-editor agent-config-editor" aria-labelledby="agents-title">
   <header class="connection-header">
     <div class="connection-heading">
       <span class="connection-emblem" aria-hidden="true"><i class="fa-solid fa-diagram-project"></i></span>
-      <div>
-        <h1 id="agents-title">Quản lý agent</h1>
-        <p>Cấu hình các bước xử lý ảnh sơ đồ điện và chạy thử trên dự án của bạn.</p>
-      </div>
+      <h1 id="agents-title" class="agent-heading-inline">
+        <span>Quản lý agent</span>
+        <button type="button" class="agent-tip-icon" data-bs-toggle="tooltip" data-bs-placement="right"
+                title="Cấu hình điều phối model theo vai trò (Đọc ảnh &amp; Text) cho luồng multi-agent và chạy thử trên dự án."
+                aria-label="Giải thích quản lý agent">
+          <i class="fa-regular fa-circle-question" aria-hidden="true"></i>
+        </button>
+      </h1>
     </div>
+    {% if chat_connections is defined %}
+      <button type="button" class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-2" data-chatbot-open>
+        <i class="fa-solid fa-robot" aria-hidden="true"></i><span>Chatbot AI</span>
+      </button>
+    {% endif %}
   </header>
   <div class="connection-layout">
-    <form method="post" class="connection-fields">
+    <form method="post" class="connection-fields" data-agent-config>
       <input type="hidden" name="csrf_token" value="{{ csrf }}">
       <input type="hidden" name="action" value="save">
       {% if request.query_params.get('saved') %}
         <div class="alert alert-success mb-0" role="status">Đã lưu cấu hình agent.</div>
       {% endif %}
-      <section aria-labelledby="vision-title">
-        <h2 class="mb-1" style="font-size: 15px; font-weight: 700;" id="vision-title">Đọc ảnh sơ đồ</h2>
-        <p class="connection-help mb-3">Bước bắt buộc để trích xuất thiết bị từ ảnh.</p>
-        <label for="agent-connection" class="connection-label">Kết nối và mô hình đọc ảnh</label>
-        <select id="agent-connection" name="connection_id" class="form-select">
-          <option value="">Dùng kết nối theo thứ tự ưu tiên</option>
-          {% if missing_connection %}
-            <option value="{{ config.connection_id }}" selected>Kết nối đã lưu hiện không khả dụng</option>
-          {% endif %}
-          {% for connection in connections %}
-            <option value="{{ connection.id }}"{% if config.connection_id == connection.id|string %} selected{% endif %}>
-              {{ connection.name }} · {{ connection.provider }} / {{ connection.selected_model }}
-            </option>
-          {% endfor %}
-        </select>
-        {% if not connections %}<p class="connection-help">Chưa có kết nối AI đang hoạt động và đã chọn mô hình.</p>{% endif %}
+
+      <section aria-labelledby="vision-title" class="d-grid gap-3">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+          <h2 class="mb-0 agent-section-title agent-heading-inline" id="vision-title">
+            <span>Điều phối model</span>
+            <button type="button" class="agent-tip-icon" data-bs-toggle="tooltip" data-bs-placement="top"
+                    title="Auto tự chọn kết nối ưu tiên có đúng năng lực (ưu tiên model đọc được ảnh cho bước Đọc ảnh sơ đồ, tránh chọn nhầm model chỉ đọc Text)."
+                    aria-label="Giải thích điều phối model">
+              <i class="fa-regular fa-circle-question" aria-hidden="true"></i>
+            </button>
+          </h2>
+          <div class="agent-mode-tabs" role="radiogroup" aria-label="Chế độ chọn model">
+            <label class="agent-mode-tab">
+              <input type="radio" name="routing_mode" value="auto"{% if config.routing_mode != 'custom' %} checked{% endif %}>
+              <span>Auto</span>
+            </label>
+            <label class="agent-mode-tab">
+              <input type="radio" name="routing_mode" value="custom"{% if config.routing_mode == 'custom' %} checked{% endif %}>
+              <span>Tùy chỉnh</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="agent-auto-summary" data-auto-routing{% if config.routing_mode == 'custom' %} hidden{% endif %}>
+          <div class="agent-auto-row">
+            <span class="fw-semibold text-dark">Đọc ảnh (Vision / Cả 2):</span>
+            {% if auto_vision %}
+              <span class="text-primary fw-semibold">{{ auto_vision.connection_name }} · {{ auto_vision.model_key }} ({{ auto_vision.capability_label }})</span>
+            {% else %}
+              <span class="text-danger fw-semibold agent-heading-inline">
+                <span>Chưa có model đọc ảnh</span>
+                <button type="button" class="agent-tip-icon text-danger" data-bs-toggle="tooltip"
+                        title="Các kết nối hiện tại chỉ bật model Text (vd: nemotron-3.5-lightning). Hãy bật thêm model đọc được ảnh như Nemotron 3.5 Bolt, Gemini, Claude hoặc GPT-6."
+                        aria-label="Chi tiết lỗi thiếu model đọc ảnh">
+                  <i class="fa-regular fa-circle-question" aria-hidden="true"></i>
+                </button>
+              </span>
+            {% endif %}
+          </div>
+          <div class="agent-auto-row">
+            <span class="fw-semibold text-dark">Xử lý Text:</span>
+            {% if auto_text %}
+              <span class="text-muted">{{ auto_text.connection_name }} · {{ auto_text.model_key }} ({{ auto_text.capability_label }})</span>
+            {% else %}
+              <span class="text-muted">Chưa có model text</span>
+            {% endif %}
+          </div>
+        </div>
+
+        <div class="d-grid gap-3" data-custom-routing{% if config.routing_mode != 'custom' %} hidden{% endif %}>
+          <div>
+            <label for="agent-vision-target" class="connection-label">Model đọc ảnh sơ đồ</label>
+            <select id="agent-vision-target" name="vision_target" class="form-select">
+              <option value="">Auto theo thứ tự ưu tiên</option>
+              {% if missing_connection %}
+                <option value="{{ config.connection_id }}" selected disabled>Kết nối đã lưu không khả dụng</option>
+              {% endif %}
+              {% if cap_groups.both %}
+                <optgroup label="Đọc cả 2 (Ảnh &amp; Text)">
+                  {% for item in cap_groups.both %}
+                    <option value="{{ item.value }}"{% if selected_vision_target == item.value %} selected{% endif %}>
+                      {{ item.connection_name }} · {{ item.provider }} / {{ item.model_key }}
+                    </option>
+                  {% endfor %}
+                </optgroup>
+              {% endif %}
+              {% if cap_groups.vision %}
+                <optgroup label="Chỉ đọc ảnh (Vision)">
+                  {% for item in cap_groups.vision %}
+                    <option value="{{ item.value }}"{% if selected_vision_target == item.value %} selected{% endif %}>
+                      {{ item.connection_name }} · {{ item.provider }} / {{ item.model_key }}
+                    </option>
+                  {% endfor %}
+                </optgroup>
+              {% endif %}
+              {% if cap_groups.text %}
+                <optgroup label="Chỉ đọc Text (không đọc ảnh)">
+                  {% for item in cap_groups.text %}
+                    <option value="{{ item.value }}"{% if selected_vision_target == item.value %} selected{% endif %}>
+                      {{ item.connection_name }} · {{ item.provider }} / {{ item.model_key }} (Chỉ Text)
+                    </option>
+                  {% endfor %}
+                </optgroup>
+              {% endif %}
+            </select>
+          </div>
+
+          <div>
+            <label for="agent-text-target" class="connection-label">Model xử lý Text</label>
+            <select id="agent-text-target" name="text_target" class="form-select">
+              <option value="">Auto theo thứ tự ưu tiên</option>
+              {% if cap_groups.both %}
+                <optgroup label="Đọc cả 2 (Ảnh &amp; Text)">
+                  {% for item in cap_groups.both %}
+                    <option value="{{ item.value }}"{% if selected_text_target == item.value %} selected{% endif %}>
+                      {{ item.connection_name }} · {{ item.provider }} / {{ item.model_key }}
+                    </option>
+                  {% endfor %}
+                </optgroup>
+              {% endif %}
+              {% if cap_groups.text %}
+                <optgroup label="Chỉ đọc Text / Suy luận">
+                  {% for item in cap_groups.text %}
+                    <option value="{{ item.value }}"{% if selected_text_target == item.value %} selected{% endif %}>
+                      {{ item.connection_name }} · {{ item.provider }} / {{ item.model_key }}
+                    </option>
+                  {% endfor %}
+                </optgroup>
+              {% endif %}
+            </select>
+          </div>
+        </div>
+
+        {% if cap_groups.both or cap_groups.text %}
+          <div class="agent-cap-grid" aria-label="Phân loại model khả dụng">
+            <div class="agent-cap-col">
+              <div class="agent-cap-title text-primary">Ảnh &amp; Text ({{ cap_groups.both|length }})</div>
+              <ul class="agent-cap-list">
+                {% for item in cap_groups.both[:4] %}
+                  <li title="{{ item.connection_name }} · {{ item.model_key }}">{{ item.provider }} · {{ item.model_key }}</li>
+                {% else %}
+                  <li class="text-muted">—</li>
+                {% endfor %}
+              </ul>
+            </div>
+            <div class="agent-cap-col">
+              <div class="agent-cap-title text-muted">Chỉ đọc Text ({{ cap_groups.text|length }})</div>
+              <ul class="agent-cap-list">
+                {% for item in cap_groups.text[:4] %}
+                  <li title="{{ item.connection_name }} · {{ item.model_key }}">{{ item.provider }} · {{ item.model_key }}</li>
+                {% else %}
+                  <li class="text-muted">—</li>
+                {% endfor %}
+              </ul>
+            </div>
+          </div>
+        {% endif %}
       </section>
+
       {% for key, (label, description) in optional_agents.items() %}
         <div class="connection-toggle">
-          <div>
+          <div class="agent-heading-inline">
             <label for="{{ key }}" class="connection-label">{{ label }}</label>
-            <small class="connection-help" id="{{ key }}-help">{{ description }}</small>
+            <button type="button" class="agent-tip-icon" data-bs-toggle="tooltip" data-bs-placement="right"
+                    title="{{ description }}" aria-label="Mô tả {{ label }}">
+              <i class="fa-regular fa-circle-question" aria-hidden="true"></i>
+            </button>
           </div>
           <div class="form-switch">
             <input type="checkbox" class="form-check-input" name="agent" value="{{ key }}" id="{{ key }}"
-                   role="switch" aria-describedby="{{ key }}-help"{% if key in config.enabled_agents %} checked{% endif %}>
+                   role="switch" aria-label="{{ label }}"{% if key in config.enabled_agents %} checked{% endif %}>
           </div>
         </div>
       {% endfor %}
-      <div><button class="btn btn-primary" type="submit">Lưu cấu hình</button></div>
+
+      <div class="agent-form-actions">
+        <button class="btn btn-primary" type="submit" data-agent-submit data-pending-label="Đang lưu…">
+          <span class="agent-spinner" aria-hidden="true"></span><span data-agent-submit-label>Lưu cấu hình</span>
+        </button>
+        <span class="connection-help m-0" data-agent-dirty role="status"></span>
+      </div>
     </form>
+
     <aside class="connection-settings" aria-labelledby="test-title">
-      <h2 id="test-title">Chạy thử multi-agent</h2>
+      <h2 class="agent-section-title agent-heading-inline mb-0" id="test-title">
+        <span>Chạy thử pipeline dự án</span>
+        <button type="button" class="agent-tip-icon" data-bs-toggle="tooltip" data-bs-placement="left"
+                title="Chạy toàn bộ luồng multi-agent bóc tách BOM trên ảnh đã lưu trong Dự án (khác với Chatbot AI dùng để chat và thử nhanh file tải lên)."
+                aria-label="Giải thích chạy thử pipeline">
+          <i class="fa-regular fa-circle-question" aria-hidden="true"></i>
+        </button>
+      </h2>
       <form method="post" class="connection-fields" data-run-agents>
         <input type="hidden" name="csrf_token" value="{{ csrf }}">
         <input type="hidden" name="action" value="run">
+        <script type="application/json" data-agent-projects>{{ project_choices|tojson }}</script>
         <div>
-          <label for="agent-project" class="connection-label">Mã dự án</label>
-          <input id="agent-project" class="form-control" name="project_id" type="number" min="1" value="{{ project_id }}" required>
+          <label for="agent-project" class="connection-label">Dự án</label>
+          <select id="agent-project" class="form-select" name="project_id" data-agent-project-select required>
+            <option value="">Chọn dự án…</option>
+            {% for p in project_choices %}
+              <option value="{{ p.id }}"{% if project_id|string == p.id|string %} selected{% endif %}>
+                #{{ p.id }} · {{ p.name }} ({{ p.files|length }} ảnh)
+              </option>
+            {% endfor %}
+          </select>
+          {% if not project_choices %}
+            <small class="connection-help">Chưa có dự án nào (dùng Chatbot AI để thử nhanh).</small>
+          {% endif %}
         </div>
         <div>
-          <label for="agent-file" class="connection-label">Mã tệp ảnh <span class="connection-optional">(tùy chọn)</span></label>
-          <input id="agent-file" class="form-control" name="file_id" type="number" min="1" value="{{ file_id }}" aria-describedby="agent-file-help">
-          <small id="agent-file-help" class="connection-help">Để trống để dùng ảnh sơ đồ đầu tiên trong dự án.</small>
+          <label for="agent-file" class="connection-label">Ảnh sơ đồ <span class="connection-optional">(tùy chọn)</span></label>
+          <select id="agent-file" class="form-select" name="file_id" data-agent-file-select data-initial-file="{{ file_id }}">
+            <option value="">Tự động (ảnh đầu tiên)</option>
+          </select>
         </div>
-        <button type="submit" class="btn btn-outline-primary">Chạy với cấu hình đã lưu</button>
+        <button type="submit" class="btn btn-outline-primary" data-agent-submit data-pending-label="Đang xử lý ảnh…"
+                {% if missing_connection or not connections or not project_choices %}disabled aria-describedby="agent-run-blocked"{% endif %}>
+          <span class="agent-spinner" aria-hidden="true"></span><span data-agent-submit-label>Chạy với cấu hình đã lưu</span>
+        </button>
+        {% if missing_connection or not connections %}
+          <small class="connection-help m-0" id="agent-run-blocked">Cần bật kết nối khả dụng trước.</small>
+        {% endif %}
+        <div class="connection-help m-0" data-agent-run-status role="status"></div>
       </form>
-      {% if message %}<div class="alert alert-danger mb-0" role="alert">{{ message }}</div>{% endif %}
+      {% if message %}<div class="alert alert-danger mb-0 agent-outcome" role="alert" tabindex="-1" data-agent-outcome>{{ message }}</div>{% endif %}
       {% if result %}
         {% set analysis = result.analysis_result %}
-        <div role="status">
+        <div class="agent-outcome agent-outcome-success" role="status" tabindex="-1" data-agent-outcome>
           <strong>Đã xử lý {{ result.file_analyzed.filename }}</strong>
           <p class="connection-help">{{ analysis.device_count }} thiết bị · {{ analysis.total_iterations }} vòng xử lý</p>
           <ul class="mb-0 ps-3">
@@ -92,11 +268,7 @@
     </aside>
   </div>
 </section>
-<script>
-  document.querySelector('[data-run-agents]').addEventListener('submit', (event) => {
-    const button = event.currentTarget.querySelector('button');
-    button.disabled = true;
-    button.textContent = 'Đang chạy…';
-  });
-</script>
+{% endif %}
+
+{% if chat_connections is defined %}{% include "ai/model_playground.html" %}{% endif %}
 {% endblock %}

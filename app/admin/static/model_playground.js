@@ -1,4 +1,96 @@
 (() => {
+  const agentConfig = document.querySelector('[data-agent-config]');
+  const agentRun = document.querySelector('[data-run-agents]');
+  if (agentConfig && agentRun) {
+    const routingInputs = agentConfig.querySelectorAll('input[name="routing_mode"]');
+    const customBox = agentConfig.querySelector('[data-custom-routing]');
+    const autoBox = agentConfig.querySelector('[data-auto-routing]');
+    const visionSelect = agentConfig.elements.vision_target || agentConfig.elements.connection_id;
+    const textSelect = agentConfig.elements.text_target;
+    const saveButton = agentConfig.querySelector('[data-agent-submit]');
+    const dirtyStatus = agentConfig.querySelector('[data-agent-dirty]');
+    const runStatus = agentRun.querySelector('[data-agent-run-status]');
+    const currentMode = () => agentConfig.querySelector('input[name="routing_mode"]:checked')?.value || 'auto';
+    const snapshot = () => JSON.stringify([
+      currentMode(),
+      visionSelect ? visionSelect.value : '',
+      textSelect ? textSelect.value : '',
+      new FormData(agentConfig).getAll('agent'),
+    ]);
+    const savedConfig = snapshot();
+    const syncRoutingPanels = () => {
+      const isCustom = currentMode() === 'custom';
+      if (customBox) customBox.hidden = !isCustom;
+      if (autoBox) autoBox.hidden = isCustom;
+    };
+    const updateConfig = () => {
+      syncRoutingPanels();
+      const disabledVision = currentMode() === 'custom' && (visionSelect?.selectedOptions?.[0]?.disabled ?? false);
+      saveButton.disabled = disabledVision;
+      dirtyStatus.textContent = snapshot() === savedConfig ? '' : 'Có thay đổi chưa lưu';
+    };
+    routingInputs.forEach(r => r.addEventListener('change', updateConfig));
+    agentConfig.addEventListener('change', updateConfig);
+    syncRoutingPanels();
+
+    const projSelect = agentRun.querySelector('[data-agent-project-select]');
+    const fileSelect = agentRun.querySelector('[data-agent-file-select]');
+    const projDataEl = agentRun.querySelector('[data-agent-projects]');
+    if (projSelect && fileSelect && projDataEl) {
+      let projects = [];
+      try { projects = JSON.parse(projDataEl.textContent || '[]'); } catch {}
+      const syncFiles = (keepVal) => {
+        const pid = String(projSelect.value || '');
+        const proj = projects.find(p => String(p.id) === pid);
+        const current = keepVal !== undefined ? String(keepVal) : fileSelect.value;
+        fileSelect.replaceChildren(new Option('Tự động (ảnh sơ đồ đầu tiên của dự án)', ''));
+        if (proj && Array.isArray(proj.files)) {
+          for (const f of proj.files) {
+            fileSelect.add(new Option(`#${f.id} · ${f.filename}`, String(f.id), false, String(f.id) === current));
+          }
+        }
+      };
+      projSelect.addEventListener('change', () => syncFiles(''));
+      syncFiles(fileSelect.dataset.initialFile || '');
+    }
+    if (typeof bootstrap !== 'undefined' && bootstrap.Tooltip) {
+      agentConfig.closest('.agent-config-editor')?.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => {
+        new bootstrap.Tooltip(el);
+      });
+    }
+
+    for (const agentForm of [agentConfig, agentRun]) {
+      const button = agentForm.querySelector('[data-agent-submit]');
+      const label = button.querySelector('[data-agent-submit-label]');
+      const idleLabel = label.textContent;
+      agentForm.addEventListener('submit', event => {
+        if (button.disabled) {
+          event.preventDefault();
+          return;
+        }
+        button.disabled = true;
+        button.classList.add('is-pending');
+        label.textContent = button.dataset.pendingLabel;
+        const feedback = agentForm === agentRun ? runStatus : dirtyStatus;
+        feedback.textContent = agentForm === agentRun
+          ? 'Đang xử lý ảnh sơ đồ. Kết quả sẽ hiện tại đây.'
+          : 'Đang lưu cấu hình agent.';
+      });
+      window.addEventListener('pageshow', event => {
+        if (!event.persisted || !button.classList.contains('is-pending')) return;
+        button.classList.remove('is-pending');
+        label.textContent = idleLabel;
+        if (agentForm === agentConfig) {
+          updateConfig();
+        } else {
+          button.disabled = false;
+          runStatus.textContent = '';
+        }
+      });
+    }
+    document.querySelector('[data-agent-outcome]')?.focus();
+  }
+
   const chat = document.getElementById('model-playground');
   if (!chat) return;
   const analytics = document.getElementById('playground-usage');
@@ -11,18 +103,65 @@
   const initialThread = Array.from(thread.childNodes).map(node => node.cloneNode(true));
   const status = chat.querySelector('[data-chat-status]');
   const send = form.querySelector('button[type=submit]');
-  const clear = chat.querySelector('[data-clear-chat]');
-  const modelPill = chat.querySelector('[data-active-model-pill] span');
+  const clearBtns = chat.querySelectorAll('[data-clear-chat]');
+  const modelPill = chat.querySelector('[data-active-model-label]');
+  const pickerBtn = chat.querySelector('[data-model-picker-btn]');
+  const modelMenu = chat.querySelector('[data-model-menu]');
+  const modelMenuList = chat.querySelector('[data-model-menu-list]');
+  const historyToggle = chat.querySelector('[data-history-toggle]');
+  const historyDrawer = chat.querySelector('[data-history-drawer]');
+  const historyList = chat.querySelector('[data-history-list]');
+  const historyBadge = chat.querySelector('[data-history-count]');
+  const scrollUsageLink = chat.querySelector('[data-scroll-usage]');
+  const fileInput = chat.querySelector('[data-file-input]');
+  const attachBtn = chat.querySelector('[data-attach-file-btn]');
+  const attachmentsBar = chat.querySelector('[data-attachments-bar]');
+  const openBtns = document.querySelectorAll('[data-chatbot-open]');
+  const launcherBtn = document.querySelector('.chatbot-launcher-btn');
+  const closeBtn = chat.querySelector('[data-chatbot-close]');
+
+  const STORAGE_KEY = 'elquote_admin_chatbot_history_v1';
+  const OPEN_STATE_KEY = 'elquote_admin_chatbot_open_v1';
+  let serverSessions = [];
+  try {
+    const rawNode = chat.querySelector('[data-chat-sessions]');
+    serverSessions = rawNode ? JSON.parse(rawNode.textContent) : [];
+  } catch { serverSessions = []; }
+
+  let sessions = Array.isArray(serverSessions) && serverSessions.length ? serverSessions : (() => {
+    try {
+      const local = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+      return Array.isArray(local) ? local : [];
+    } catch { return []; }
+  })();
+  let activeSessionId = sessions[0]?.id || '';
   const history = [];
+  const pendingFiles = [];
   let busy = false;
 
+  function setDrawerOpen(open) {
+    chat.hidden = !open;
+    if (launcherBtn) launcherBtn.hidden = open;
+    try { localStorage.setItem(OPEN_STATE_KEY, open ? '1' : '0'); } catch {}
+    if (open) message.focus();
+  }
+  openBtns.forEach(btn => btn.addEventListener('click', () => setDrawerOpen(true)));
+  closeBtn?.addEventListener('click', () => setDrawerOpen(false));
+  try {
+    setDrawerOpen(localStorage.getItem(OPEN_STATE_KEY) === '1');
+  } catch { setDrawerOpen(false); }
+
   function refreshControls() {
-    send.disabled = busy || !connection.value || !model.value || !message.value.trim();
+    send.disabled = busy || !connection.value || !model.value || (!message.value.trim() && pendingFiles.length === 0);
     connection.disabled = busy;
     model.disabled = busy || !connection.value;
-    clear.disabled = busy;
+    clearBtns.forEach(btn => { btn.disabled = busy; });
     if (modelPill) {
       modelPill.textContent = model.value ? model.value : 'Chưa chọn model';
+    }
+    if (historyBadge) {
+      historyBadge.textContent = String(sessions.length);
+      historyBadge.hidden = sessions.length === 0;
     }
   }
 
@@ -265,16 +404,21 @@
     if (!nodes.length) { svg.innerHTML = ''; return; }
     const svgRect = svg.getBoundingClientRect();
     const hubRect = hub.getBoundingClientRect();
-    if (!svgRect.width) return;
-    const scale = flowScale || 1;
+    const width = svg.clientWidth;
+    const height = svg.clientHeight;
+    if (!width || !height || !svgRect.width) return;
+    const scale = svgRect.width / width;
     const endX = (hubRect.left + hubRect.width / 2 - svgRect.left) / scale;
-    const endY = svgRect.height / scale;
+    svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
     svg.innerHTML = nodes.map(node => {
       const r = node.getBoundingClientRect();
       const startX = (r.left + r.width / 2 - svgRect.left) / scale;
+      const startY = (r.bottom - svgRect.top) / scale;
+      const bendY = (startY + height) / 2;
       const active = node.classList.contains('is-active');
-      const color = active ? '#3b82f6' : '#e2e8f0';
-      return `<path d="M${startX.toFixed(1)},0 C${startX.toFixed(1)},${(endY * 0.55).toFixed(1)} ${endX.toFixed(1)},${(endY * 0.45).toFixed(1)} ${endX.toFixed(1)},${endY}" stroke="${color}" stroke-width="${active ? 2 : 1.5}" fill="none"/>`;
+      const path = `M${startX},${startY} C${startX},${bendY} ${endX},${bendY} ${endX},${height}`;
+      const line = `<path class="usage-flow-route${active ? ' is-active' : ''}" d="${path}"/>`;
+      return active ? line + `<path class="usage-flow-motion" d="${path}"/>` : line;
     }).join('');
   }
 
@@ -341,13 +485,15 @@
           node.append(fallback);
         }
         const label = document.createElement('span');
+        label.className = 'usage-provider-name';
         label.textContent = info.label;
+        label.title = info.label;
         node.append(label);
         if (info.count > 0) {
-          const badge = document.createElement('span');
-          badge.className = 'badge bg-light text-dark border';
-          badge.textContent = `${info.count} req`;
-          node.append(badge);
+          const count = document.createElement('span');
+          count.className = 'usage-provider-count';
+          count.textContent = `${info.count} lượt`;
+          node.append(count);
         }
         bars.append(node);
       }
@@ -402,7 +548,7 @@
     renderSubCharts(usage.recent);
   }
 
-  function appendMessage(role, text) {
+  function appendMessage(role, text, modelLabel, files) {
     const row = document.createElement('div');
     row.className = 'playground-msg-row ' + (role === 'user' ? 'is-user' : 'is-assistant');
 
@@ -418,7 +564,7 @@
     const head = document.createElement('div');
     head.className = 'playground-bubble-head';
     const label = document.createElement('strong');
-    label.textContent = role === 'user' ? 'Bạn' : model.value;
+    label.textContent = role === 'user' ? 'Bạn' : (modelLabel || model.value);
     head.append(label);
 
     if (role === 'assistant') {
@@ -437,9 +583,22 @@
       head.append(copyBtn);
     }
 
+    bubble.append(head);
+    if (Array.isArray(files) && files.length) {
+      const filesWrap = document.createElement('div');
+      filesWrap.className = 'chatbot-msg-files';
+      for (const f of files) {
+        const tag = document.createElement('span');
+        tag.className = 'chatbot-msg-file-tag';
+        tag.innerHTML = `<i class="fa-regular fa-file" aria-hidden="true"></i><span>${escapeSvg(f.name)}</span>`;
+        filesWrap.append(tag);
+      }
+      bubble.append(filesWrap);
+    }
+
     const content = document.createElement('p');
     content.textContent = text;
-    bubble.append(head, content);
+    bubble.append(content);
     row.append(avatar, bubble);
     thread.append(row);
     thread.scrollTop = thread.scrollHeight;
@@ -455,32 +614,281 @@
       }
       if (!model.value && selected.models.length > 0) model.selectedIndex = 1;
     }
+    renderModelMenu();
   }
 
-  function resetChat() {
+  function renderModelMenu() {
+    if (!modelMenuList) return;
+    modelMenuList.replaceChildren();
+    if (!choices.length) {
+      const empty = document.createElement('div');
+      empty.className = 'chatbot-history-empty';
+      empty.textContent = 'Chưa có kết nối AI đang bật.';
+      modelMenuList.append(empty);
+      return;
+    }
+    for (const conn of choices) {
+      const group = document.createElement('div');
+      group.className = 'chatbot-model-group-label';
+      group.textContent = `${conn.name} · ${conn.provider}`;
+      modelMenuList.append(group);
+
+      for (const mName of conn.models) {
+        const opt = document.createElement('button');
+        opt.type = 'button';
+        const active = conn.id === connection.value && mName === model.value;
+        opt.className = 'chatbot-model-option' + (active ? ' is-active' : '');
+        opt.innerHTML = `<i class="fa-solid fa-wand-magic-sparkles opacity-75" aria-hidden="true"></i>
+          <span class="chatbot-model-option-name font-monospace" title="${escapeSvg(mName)}">${escapeSvg(mName)}</span>
+          ${active ? '<i class="fa-solid fa-check text-primary" aria-hidden="true"></i>' : ''}`;
+        opt.addEventListener('click', () => {
+          connection.value = conn.id;
+          populateModels();
+          model.value = mName;
+          renderModelMenu();
+          refreshControls();
+          if (modelMenu) modelMenu.hidden = true;
+          pickerBtn?.setAttribute('aria-expanded', 'false');
+          message.focus();
+        });
+        modelMenuList.append(opt);
+      }
+    }
+  }
+
+  async function persistSessions() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions.slice(0, 25))); } catch {}
+    try {
+      await fetch(window.location.pathname, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'X-CSRF-Token': chat.dataset.csrf},
+        body: JSON.stringify({history_action: 'save', sessions: sessions.slice(0, 25)})
+      });
+    } catch {}
+  }
+
+  function renderHistoryList() {
+    if (!historyList) return;
+    historyList.replaceChildren();
+    if (!sessions.length) {
+      const empty = document.createElement('div');
+      empty.className = 'chatbot-history-empty';
+      empty.textContent = 'Chưa có lịch sử trò chuyện nào.';
+      historyList.append(empty);
+      refreshControls();
+      return;
+    }
+    for (const s of sessions) {
+      const item = document.createElement('div');
+      item.className = 'chatbot-history-item' + (s.id === activeSessionId ? ' is-active' : '');
+      const meta = document.createElement('div');
+      meta.className = 'chatbot-history-item-meta';
+      const title = document.createElement('span');
+      title.className = 'chatbot-history-item-title';
+      title.textContent = s.title || 'Cuộc trò chuyện';
+      const sub = document.createElement('span');
+      sub.className = 'chatbot-history-item-sub';
+      sub.textContent = `${s.model || 'AI'} · ${s.messages?.length || 0} tin nhắn · ${s.updated_at ? formatRelativeTime(s.updated_at) : 'Mới'}`;
+      meta.append(title, sub);
+
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'chatbot-history-del';
+      del.title = 'Xóa cuộc chat';
+      del.innerHTML = '<i class="fa-solid fa-xmark" aria-hidden="true"></i>';
+      del.addEventListener('click', e => {
+        e.stopPropagation();
+        sessions = sessions.filter(x => x.id !== s.id);
+        if (activeSessionId === s.id) {
+          startNewChat();
+        } else {
+          renderHistoryList();
+        }
+        persistSessions();
+      });
+
+      item.append(meta, del);
+      item.addEventListener('click', () => {
+        loadSession(s.id);
+        if (historyDrawer) historyDrawer.hidden = true;
+        historyToggle?.setAttribute('aria-expanded', 'false');
+      });
+      historyList.append(item);
+    }
+    refreshControls();
+  }
+
+  function loadSession(sid) {
+    const sess = sessions.find(s => s.id === sid);
+    if (!sess) return;
+    activeSessionId = sess.id;
+    if (sess.connection_id && choices.some(c => c.id === sess.connection_id)) {
+      connection.value = sess.connection_id;
+      populateModels();
+      if (sess.model && Array.from(model.options).some(o => o.value === sess.model)) {
+        model.value = sess.model;
+      }
+      renderModelMenu();
+    }
+    history.length = 0;
+    thread.replaceChildren();
+    for (const msg of (sess.messages || [])) {
+      appendMessage(msg.role, msg.text, sess.model);
+      history.push({role: msg.role, text: msg.text});
+    }
+    if (!history.length) {
+      thread.replaceChildren(...initialThread.map(node => node.cloneNode(true)));
+    }
+    status.textContent = '';
+    renderHistoryList();
+    refreshControls();
+  }
+
+  function startNewChat() {
+    activeSessionId = '';
     history.length = 0;
     thread.replaceChildren(...initialThread.map(node => node.cloneNode(true)));
     status.textContent = '';
+    renderHistoryList();
+    refreshControls();
+  }
+
+  function syncActiveSession() {
+    if (!history.length) return;
+    const firstUser = history.find(m => m.role === 'user')?.text || 'Cuộc trò chuyện';
+    const title = firstUser.replace(/\s+/g, ' ').trim().slice(0, 60);
+    if (!activeSessionId) {
+      activeSessionId = 'c_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+    }
+    const existingIdx = sessions.findIndex(s => s.id === activeSessionId);
+    const record = {
+      id: activeSessionId,
+      title,
+      connection_id: connection.value,
+      model: model.value,
+      updated_at: new Date().toISOString(),
+      messages: history.slice(-40),
+    };
+    if (existingIdx >= 0) sessions.splice(existingIdx, 1);
+    sessions.unshift(record);
+    if (sessions.length > 25) sessions.length = 25;
+    renderHistoryList();
+    persistSessions();
   }
 
   connection.addEventListener('change', () => {
     populateModels();
-    resetChat();
     refreshControls();
   });
-  model.addEventListener('change', () => { resetChat(); refreshControls(); });
+  model.addEventListener('change', () => { renderModelMenu(); refreshControls(); });
   message.addEventListener('input', () => {
     message.style.height = 'auto';
     message.style.height = Math.min(message.scrollHeight, 140) + 'px';
     refreshControls();
   });
-  clear.addEventListener('click', () => { resetChat(); message.focus(); });
-  chat.querySelectorAll('[data-quick-prompt]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      message.value = btn.dataset.quickPrompt || '';
-      message.dispatchEvent(new Event('input'));
-      message.focus();
+  clearBtns.forEach(btn => btn.addEventListener('click', () => {
+    startNewChat();
+    if (historyDrawer) historyDrawer.hidden = true;
+    historyToggle?.setAttribute('aria-expanded', 'false');
+    message.focus();
+  }));
+  historyToggle?.addEventListener('click', () => {
+    if (!historyDrawer) return;
+    const nextHidden = !historyDrawer.hidden;
+    historyDrawer.hidden = nextHidden;
+    historyToggle.setAttribute('aria-expanded', nextHidden ? 'false' : 'true');
+    if (!nextHidden) renderHistoryList();
+  });
+  pickerBtn?.addEventListener('click', e => {
+    e.stopPropagation();
+    if (!modelMenu) return;
+    const willOpen = modelMenu.hidden;
+    modelMenu.hidden = !willOpen;
+    pickerBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+  });
+  document.addEventListener('click', e => {
+    if (modelMenu && !modelMenu.hidden && !e.target.closest('.chatbot-model-picker-wrap')) {
+      modelMenu.hidden = true;
+      pickerBtn?.setAttribute('aria-expanded', 'false');
+    }
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && modelMenu && !modelMenu.hidden) {
+      modelMenu.hidden = true;
+      pickerBtn?.setAttribute('aria-expanded', 'false');
+    }
+  });
+  scrollUsageLink?.addEventListener('click', () => {
+    if (modelMenu) modelMenu.hidden = true;
+    pickerBtn?.setAttribute('aria-expanded', 'false');
+  });
+  function renderAttachments() {
+    if (!attachmentsBar) return;
+    attachmentsBar.replaceChildren();
+    attachmentsBar.hidden = pendingFiles.length === 0;
+    pendingFiles.forEach((f, idx) => {
+      const chip = document.createElement('div');
+      chip.className = 'chatbot-att-chip';
+      const icon = (f.mime || '').startsWith('image/') ? 'fa-regular fa-image text-primary' : 'fa-regular fa-file-lines text-muted';
+      chip.innerHTML = `<i class="${icon}" aria-hidden="true"></i><span title="${escapeSvg(f.name)}">${escapeSvg(f.name)}</span>`;
+      const rm = document.createElement('button');
+      rm.type = 'button';
+      rm.title = 'Gỡ tệp';
+      rm.innerHTML = '<i class="fa-solid fa-xmark" aria-hidden="true"></i>';
+      rm.addEventListener('click', () => {
+        pendingFiles.splice(idx, 1);
+        renderAttachments();
+        refreshControls();
+      });
+      chip.append(rm);
+      attachmentsBar.append(chip);
     });
+  }
+
+  async function addAttachedFiles(fileList) {
+    for (const file of Array.from(fileList || [])) {
+      if (pendingFiles.length >= 5) {
+        status.textContent = 'Tối đa 5 tệp mỗi lượt.';
+        break;
+      }
+      if (file.size > 15 * 1024 * 1024) {
+        status.textContent = `${file.name} vượt quá 15MB.`;
+        continue;
+      }
+      const isText = (file.type || '').startsWith('text/') || /\.(txt|csv|json|md|log|py|ts|js|html|xml)$/i.test(file.name);
+      const item = { name: file.name, mime: file.type || 'application/octet-stream', data_b64: '', text_excerpt: '' };
+      if (isText) {
+        try {
+          const txt = await file.text();
+          item.text_excerpt = txt.slice(0, 8000);
+        } catch {}
+      } else {
+        item.data_b64 = await new Promise(res => {
+          const r = new FileReader();
+          r.onload = () => res(typeof r.result === 'string' ? r.result : '');
+          r.onerror = () => res('');
+          r.readAsDataURL(file);
+        });
+      }
+      pendingFiles.push(item);
+    }
+    renderAttachments();
+    refreshControls();
+  }
+
+  attachBtn?.addEventListener('click', () => fileInput?.click());
+  fileInput?.addEventListener('change', async () => {
+    if (fileInput.files?.length) {
+      await addAttachedFiles(fileInput.files);
+      fileInput.value = '';
+      message.focus();
+    }
+  });
+  message.addEventListener('paste', async event => {
+    const files = event.clipboardData?.files;
+    if (files?.length) {
+      await addAttachedFiles(files);
+    }
   });
   message.addEventListener('keydown', event => {
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
@@ -492,36 +900,43 @@
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (send.disabled) return;
-    const text = message.value.trim();
+    const filesCopy = pendingFiles.splice(0, pendingFiles.length);
+    renderAttachments();
+    const rawText = message.value.trim();
+    const text = rawText || `Hãy xem ${filesCopy.map(f => f.name).join(', ')} và hỗ trợ tôi.`;
     chat.querySelector('.playground-empty')?.remove();
-    const userBubble = appendMessage('user', text);
+    const userBubble = appendMessage('user', text, null, filesCopy);
     const turn = {role: 'user', text};
     busy = true;
     message.value = '';
     message.style.height = 'auto';
     refreshControls();
-    status.textContent = 'Model đang trả lời…';
+    status.textContent = 'Đang trả lời…';
     try {
-      const tail = [...history, turn].slice(-12);
+      const tail = [...history, turn].slice(-24);
       while (tail.length > 1 && tail.reduce((total, item) => total + item.text.length, 0) > 24000) tail.shift();
       const response = await fetch(window.location.pathname, {
         method: 'POST',
         headers: {'Content-Type': 'application/json', 'X-CSRF-Token': chat.dataset.csrf},
-        body: JSON.stringify({connection_id: connection.value, model: model.value, messages: tail})
+        body: JSON.stringify({connection_id: connection.value, model: model.value, messages: tail, attachments: filesCopy})
       });
       const data = await response.json();
       if (data.usage) {
         latestUsage = data.usage;
-        renderUsage(filterByRange(latestUsage, activeRange));
+        if (analytics) renderUsage(filterByRange(latestUsage, activeRange));
       }
       if (!response.ok) throw new Error(data.error || 'Yêu cầu thất bại.');
       appendMessage('assistant', data.reply);
-      history.push(turn, {role: 'assistant', text: data.reply.slice(0, 6000)});
-      if (history.length > 12) history.splice(0, history.length - 12);
+      const historyNote = filesCopy.length ? `${text} [${filesCopy.map(f => f.name).join(', ')}]` : text;
+      history.push({role: 'user', text: historyNote}, {role: 'assistant', text: data.reply.slice(0, 6000)});
+      if (history.length > 40) history.splice(0, history.length - 40);
+      syncActiveSession();
       status.textContent = '';
     } catch (error) {
       userBubble.remove();
-      if (!message.value) message.value = text;
+      pendingFiles.push(...filesCopy);
+      renderAttachments();
+      if (!message.value) message.value = rawText;
       status.textContent = error.message;
     } finally {
       busy = false;
@@ -552,7 +967,7 @@
     });
   });
 
-  let latestUsage = JSON.parse(analytics.querySelector('[data-playground-usage]').textContent);
+  let latestUsage = analytics ? JSON.parse(analytics.querySelector('[data-playground-usage]')?.textContent || 'null') : null;
   let activeRange = 'today';
 
   function filterByRange(usage, range) {
@@ -646,6 +1061,11 @@
     connection.value = choices[0].id;
     populateModels();
   }
-  renderUsage(filterByRange(latestUsage, activeRange));
+  if (activeSessionId) {
+    loadSession(activeSessionId);
+  } else {
+    renderHistoryList();
+  }
+  if (analytics && latestUsage) renderUsage(filterByRange(latestUsage, activeRange));
   refreshControls();
 })();

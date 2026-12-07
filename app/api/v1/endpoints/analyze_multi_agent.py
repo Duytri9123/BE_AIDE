@@ -39,6 +39,7 @@ async def start_multi_agent_analysis(
     request: AnalyzeStartRequest,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
+    allow_admin: bool = False,
 ):
     """
     Multi-Agent BOM Extraction với iterative refinement
@@ -55,11 +56,10 @@ async def start_multi_agent_analysis(
     logger.info(f"Starting multi-agent analysis for project {request.project_id}")
     
     # 1. Load project
-    proj_stmt = select(Project).where(
-        Project.id == request.project_id,
-        Project.user_id == current_user.id,
-        Project.deleted_at.is_(None),
-    )
+    proj_filters = [Project.id == request.project_id, Project.deleted_at.is_(None)]
+    if not (allow_admin and getattr(current_user, "role", "") == "admin"):
+        proj_filters.append(Project.user_id == current_user.id)
+    proj_stmt = select(Project).where(*proj_filters)
     proj_res = await db.execute(proj_stmt)
     project = proj_res.scalar_one_or_none()
     if not project:
@@ -103,12 +103,47 @@ async def start_multi_agent_analysis(
         raise HTTPException(status_code=404, detail="File không tồn tại trên server")
     
     # 3. Load AI connection (Connection Pool - Priority ordered)
+    from sqlalchemy.orm.attributes import set_committed_value
+    from app.models.ai_provider_model import AiProviderModel
     from app.services.ai.connection_pool import ConnectionPoolService
+    from app.services.ai.model_capabilities import can_read_image, classify_model_capability
     configuration, _ = await load_agent_configuration(db)
     all_connections = await ConnectionPoolService.get_ordered_connections(db)
-    if configuration.connection_id:
+    if configuration.routing_mode == "custom" and configuration.connection_id:
         all_connections = [connection for connection in all_connections
                            if str(connection.id) == configuration.connection_id]
+        if configuration.vision_model:
+            for conn in all_connections:
+                set_committed_value(conn, "selected_model", configuration.vision_model)
+    elif all_connections:
+        vision_conns = [
+            c for c in all_connections
+            if can_read_image(classify_model_capability(c.provider, c.selected_model or ""))
+        ]
+        if not vision_conns:
+            prov_ids = list({c.provider.lower() for c in all_connections})
+            m_rows = (await db.execute(
+                select(AiProviderModel)
+                .where(AiProviderModel.provider_id.in_(prov_ids), AiProviderModel.is_active.is_(True))
+                .order_by(AiProviderModel.sort_order.asc(), AiProviderModel.id.asc())
+            )).scalars().all()
+            vision_by_prov: dict[str, str] = {}
+            for m in m_rows:
+                if m.provider_id not in vision_by_prov and can_read_image(
+                    classify_model_capability(m.provider_id, m.model_key, m.label or "")
+                ):
+                    vision_by_prov[m.provider_id] = m.model_key
+            upgraded = []
+            for c in all_connections:
+                v_model = vision_by_prov.get(c.provider.lower())
+                if v_model:
+                    set_committed_value(c, "selected_model", v_model)
+                    upgraded.append(c)
+            if upgraded:
+                all_connections = upgraded
+        else:
+            non_vision = [c for c in all_connections if c not in vision_conns]
+            all_connections = vision_conns + non_vision
     active_ai = all_connections[0] if all_connections else None
     
     if not active_ai:

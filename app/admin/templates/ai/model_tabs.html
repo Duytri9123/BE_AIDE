@@ -1,6 +1,11 @@
-<nav class="nav nav-tabs mb-3" aria-label="Cấu hình mô hình và agent">
+<nav class="nav nav-tabs ai-admin-tabs mb-3" aria-label="Cấu hình mô hình và agent">
   <a href="{{ url_for('admin:list', identity='ai-provider-model') }}"
-     class="nav-link{% if not agent_tab %} active{% endif %}"{% if not agent_tab %} aria-current="page"{% endif %}>Mô hình AI</a>
+     class="nav-link{% if not agent_tab and not usage_tab %} active{% endif %}"{% if not agent_tab and not usage_tab %} aria-current="page"{% endif %}>Mô hình AI</a>
   <a href="{{ url_for('admin:view-agent_management') }}"
-     class="nav-link{% if agent_tab %} active{% endif %}"{% if agent_tab %} aria-current="page"{% endif %}>Quản lý agent</a>
+     class="nav-link{% if agent_tab and not usage_tab %} active{% endif %}"{% if agent_tab and not usage_tab %} aria-current="page"{% endif %}>Quản lý agent</a>
+  <a href="{{ url_for('admin:view-agent_management') }}?tab=usage"
+     class="nav-link d-inline-flex align-items-center gap-1{% if usage_tab %} active{% endif %}"{% if usage_tab %} aria-current="page"{% endif %}>
+    <i class="fa-solid fa-chart-column" aria-hidden="true"></i>
+    <span>Usage &amp; Analytics</span>
+  </a>
 </nav>

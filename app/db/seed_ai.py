@@ -106,7 +106,7 @@ DEFAULT_PROVIDERS = [
         "api_type": "google_gemini",
         "base_url": "https://generativelanguage.googleapis.com",
         "description": "Google Gemini Developer API (Sử dụng API Key AIza...)",
-        "icon": "/admin/static/providers/google.png",
+        "icon": "/admin/static/providers/gemini.png",
         "is_active": True,
         "sort_order": 0,
         "models": [
@@ -203,6 +203,7 @@ DEFAULT_PROVIDERS = [
         "slug": "nous",
         "api_type": "openai_compatible",
         "base_url": "https://inference-api.nousresearch.com/v1",
+        "learn_more_url": "https://portal.nousresearch.com/api-keys",
         "description": "Nous Research Portal — OAuth Device Code miễn phí hoặc API Key; hỗ trợ Upstage Solar Mini 4 & 4.5",
         "icon": "/admin/static/providers/nous.png",
         "is_active": True,
@@ -210,6 +211,21 @@ DEFAULT_PROVIDERS = [
         "models": [
             {"model_key": "upstage/solar-mini-4-5:free", "label": "Upstage: Solar Mini 4.5 (Free)", "sort_order": 1},
             {"model_key": "upstage/solar-mini4:free", "label": "Upstage: Solar Mini 4 (Free)", "sort_order": 2},
+        ]
+    },
+    {
+        "id": "nvidia",
+        "name": "NVIDIA NIM",
+        "slug": "nvidia",
+        "api_type": "openai_compatible",
+        "base_url": "https://integrate.api.nvidia.com/v1",
+        "learn_more_url": "https://build.nvidia.com/settings/api-keys",
+        "description": "Truy cập miễn phí cho thành viên NVIDIA Developer Program (prototyping & testing).",
+        "icon": "/admin/static/providers/nvidia.png",
+        "is_active": True,
+        "sort_order": 11,
+        "models": [
+            {"model_key": "nvidia/nemotron-3.5-bolt-e4b", "label": "Nemotron 3.5 Bolt", "sort_order": 1},
         ]
     },
 ]
@@ -232,9 +248,13 @@ async def update_provider_icons():
                 await session.flush()
                 print(f"[NEW] Provider: {provider.name}")
             else:
-                # Update icon and description
+                # Update icon, description and metadata links
                 provider.icon = p_data["icon"]
                 provider.description = p_data.get("description", provider.description)
+                if p_data.get("learn_more_url"):
+                    provider.learn_more_url = p_data["learn_more_url"]
+                if p_data.get("base_url") and not provider.base_url:
+                    provider.base_url = p_data["base_url"]
                 print(f"[UPDATE] Provider: {provider.name} -> icon set")
 
             # Xóa hẳn các model cũ của Antigravity; các provider khác vô hiệu hóa model không còn trong danh sách

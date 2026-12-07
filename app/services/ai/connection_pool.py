@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import or_, select, update
+from sqlalchemy.orm.attributes import set_committed_value
 
 from app.models.ai_connection import AiConnection
 from app.models.ai_provider import AiProvider
@@ -74,7 +75,7 @@ async def call_connection_request(call_fn, connection, model, call_args):
                              {'timeout': timeout, 'stage': 'account_queue'}) from exc
     try:
         async with asyncio.timeout(timeout):
-            if str(connection.provider).strip().lower() == "nous":
+            if isinstance(connection.quotas, dict) and connection.quotas.get("nous_refresh_token"):
                 from app.services.ai.nous_direct import get_nous_active_token
                 active_token = await get_nous_active_token(connection)
             else:
@@ -161,6 +162,10 @@ class ConnectionPoolService:
         ASC (nhỏ = ưu tiên cao), created_at DESC. Chỉ lấy connection có api_key
         hợp lệ để tránh FE gọi sang provider đã bị tắt trong trang quản trị.
         """
+        has_active_model = select(AiProviderModel.id).where(
+            AiProviderModel.provider_id == AiConnection.provider,
+            AiProviderModel.is_active.is_(True),
+        ).exists()
         stmt = (
             select(AiConnection)
             .join(AiProvider, AiProvider.id == AiConnection.provider)
@@ -169,22 +174,24 @@ class ConnectionPoolService:
                 AiConnection.is_active == True,
                 AiConnection.api_key.isnot(None),
                 AiConnection.api_key != "",
-                AiConnection.selected_model.isnot(None),
-                AiConnection.selected_model != "",
                 AiConnection.status != "rate_limited",
                 AiConnection.status != "inactive",
                 or_(
+                    AiConnection.selected_model.is_(None),
+                    AiConnection.selected_model == "",
                     ~select(AiProviderModel.id).where(
                         AiProviderModel.provider_id == AiConnection.provider,
                         AiProviderModel.model_key == AiConnection.selected_model,
                         AiProviderModel.is_active.is_(False),
                     ).exists(),
-                    AiConnection.provider == "google",
+                    AiProvider.api_type == "google_gemini",
                 ),
                 or_(
-                    AiConnection.provider != "google",
+                    AiConnection.selected_model.is_(None),
+                    AiConnection.selected_model == "",
+                    AiProvider.api_type != "google_gemini",
                     ~select(AiProviderModel.id).where(
-                        AiProviderModel.provider_id == "google",
+                        AiProviderModel.provider_id == AiConnection.provider,
                         AiProviderModel.is_active.is_(False),
                         AiConnection.selected_model.in_((
                             AiProviderModel.model_key,
@@ -193,13 +200,42 @@ class ConnectionPoolService:
                         )),
                     ).exists(),
                 ),
+                or_(
+                    and_cond := (AiConnection.selected_model.isnot(None) & (AiConnection.selected_model != "")),
+                    has_active_model,
+                ),
             )
             .order_by(AiConnection.priority.asc(), AiConnection.created_at.desc())
         )
+        del and_cond
         async with _get_db_lock(db):
             result = await db.execute(stmt)
-        connections = result.scalars().all()
-        return list(connections)
+            connections = list(result.scalars().all())
+            missing_providers = {
+                c.provider for c in connections
+                if not (c.selected_model or "").strip()
+            }
+            top_by_provider: dict[str, str] = {}
+            if missing_providers:
+                m_stmt = (
+                    select(AiProviderModel.provider_id, AiProviderModel.model_key)
+                    .where(
+                        AiProviderModel.provider_id.in_(missing_providers),
+                        AiProviderModel.is_active.is_(True),
+                    )
+                    .order_by(AiProviderModel.sort_order.asc(), AiProviderModel.id.asc())
+                )
+                for pid, mkey in (await db.execute(m_stmt)).all():
+                    top_by_provider.setdefault(pid, mkey)
+        resolved: List[AiConnection] = []
+        for conn in connections:
+            if not (conn.selected_model or "").strip():
+                top_model = top_by_provider.get(conn.provider)
+                if not top_model:
+                    continue
+                set_committed_value(conn, "selected_model", top_model)
+            resolved.append(conn)
+        return resolved
 
     @staticmethod
     async def _record_connection_error(
@@ -236,9 +272,9 @@ class ConnectionPoolService:
 
         configured_model = (connections[0].selected_model or '').strip()
         if not configured_model:
+            configured_model = await ConnectionPoolService.get_top_model_for_provider(db, connections[0].provider) or ''
+        if not configured_model:
             raise AIVisionError('Chưa chọn model cho kết nối AI.', {'hint': 'missing_selected_model'})
-        # Connection failover is allowed only when it retains this exact model.
-        connections = [c for c in connections if (c.selected_model or '').strip() == configured_model]
         # The caller must not override the model selected for a BE connection.
         call_kwargs.pop("model", None)
         last_error: Optional[Exception] = None
@@ -265,13 +301,20 @@ class ConnectionPoolService:
 
         for provider in provider_order:
             provider_accounts = provider_connections[provider]
+            provider_model = (provider_accounts[0].selected_model or '').strip() or await ConnectionPoolService.get_top_model_for_provider(db, provider) or configured_model
+            provider_accounts = [
+                c for c in provider_accounts
+                if ((c.selected_model or '').strip() or provider_model) == provider_model
+            ]
+            if not provider_accounts:
+                continue
             if len(provider_accounts) > 1:
                 async with _get_db_lock(db):
-                    provider_accounts = await rotate_provider_accounts(db, provider_accounts, provider, configured_model)
+                    provider_accounts = await rotate_provider_accounts(db, provider_accounts, provider, provider_model)
             prov_obj = prov_map.get(provider)
             provider_base_url = prov_obj.base_url if prov_obj else None
 
-            candidate_models = [configured_model]
+            candidate_models = [provider_model]
 
             disabled_account_ids: set[int] = set()
             failed_base_models: set[str] = set()

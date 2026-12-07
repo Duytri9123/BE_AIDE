@@ -13,6 +13,7 @@ CUSTOMER_MANUFACTURERS = (
     'KDE', 'Master Electric', 'KACON', 'Suntree', 'Trend / Honeywell', 'MEAN WELL', 'Himel', 'DELAB',
     'CADIVI', 'DAPHACO', 'LION', 'Autonics', 'Hitachi', 'Drosseln Matrix', 'GIC', 'Hana Korea', 'Tangent Korea',
     'TECO', 'Mennekes', 'Mun Hean', 'KSTAR', 'Hakel', 'Janitza', 'SKYDER', 'SFERE',
+    'Meikosha', 'American Denki', 'Kagasel', 'ASE',
 )
 
 CUSTOMER_ALIASES = {

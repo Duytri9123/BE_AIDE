@@ -2,7 +2,7 @@
   "checked_at": "2026-11-27T13:13:02.795996+00:00",
   "source_sha256": "9b7c551100d713cd945b0485efeb207387bb547e49de979ae4b8232bc9c62f05",
   "pages": 218,
-  "verified_price_rows": 4529,
+  "verified_price_rows": 4530,
   "price_parity": true,
   "vat_status": "excluded",
   "effective_date": null,
@@ -929,7 +929,7 @@
   "rows_with_reviewed_images": 445,
   "cad": {
     "linked_price_rows": 441,
-    "unlinked_price_rows": 3996,
+    "unlinked_price_rows": 4089,
     "reviewed_profiles": 38,
     "verified_asset_files": 204,
     "file_sha256": {
@@ -5997,7 +5997,7 @@
     "scope": "Selected-PDF product identities only; compatible existing CAD retained as references; dimensions and automatic insertion not approved"
   },
   "validation": {
-    "customer_price_rows": 4437,
+    "customer_price_rows": 4530,
     "customer_rows_with_images": 445,
     "public_detail_rows_with_cad": 441,
     "dxf_files_opened_and_audited": 102,
@@ -6078,7 +6078,7 @@
     }
   },
   "selected_pdf_supplement": {
-    "added_count": 92,
+    "added_count": 93,
     "counts_by_page": {
       "45": 4,
       "46": 7,
@@ -6088,6 +6088,7 @@
       "80": 5,
       "86": 3,
       "90": 8,
+      "108": 1,
       "109": 2,
       "116": 8,
       "120": 15,
@@ -6490,6 +6491,13 @@
         "price": 480000
       },
       {
+        "id": "abb-occurrence:d116604fcf98e4ec649497b4",
+        "sku": "1SBN030111R1000",
+        "source_page": 108,
+        "source_line": 32,
+        "price": 548000
+      },
+      {
         "id": "abb-occurrence:c76caffca1e768cd18b8a7c2",
         "sku": "SK827041-EM",
         "source_page": 109,
@@ -6742,5 +6750,1315 @@
         "price": 1487000
       }
     ]
-  }
+  },
+  "page_price_audit": [
+    {
+      "page": 1,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 2,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 3,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 4,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 5,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 6,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 7,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 8,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 9,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 10,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 11,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 12,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 13,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 14,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 15,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 16,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 17,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 18,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 19,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 20,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 21,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 22,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 23,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 24,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 25,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 26,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 27,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 28,
+      "printed_amount_tokens": 48,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 48
+    },
+    {
+      "page": 29,
+      "printed_amount_tokens": 45,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 45
+    },
+    {
+      "page": 30,
+      "printed_amount_tokens": 88,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 88
+    },
+    {
+      "page": 31,
+      "printed_amount_tokens": 60,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 60
+    },
+    {
+      "page": 32,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 33,
+      "printed_amount_tokens": 39,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 39
+    },
+    {
+      "page": 34,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 35,
+      "printed_amount_tokens": 72,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 72
+    },
+    {
+      "page": 36,
+      "printed_amount_tokens": 82,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 82
+    },
+    {
+      "page": 37,
+      "printed_amount_tokens": 68,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 68
+    },
+    {
+      "page": 38,
+      "printed_amount_tokens": 60,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 60
+    },
+    {
+      "page": 39,
+      "printed_amount_tokens": 62,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 62
+    },
+    {
+      "page": 40,
+      "printed_amount_tokens": 43,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 43
+    },
+    {
+      "page": 41,
+      "printed_amount_tokens": 60,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 60
+    },
+    {
+      "page": 42,
+      "printed_amount_tokens": 36,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 36
+    },
+    {
+      "page": 43,
+      "printed_amount_tokens": 48,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 48
+    },
+    {
+      "page": 44,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 45,
+      "printed_amount_tokens": 41,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 41
+    },
+    {
+      "page": 46,
+      "printed_amount_tokens": 42,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 42
+    },
+    {
+      "page": 47,
+      "printed_amount_tokens": 52,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 52
+    },
+    {
+      "page": 48,
+      "printed_amount_tokens": 40,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 40
+    },
+    {
+      "page": 49,
+      "printed_amount_tokens": 34,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 34
+    },
+    {
+      "page": 50,
+      "printed_amount_tokens": 27,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 27
+    },
+    {
+      "page": 51,
+      "printed_amount_tokens": 20,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 20
+    },
+    {
+      "page": 52,
+      "printed_amount_tokens": 47,
+      "excluded_numeric_tokens": 2,
+      "priced_rows": 45
+    },
+    {
+      "page": 53,
+      "printed_amount_tokens": 72,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 72
+    },
+    {
+      "page": 54,
+      "printed_amount_tokens": 12,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 12
+    },
+    {
+      "page": 55,
+      "printed_amount_tokens": 47,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 47
+    },
+    {
+      "page": 56,
+      "printed_amount_tokens": 23,
+      "excluded_numeric_tokens": 2,
+      "priced_rows": 21
+    },
+    {
+      "page": 57,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 58,
+      "printed_amount_tokens": 90,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 90
+    },
+    {
+      "page": 59,
+      "printed_amount_tokens": 84,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 84
+    },
+    {
+      "page": 60,
+      "printed_amount_tokens": 72,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 72
+    },
+    {
+      "page": 61,
+      "printed_amount_tokens": 78,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 78
+    },
+    {
+      "page": 62,
+      "printed_amount_tokens": 27,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 27
+    },
+    {
+      "page": 63,
+      "printed_amount_tokens": 84,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 84
+    },
+    {
+      "page": 64,
+      "printed_amount_tokens": 90,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 90
+    },
+    {
+      "page": 65,
+      "printed_amount_tokens": 90,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 90
+    },
+    {
+      "page": 66,
+      "printed_amount_tokens": 69,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 69
+    },
+    {
+      "page": 67,
+      "printed_amount_tokens": 18,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 18
+    },
+    {
+      "page": 68,
+      "printed_amount_tokens": 82,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 82
+    },
+    {
+      "page": 69,
+      "printed_amount_tokens": 82,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 82
+    },
+    {
+      "page": 70,
+      "printed_amount_tokens": 39,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 39
+    },
+    {
+      "page": 71,
+      "printed_amount_tokens": 39,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 39
+    },
+    {
+      "page": 72,
+      "printed_amount_tokens": 35,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 35
+    },
+    {
+      "page": 73,
+      "printed_amount_tokens": 39,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 39
+    },
+    {
+      "page": 74,
+      "printed_amount_tokens": 30,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 30
+    },
+    {
+      "page": 75,
+      "printed_amount_tokens": 26,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 26
+    },
+    {
+      "page": 76,
+      "printed_amount_tokens": 19,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 19
+    },
+    {
+      "page": 77,
+      "printed_amount_tokens": 1,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 1
+    },
+    {
+      "page": 78,
+      "printed_amount_tokens": 15,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 15
+    },
+    {
+      "page": 79,
+      "printed_amount_tokens": 31,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 31
+    },
+    {
+      "page": 80,
+      "printed_amount_tokens": 17,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 17
+    },
+    {
+      "page": 81,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 82,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 83,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 84,
+      "printed_amount_tokens": 32,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 32
+    },
+    {
+      "page": 85,
+      "printed_amount_tokens": 32,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 32
+    },
+    {
+      "page": 86,
+      "printed_amount_tokens": 42,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 42
+    },
+    {
+      "page": 87,
+      "printed_amount_tokens": 21,
+      "excluded_numeric_tokens": 1,
+      "priced_rows": 20
+    },
+    {
+      "page": 88,
+      "printed_amount_tokens": 32,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 32
+    },
+    {
+      "page": 89,
+      "printed_amount_tokens": 32,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 32
+    },
+    {
+      "page": 90,
+      "printed_amount_tokens": 37,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 37
+    },
+    {
+      "page": 91,
+      "printed_amount_tokens": 34,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 34
+    },
+    {
+      "page": 92,
+      "printed_amount_tokens": 30,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 30
+    },
+    {
+      "page": 93,
+      "printed_amount_tokens": 42,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 42
+    },
+    {
+      "page": 94,
+      "printed_amount_tokens": 44,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 44
+    },
+    {
+      "page": 95,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 96,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 97,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 98,
+      "printed_amount_tokens": 67,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 67
+    },
+    {
+      "page": 99,
+      "printed_amount_tokens": 9,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 9
+    },
+    {
+      "page": 100,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 101,
+      "printed_amount_tokens": 44,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 44
+    },
+    {
+      "page": 102,
+      "printed_amount_tokens": 44,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 44
+    },
+    {
+      "page": 103,
+      "printed_amount_tokens": 17,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 17
+    },
+    {
+      "page": 104,
+      "printed_amount_tokens": 22,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 22
+    },
+    {
+      "page": 105,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 106,
+      "printed_amount_tokens": 44,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 44
+    },
+    {
+      "page": 107,
+      "printed_amount_tokens": 12,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 12
+    },
+    {
+      "page": 108,
+      "printed_amount_tokens": 17,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 17
+    },
+    {
+      "page": 109,
+      "printed_amount_tokens": 44,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 44
+    },
+    {
+      "page": 110,
+      "printed_amount_tokens": 17,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 17
+    },
+    {
+      "page": 111,
+      "printed_amount_tokens": 44,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 44
+    },
+    {
+      "page": 112,
+      "printed_amount_tokens": 22,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 22
+    },
+    {
+      "page": 113,
+      "printed_amount_tokens": 44,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 44
+    },
+    {
+      "page": 114,
+      "printed_amount_tokens": 45,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 45
+    },
+    {
+      "page": 115,
+      "printed_amount_tokens": 17,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 17
+    },
+    {
+      "page": 116,
+      "printed_amount_tokens": 29,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 29
+    },
+    {
+      "page": 117,
+      "printed_amount_tokens": 46,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 46
+    },
+    {
+      "page": 118,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 119,
+      "printed_amount_tokens": 30,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 30
+    },
+    {
+      "page": 120,
+      "printed_amount_tokens": 34,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 34
+    },
+    {
+      "page": 121,
+      "printed_amount_tokens": 31,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 31
+    },
+    {
+      "page": 122,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 123,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 124,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 125,
+      "printed_amount_tokens": 27,
+      "excluded_numeric_tokens": 1,
+      "priced_rows": 26
+    },
+    {
+      "page": 126,
+      "printed_amount_tokens": 6,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 6
+    },
+    {
+      "page": 127,
+      "printed_amount_tokens": 24,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 24
+    },
+    {
+      "page": 128,
+      "printed_amount_tokens": 24,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 24
+    },
+    {
+      "page": 129,
+      "printed_amount_tokens": 9,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 9
+    },
+    {
+      "page": 130,
+      "printed_amount_tokens": 3,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 3
+    },
+    {
+      "page": 131,
+      "printed_amount_tokens": 6,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 6
+    },
+    {
+      "page": 132,
+      "printed_amount_tokens": 13,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 13
+    },
+    {
+      "page": 133,
+      "printed_amount_tokens": 28,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 28
+    },
+    {
+      "page": 134,
+      "printed_amount_tokens": 42,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 42
+    },
+    {
+      "page": 135,
+      "printed_amount_tokens": 12,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 12
+    },
+    {
+      "page": 136,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 137,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 138,
+      "printed_amount_tokens": 22,
+      "excluded_numeric_tokens": 1,
+      "priced_rows": 21
+    },
+    {
+      "page": 139,
+      "printed_amount_tokens": 22,
+      "excluded_numeric_tokens": 2,
+      "priced_rows": 20
+    },
+    {
+      "page": 140,
+      "printed_amount_tokens": 25,
+      "excluded_numeric_tokens": 1,
+      "priced_rows": 24
+    },
+    {
+      "page": 141,
+      "printed_amount_tokens": 36,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 36
+    },
+    {
+      "page": 142,
+      "printed_amount_tokens": 44,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 44
+    },
+    {
+      "page": 143,
+      "printed_amount_tokens": 38,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 38
+    },
+    {
+      "page": 144,
+      "printed_amount_tokens": 36,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 36
+    },
+    {
+      "page": 145,
+      "printed_amount_tokens": 12,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 12
+    },
+    {
+      "page": 146,
+      "printed_amount_tokens": 48,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 48
+    },
+    {
+      "page": 147,
+      "printed_amount_tokens": 36,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 36
+    },
+    {
+      "page": 148,
+      "printed_amount_tokens": 36,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 36
+    },
+    {
+      "page": 149,
+      "printed_amount_tokens": 30,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 30
+    },
+    {
+      "page": 150,
+      "printed_amount_tokens": 26,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 26
+    },
+    {
+      "page": 151,
+      "printed_amount_tokens": 18,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 18
+    },
+    {
+      "page": 152,
+      "printed_amount_tokens": 19,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 19
+    },
+    {
+      "page": 153,
+      "printed_amount_tokens": 9,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 9
+    },
+    {
+      "page": 154,
+      "printed_amount_tokens": 19,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 19
+    },
+    {
+      "page": 155,
+      "printed_amount_tokens": 20,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 20
+    },
+    {
+      "page": 156,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 157,
+      "printed_amount_tokens": 6,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 6
+    },
+    {
+      "page": 158,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 159,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 160,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 161,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 162,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 163,
+      "printed_amount_tokens": 10,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 10
+    },
+    {
+      "page": 164,
+      "printed_amount_tokens": 3,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 3
+    },
+    {
+      "page": 165,
+      "printed_amount_tokens": 19,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 19
+    },
+    {
+      "page": 166,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 167,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 168,
+      "printed_amount_tokens": 28,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 28
+    },
+    {
+      "page": 169,
+      "printed_amount_tokens": 28,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 28
+    },
+    {
+      "page": 170,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 171,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 172,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 173,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 174,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 175,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 176,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 177,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 178,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 179,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 180,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 181,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 182,
+      "printed_amount_tokens": 17,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 17
+    },
+    {
+      "page": 183,
+      "printed_amount_tokens": 10,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 10
+    },
+    {
+      "page": 184,
+      "printed_amount_tokens": 3,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 3
+    },
+    {
+      "page": 185,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 186,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 187,
+      "printed_amount_tokens": 38,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 38
+    },
+    {
+      "page": 188,
+      "printed_amount_tokens": 39,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 39
+    },
+    {
+      "page": 189,
+      "printed_amount_tokens": 27,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 27
+    },
+    {
+      "page": 190,
+      "printed_amount_tokens": 17,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 17
+    },
+    {
+      "page": 191,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 192,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 193,
+      "printed_amount_tokens": 42,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 42
+    },
+    {
+      "page": 194,
+      "printed_amount_tokens": 21,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 21
+    },
+    {
+      "page": 195,
+      "printed_amount_tokens": 30,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 30
+    },
+    {
+      "page": 196,
+      "printed_amount_tokens": 30,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 30
+    },
+    {
+      "page": 197,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 198,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 199,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 200,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 201,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 202,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 203,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 204,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 205,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 206,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 207,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 208,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 209,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 210,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 211,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 212,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 213,
+      "printed_amount_tokens": 1,
+      "excluded_numeric_tokens": 1,
+      "priced_rows": 0
+    },
+    {
+      "page": 214,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 215,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 216,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 217,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    },
+    {
+      "page": 218,
+      "printed_amount_tokens": 0,
+      "excluded_numeric_tokens": 0,
+      "priced_rows": 0
+    }
+  ]
 }

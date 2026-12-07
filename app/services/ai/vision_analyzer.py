@@ -39,6 +39,7 @@ DEFAULT_PROVIDER_BASE_URLS = {
     "ollama": "http://localhost:11434/v1",
     "deepseek": "https://api.deepseek.com/v1",
     "nous": "https://inference-api.nousresearch.com/v1",
+    "nvidia": "https://integrate.api.nvidia.com/v1",
 }
 
 

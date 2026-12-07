@@ -277,6 +277,14 @@ const DEFAULT_PRESET_MAP = {
     placeholder: 'Dán Nous API Key từ portal.nousresearch.com/api-keys...',
     helper: 'Hỗ trợ API Key hoặc đăng nhập OAuth miễn phí tại trang Quản lý Nous Research.'
   },
+  nvidia: {
+    name: 'NVIDIA NIM',
+    auth_type: 'api_key',
+    base_url: 'https://integrate.api.nvidia.com/v1',
+    tag: 'NVIDIA NIM',
+    placeholder: 'Dán NVIDIA NIM API Key (nvapi-...)',
+    helper: 'Truy cập miễn phí cho thành viên NVIDIA Developer Program (build.nvidia.com).'
+  },
   ollama: {
     name: 'Ollama Local Host',
     auth_type: 'api_key',
@@ -865,6 +873,7 @@ function applyDetected(provider, authType) {
 const PROVIDER_KEY_LINKS = {
   google: 'https://aistudio.google.com/app/apikey',
   nous: 'https://portal.nousresearch.com/api-keys',
+  nvidia: 'https://build.nvidia.com/settings/api-keys',
   codex: 'https://platform.openai.com/api-keys',
   openai: 'https://platform.openai.com/api-keys',
   anthropic: 'https://platform.claude.com/settings/keys',

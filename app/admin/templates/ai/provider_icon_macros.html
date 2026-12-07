@@ -3,7 +3,7 @@
 {%- endmacro %}
 
 {% macro provider_logo(provider, size=22) -%}
-  {% set images = {'google':'gemini','codex':'codex','openai':'openai','anthropic':'claude','deepseek':'deepseek','antigravity':'antigravity','nous':'nous','groq':'groq','openrouter':'openrouter','ollama':'ollama','mistral':'mistral','xai':'xai'} %}
+  {% set images = {'google':'gemini','codex':'codex','openai':'openai','anthropic':'claude','deepseek':'deepseek','antigravity':'antigravity','nous':'nous','nvidia':'nvidia','groq':'groq','openrouter':'openrouter','ollama':'ollama','mistral':'mistral','xai':'xai'} %}
   {% if provider in images %}
     <img class="ai-provider-logo" src="{{ url_for('admin_static', path='providers/' ~ images[provider] ~ '.png') }}" alt="" width="{{ size }}" height="{{ size }}">
   {% else %}

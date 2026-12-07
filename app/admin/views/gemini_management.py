@@ -14,6 +14,7 @@ from app.models.ai_provider import AiProvider
 from app.models.ai_provider_model import AiProviderModel
 from app.models.system_setting import SystemSetting
 from app.services.ai.gemini_direct import gemini_model_id, provider_rotation_key
+from app.services.ai.model_capabilities import capability_meta, classify_model_capability, sort_models_by_capability
 from app.services.ai.nous_direct import (
     get_nous_active_token,
     is_nous_endpoint,
@@ -95,9 +96,13 @@ class GeminiManagementView(BaseView):
                     if action == "nous_poll_token" and _supports_device_oauth(provider):
                         device_code = str(form.get("device_code", "")).strip()
                         conn_name = str(form.get("name", "")).strip() or f"{provider.name} OAuth #{len(connections) + 1}"
+                        saved_name = conn_name[:255]
                         if not device_code:
                             return JSONResponse({"status": "error", "detail": "Thiếu device_code."}, status_code=400)
-                        poll_res = await poll_nous_device_token(device_code)
+                        try:
+                            poll_res = await poll_nous_device_token(device_code)
+                        except Exception as exc:
+                            return JSONResponse({"status": "error", "detail": str(exc) or type(exc).__name__}, status_code=502)
                         if poll_res.get("status") == "authorized":
                             quotas = {
                                 "nous_refresh_token": poll_res.get("refresh_token") or "",
@@ -109,7 +114,7 @@ class GeminiManagementView(BaseView):
                                 quotas["nous_agent_key_expires_at"] = poll_res["agent_key_expires_at"]
                             new_conn = AiConnection(
                                 provider=provider.id,
-                                name=conn_name[:255],
+                                name=saved_name,
                                 api_key=poll_res["api_key"],
                                 priority=1,
                                 auth_type="oauth",
@@ -119,7 +124,7 @@ class GeminiManagementView(BaseView):
                             )
                             db.add(new_conn)
                             await db.commit()
-                            return JSONResponse({"status": "authorized", "name": new_conn.name})
+                            return JSONResponse({"status": "authorized", "name": saved_name})
                         return JSONResponse(poll_res)
                     if action == "add_connection":
                         if provider.api_type == "antigravity_engine":
@@ -255,12 +260,22 @@ class GeminiManagementView(BaseView):
                         return JSONResponse({"error": error}, status_code=400)
 
             sticky = policy.value if policy and policy.value else "0"
+            sorted_models = sort_models_by_capability(
+                models,
+                provider_fn=lambda m: provider_id,
+                model_fn=lambda m: m.model_key,
+                label_fn=lambda m: m.label or "",
+            )
+            model_caps = {
+                m.id: capability_meta(classify_model_capability(provider_id, m.model_key, m.label or ""))
+                for m in sorted_models
+            }
             template = "ai/provider_management_panel.html" if fragment else "ai/provider_management.html"
             response = await self.templates.TemplateResponse(request, template, {
                 "title": provider.name, "csrf": csrf, "provider": provider, "connections": connections,
                 "can_sync": can_discover_provider(provider), "supports_device_oauth": _supports_device_oauth(provider),
                 "thinking": thinking, "fragment": fragment, "open_add": open_add,
-                "models": models, "sticky": sticky, "checks": checks, "message": message, "error": error,
+                "models": sorted_models, "model_caps": model_caps, "sticky": sticky, "checks": checks, "message": message, "error": error,
             })
             if save_models:
                 await db.commit()

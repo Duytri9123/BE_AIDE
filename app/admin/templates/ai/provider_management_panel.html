@@ -30,6 +30,18 @@
     </div>
   {% endif %}
 
+  {% if provider.id == 'nvidia' and provider.description %}
+    <div class="gemini-info-banner" role="note">
+      <div class="d-flex align-items-center gap-2 min-w-0">
+        <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+        <span>{{ provider.description }}</span>
+      </div>
+      {% if provider.learn_more_url %}
+        <a class="btn btn-sm btn-primary text-nowrap" href="{{ provider.learn_more_url }}" target="_blank" rel="noopener">Lấy API Key →</a>
+      {% endif %}
+    </div>
+  {% endif %}
+
   <section class="connection-editor" aria-label="{{ provider.name }}">
     <div class="gemini-body">
       {% if error and not open_add %}<div class="alert alert-danger mb-0" role="alert">{{ error }}</div>{% endif %}
@@ -155,10 +167,15 @@
             </div>
             <div class="gemini-model-meta">
               <code data-model-code title="{{ display_code }}">{{ display_code }}</code>
-              <span class="gemini-model-sub" title="{{ model.label }}">
+              {% set cap = (model_caps[model.id] if model_caps is defined and model.id in model_caps else None) %}
+              <span class="gemini-model-sub" title="{{ model.label }}{% if cap %} · {{ cap.label }}{% endif %}">
                 <span>{{ model.label }}</span>
-                <i class="fa-regular fa-eye ms-1 opacity-75" title="Vision"></i>
-                <i class="fa-solid fa-brain ms-1 opacity-75" title="Thinking"></i>
+                {% if cap %}
+                  <span aria-hidden="true">·</span>
+                  <span class="{{ 'text-primary' if cap.key == 'both' else 'text-success' if cap.key == 'vision' else 'text-muted' }} fw-semibold">{{ cap.label }}</span>
+                {% endif %}
+                {% if not cap or cap.key != 'text' %}<i class="fa-regular fa-eye ms-1 opacity-75" title="Đọc được ảnh"></i>{% endif %}
+                {% if not cap or cap.key != 'vision' %}<i class="fa-solid fa-brain ms-1 opacity-75" title="Xử lý Text / Suy luận"></i>{% endif %}
               </span>
             </div>
             <div class="gemini-model-actions">
@@ -279,6 +296,7 @@
     </div>
     <p id="nous-oauth-status" class="connection-help mb-0" role="status"></p>
     <footer class="gemini-actions justify-content-end">
+      <button type="button" class="btn btn-outline-primary" data-nous-check-now>Kiểm tra ngay</button>
       <button type="button" class="btn btn-outline-secondary" data-close-nous-oauth>Đóng</button>
     </footer>
   </div>

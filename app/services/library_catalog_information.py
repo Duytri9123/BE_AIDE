@@ -123,7 +123,7 @@ def information_rows(device,rows=None):
         source=by_id.get(option.get('source_row_id'))
         if source:
             reviewed=(references.get('source_row_scope')=='explicit_only' and references.get('row_links_reviewed') is True)
-            if reviewed:
+            if reviewed or option.get('basis') == 'ls_shared_body_price_configuration':
                 # A broad option lookup may already have found this row as a
                 # candidate. The reviewed, exact row ID takes precedence after
                 # brand/pole/coil/contact and explicit scope filters above.

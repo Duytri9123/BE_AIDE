@@ -15,12 +15,15 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 _TRANSIENT_KEYWORDS = ('429', '503', 'rate', 'capacity', 'resource_exhausted',
                        'temporarily unavailable', 'high demand', 'overloaded')
-_MAX_EL_RETRIES = 4          # up to 4 retries per failing step
-_BASE_BACKOFF_SECS = 20      # first wait 20s, then 40s, 60s, 80s
+_MAX_EL_RETRIES = 2          # up to 2 retries per failing step
+_BASE_BACKOFF_SECS = 5       # first wait 5s, then 10s (15s total instead of 200s)
 
 
 def _is_transient(exc: Exception) -> bool:
-    """Return True when *exc* looks like a temporary provider issue."""
+    """Return True when *exc* looks like a temporary upstream provider issue."""
+    from fastapi import HTTPException
+    if isinstance(exc, HTTPException):
+        return False
     from app.services.ai.connection_pool import transient_transport_failure
     if transient_transport_failure(exc):
         return True
@@ -119,6 +122,8 @@ async def run(run_id, store=None):
                     context['takeoff_scope'] = [{'scope_token': sign_scope(panel, row['project'])} for panel in accepted_scope]
                 message = row['payload']['message']
                 if not state.get('resolution'):
+                    resolve_evt = {'id': 'el_resolve', 'tool': 'elquote', 'label': 'EL đang phân tích ngữ cảnh yêu cầu', 'state': 'running'}
+                    activity({'activity': resolve_evt})
                     state['resolution'] = resolve_confirmed_takeoff(message, context, accepted_scope)
                     if not state['resolution']:
                         # Retry resolve_request on transient errors (429/503)
@@ -134,6 +139,7 @@ async def run(run_id, store=None):
                                     await asyncio.sleep(delay)
                                     continue
                                 raise
+                    activity({'activity': {**resolve_evt, 'state': 'success'}})
                     store.save(run_id, lease, state)
                 if state['resolution'].get('intent') in {'takeoff', 'quotation'} and isinstance(getattr(user, 'tokens', None), int) and user.tokens < TOKENS_PER_CREDIT:
                     store.save(run_id, lease, state, 'FAILED', error='Tài khoản đã hết credit (0 credit). Vui lòng nạp thêm hoặc nâng cấp gói dịch vụ.')

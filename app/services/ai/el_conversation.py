@@ -120,6 +120,12 @@ async def resolve_request(db, message, context):
         if not context.get('file_ids') and requests_cabinet_bom(message):
             return {'original': message, 'effective': message, 'intent': 'takeoff'}
         return {'original': message, 'effective': message}
+
+    # Unambiguous standalone CAD/PDF takeoff command with attached file_ids doesn't need an extra AI router call.
+    if context.get('file_ids') and len(normalized) >= 12:
+        from app.api.v1.endpoints.el_agent import is_explicit_takeoff_request
+        if is_explicit_takeoff_request(message):
+            return {'original': message, 'effective': message, 'intent': 'takeoff'}
     prompt = '''Bạn là AI phân tích ngữ cảnh hội thoại kỹ thuật điện và điều hướng công cụ (intent router).
 Nhiệm vụ: Đọc toàn bộ lịch sử hội thoại (history) và câu yêu cầu hiện tại (current_request) để:
 1. Viết lại yêu cầu hiện tại thành câu hoàn chỉnh, tự đủ ngữ cảnh (effective_request).

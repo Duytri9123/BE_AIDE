@@ -164,11 +164,12 @@ def customer_browser(payload):
     return out
 
 
-def customer_information_rows(rows,device):
+def customer_information_rows(rows,device,*,use_pricebook_amounts=False):
     maker=canonical_brand(device.get('brand'));out=[]
     for row in rows:
-        from .net_catalog_prices import net_price_row
-        row=net_price_row(row)
+        from .net_catalog_prices import net_price_row, source_list_price_row
+        row=(source_list_price_row(row) if use_pricebook_amounts and row.get('information_kind')=='pricebook'
+             else net_price_row(row))
         if str(row.get('sku') or '').startswith('*'):continue
         if maker and canonical_brand(row.get('brand'))!=maker:continue
         item={k:row[k] for k in ('id','book_key','sku','item_name','name','brand','category','group','price','columns','cells','edition','effective_date','vat_status','information_kind','compatibility_note','image_url') if k in row}
