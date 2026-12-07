@@ -78,6 +78,9 @@ async def call_connection_request(call_fn, connection, model, call_args):
             if isinstance(connection.quotas, dict) and connection.quotas.get("nous_refresh_token"):
                 from app.services.ai.nous_direct import get_nous_active_token
                 active_token = await get_nous_active_token(connection)
+            elif isinstance(connection.quotas, dict) and connection.quotas.get("kiro_refresh_token"):
+                from app.services.ai.kiro_direct import get_kiro_active_token
+                active_token = await get_kiro_active_token(connection.api_key, quotas=connection.quotas)
             else:
                 active_token = await TokenRefreshService.get_active_token(connection.api_key)
             return await call_fn(provider=connection.provider,api_key=active_token,

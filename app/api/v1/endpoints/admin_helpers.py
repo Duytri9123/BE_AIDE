@@ -32,6 +32,7 @@ from app.services.ai.vision_analyzer import (
 from app.services.ai.web_search_service import WebSearchService
 from app.services.ai.token_refresh_service import TokenRefreshService
 from app.services.ai.oauth_state import create_state, consume_state
+from app.services.ai.kiro_direct import KIRO_PROXY_BASE_URL
 from app.models.user import User
 
 router = APIRouter(prefix="/admin-api", tags=["Admin Helpers"], dependencies=[Depends(get_current_admin_session_or_token)])
@@ -126,13 +127,20 @@ async def _refresh_google_oauth_token(refresh_token: str, client_id: str = None,
 async def _call_openai_compatible(base_url: str, api_key: str, model: str, prompt: str) -> dict:
     from app.services.ai.nous_direct import apply_nous_attribution, is_nous_endpoint, normalize_nous_model
     from app.services.ai.openrouter_direct import get_openrouter_headers, is_openrouter_endpoint, normalize_openrouter_model
+    from app.services.ai.kiro_direct import (
+        build_kiro_headers, get_kiro_active_token, is_kiro_endpoint, normalize_kiro_model,
+    )
 
     url = f"{base_url.rstrip('/')}/chat/completions"
     headers = {
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
     }
-    if is_openrouter_endpoint(url):
+    if is_kiro_endpoint(url):
+        active_token = await get_kiro_active_token(api_key)
+        headers = build_kiro_headers(active_token)
+        req_model = normalize_kiro_model(model)
+    elif is_openrouter_endpoint(url):
         headers = {**(await get_openrouter_headers()), **headers}
         req_model = normalize_openrouter_model(model)
     elif is_nous_endpoint(url):
@@ -975,7 +983,36 @@ async def detect_ai_key(req: DetectKeyRequest):
             note="Khóa Project chính thức từ OpenAI Platform."
         )
 
-    # 9. Codex / ChatGPT Session Token
+    # 9. Kiro AI session token (JWT Bearer từ Kiro IDE)
+    if raw.startswith("kiro-refresh-"):
+        return DetectKeyResponse(
+            detected=True,
+            provider_id="kiro",
+            provider_name="Kiro AI",
+            auth_type="bearer_token",
+            format_name="Kiro AI OAuth Refresh Token (Tự Động Gia Hạn)",
+            suggested_model="kr/claude-opus-5.5",
+            base_url=KIRO_PROXY_BASE_URL,
+            note="Refresh token Kiro (lấy từ ~/.kiro/cache/kiro-auth.json). Hệ thống tự động gia hạn bearer token."
+        )
+
+    # Kiro AI JWT bearer token (eyJ... từ Kiro IDE)
+    if raw.startswith("eyJ") and len(raw) > 100:
+        # Phân biệt Kiro JWT vs Codex JWT: Kiro JWT thường ngắn hơn 2000 ký tự
+        # Codex session token dạng sess- hoặc JWT rất dài với segment đặc biệt
+        if len(raw) < 2000:
+            return DetectKeyResponse(
+                detected=True,
+                provider_id="kiro",
+                provider_name="Kiro AI",
+                auth_type="bearer_token",
+                format_name="Kiro AI OAuth Bearer Token (JWT Session)",
+                suggested_model="kr/claude-opus-5.5",
+                base_url=KIRO_PROXY_BASE_URL,
+                note="Bearer token JWT từ Kiro IDE (~/.kiro/cache/kiro-auth.json). Hiệu lực ~1 giờ."
+            )
+
+    # 10. Codex / ChatGPT Session Token
     if raw.startswith("sess-") or (len(raw) > 300 and "." in raw):
         return DetectKeyResponse(
             detected=True,
@@ -1405,6 +1442,199 @@ class AssignPlanPayload(BaseModel):
     duration_months: Optional[int] = 1
     add_tokens: bool = True
     note: Optional[str] = "Admin cấp gói cước"
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Kiro AI — Import Token / Import CLIProxyAPI JSON
+# ─────────────────────────────────────────────────────────────────────────────
+
+class KiroImportRequest(BaseModel):
+    """
+    Hỗ trợ 3 cách import credentials Kiro:
+    1. json_credentials: paste toàn bộ JSON từ ~/.aws/sso/cache/kiro-auth-token.json
+    2. refresh_token: chỉ paste refreshToken (aorA...)
+    3. access_token: chỉ paste accessToken (aoaA...) — không tự refresh được
+    """
+    json_credentials: Optional[str] = None   # Import CLIProxyAPI JSON
+    refresh_token: Optional[str] = None       # Import Token (refreshToken)
+    access_token: Optional[str] = None        # Import Token (accessToken thô)
+    name: Optional[str] = None                # Tên connection (tuỳ chọn)
+    selected_model: Optional[str] = None      # Model mặc định (tuỳ chọn)
+    priority: Optional[int] = 1
+
+
+class KiroImportResponse(BaseModel):
+    success: bool
+    message: str
+    connection_name: Optional[str] = None
+    model_used: Optional[str] = None
+    latency_ms: Optional[int] = None
+    response_text: Optional[str] = None
+
+
+@router.post("/kiro/import-token", response_model=KiroImportResponse)
+async def kiro_import_token(
+    payload: KiroImportRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Import credentials Kiro và tạo AiConnection.
+    Hỗ trợ:
+    - Import JSON (paste kiro-auth-token.json)
+    - Import refresh_token trực tiếp
+    - Import access_token trực tiếp (ngắn hạn)
+    """
+    from app.services.ai.kiro_direct import (
+        KIRO_PROXY_BASE_URL, build_kiro_headers, get_kiro_active_token,
+        is_kiro_access_token, is_kiro_refresh_token, normalize_kiro_model,
+        parse_kiro_credentials_json, refresh_kiro_access_token,
+    )
+    import time
+
+    access_token = ""
+    refresh_token = ""
+    profile_arn = ""
+    expires_at = ""
+
+    # 1. Parse từ JSON credentials
+    if payload.json_credentials and payload.json_credentials.strip():
+        try:
+            creds = parse_kiro_credentials_json(payload.json_credentials)
+            access_token = creds["access_token"]
+            refresh_token = creds["refresh_token"]
+            profile_arn = creds["profile_arn"]
+            expires_at = creds["expires_at"]
+        except ValueError as e:
+            return KiroImportResponse(success=False, message=f"JSON không hợp lệ: {e}")
+
+    # 2. Refresh token trực tiếp
+    elif payload.refresh_token and payload.refresh_token.strip():
+        rt = payload.refresh_token.strip()
+        if not is_kiro_refresh_token(rt):
+            return KiroImportResponse(
+                success=False,
+                message="refresh_token không đúng định dạng Kiro (phải bắt đầu bằng 'aorA')."
+            )
+        refresh_token = rt
+        # Thử refresh ngay để lấy access_token
+        result = await refresh_kiro_access_token(rt)
+        if result:
+            access_token = result["access_token"]
+        else:
+            return KiroImportResponse(
+                success=False,
+                message="Không thể refresh token Kiro. Token có thể đã hết hạn hoặc bị thu hồi."
+            )
+
+    # 3. Access token trực tiếp
+    elif payload.access_token and payload.access_token.strip():
+        at = payload.access_token.strip()
+        if not is_kiro_access_token(at):
+            return KiroImportResponse(
+                success=False,
+                message="access_token không đúng định dạng Kiro (phải bắt đầu bằng 'aoaA')."
+            )
+        access_token = at
+    else:
+        return KiroImportResponse(
+            success=False,
+            message="Cần cung cấp json_credentials, refresh_token, hoặc access_token."
+        )
+
+    # Lấy active token để test
+    quotas: dict = {}
+    if refresh_token:
+        quotas["kiro_refresh_token"] = refresh_token
+    if profile_arn:
+        quotas["kiro_profile_arn"] = profile_arn
+    if expires_at:
+        quotas["kiro_expires_at"] = expires_at
+
+    active_token = await get_kiro_active_token(access_token, quotas=quotas)
+    headers = build_kiro_headers(active_token, profile_arn=profile_arn)
+
+    # Chọn model
+    chosen_model_key = (payload.selected_model or "kr/claude-opus-5.5").strip()
+    req_model = normalize_kiro_model(chosen_model_key)
+
+    # Test kết nối thực tế
+    test_url = f"{KIRO_PROXY_BASE_URL}/chat/completions"
+    test_payload = {
+        "model": req_model,
+        "messages": [{"role": "user", "content": "Reply with OK."}],
+        "max_tokens": 20,
+    }
+
+    start = time.time()
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=5.0)) as client:
+            resp = await client.post(test_url, headers=headers, json=test_payload)
+            elapsed = int((time.time() - start) * 1000)
+
+        if resp.status_code == 401:
+            return KiroImportResponse(
+                success=False,
+                message="Kiro từ chối token (HTTP 401). Token đã hết hạn hoặc không hợp lệ."
+            )
+        if resp.status_code == 403:
+            return KiroImportResponse(
+                success=False,
+                message="Kiro từ chối quyền truy cập (HTTP 403). Tài khoản có thể không có quyền dùng model này."
+            )
+        if resp.status_code == 429:
+            return KiroImportResponse(
+                success=False,
+                message="Kiro đang giới hạn request (HTTP 429). Thử lại sau."
+            )
+        if not resp.is_success:
+            return KiroImportResponse(
+                success=False,
+                message=f"Kiro trả về HTTP {resp.status_code}: {resp.text[:200]}"
+            )
+
+        data = resp.json()
+        reply = ""
+        if "choices" in data:
+            reply = (data["choices"][0].get("message") or {}).get("content", "")
+
+    except httpx.TimeoutException:
+        return KiroImportResponse(
+            success=False,
+            message="Kết nối tới proxy.kiro.ai timeout. Kiểm tra mạng hoặc VPN."
+        )
+    except Exception as e:
+        return KiroImportResponse(
+            success=False,
+            message=f"Lỗi kết nối Kiro: {str(e)[:200]}"
+        )
+
+    # Tạo connection trong DB
+    conn_name = (payload.name or "").strip()
+    if not conn_name:
+        conn_name = f"Kiro #{int(time.time()) % 10000}"
+
+    new_conn = AiConnection(
+        provider="kiro",
+        name=conn_name[:255],
+        api_key=access_token[:1000] if access_token else "",
+        selected_model=chosen_model_key[:255] if payload.selected_model else None,
+        priority=max(1, min(99, payload.priority or 1)),
+        auth_type="bearer_token",
+        is_active=True,
+        status="active",
+        quotas=quotas if quotas else None,
+    )
+    db.add(new_conn)
+    await db.commit()
+
+    return KiroImportResponse(
+        success=True,
+        message=f"Đã kết nối Kiro thành công và lưu connection '{conn_name}'!",
+        connection_name=conn_name,
+        model_used=chosen_model_key,
+        latency_ms=elapsed,
+        response_text=reply.strip() or "OK",
+    )
 
 
 @router.post("/users/{user_id}/assign-plan")

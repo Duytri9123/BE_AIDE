@@ -27,6 +27,7 @@ class AiProviderOut(BaseModel):
     slug: str
     icon: Optional[str] = None
     description: Optional[str] = None
+    learn_more_url: Optional[str] = None
     api_type: str
     base_url: Optional[str] = None
     is_active: bool

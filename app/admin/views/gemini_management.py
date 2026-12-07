@@ -24,6 +24,13 @@ from app.services.ai.nous_direct import (
     poll_nous_device_token,
     request_nous_device_code,
 )
+from app.services.ai.kiro_direct import (
+    build_kiro_headers,
+    get_kiro_active_token,
+    is_kiro_connection,
+    normalize_kiro_model,
+    KIRO_PROXY_BASE_URL,
+)
 from app.services.ai.openrouter_direct import (
     is_openrouter_endpoint,
     load_provider_custom_headers,
@@ -47,6 +54,10 @@ def _supports_custom_headers(provider: AiProvider) -> bool:
 
 def _is_nous_connection(connection: AiConnection) -> bool:
     return isinstance(connection.quotas, dict) and bool(connection.quotas.get("nous_refresh_token"))
+
+
+def _is_kiro_connection_local(connection: AiConnection) -> bool:
+    return connection.provider == "kiro" or is_kiro_connection(connection)
 
 
 class GeminiManagementView(BaseView):
@@ -292,6 +303,8 @@ class GeminiManagementView(BaseView):
                                 if _is_nous_connection(key):
                                     await get_nous_active_token(key)
                                     save_models = True
+                                if _is_kiro_connection_local(key):
+                                    await get_kiro_active_token(key.api_key, quotas=key.quotas)
                                 info = await check_provider(provider, key, model_name, thinking)
                                 if not info["text"].strip():
                                     raise ValueError("API không trả về nội dung văn bản.")
@@ -364,6 +377,11 @@ async def check_provider(provider, connection, model: str, thinking: str):
         return await _call_antigravity(key, model, prompt)
     if api_type == "openai_codex" or (key or "").strip().startswith("sess-") or "chatgpt.com/backend-api/codex" in (provider.base_url or ""):
         return await _call_codex(key, model, prompt, base_url=provider.base_url)
+    # Kiro: refresh token trước khi test
+    if provider.id == "kiro" or (isinstance(connection.quotas, dict) and connection.quotas.get("kiro_refresh_token")):
+        active_token = await get_kiro_active_token(key, quotas=connection.quotas)
+        req_model = normalize_kiro_model(model)
+        return await _call_openai_compatible(KIRO_PROXY_BASE_URL, active_token, req_model, prompt)
     if not provider.base_url:
         raise ValueError("Nhà cung cấp chưa có địa chỉ API.")
     return await _call_openai_compatible(provider.base_url, key, model, prompt)

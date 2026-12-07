@@ -633,9 +633,16 @@ class VisionAnalyzerService:
 
         from app.services.ai.nous_direct import apply_nous_attribution, is_nous_endpoint, normalize_nous_model
         from app.services.ai.openrouter_direct import get_openrouter_headers, is_openrouter_endpoint, normalize_openrouter_model
+        from app.services.ai.kiro_direct import (
+            build_kiro_headers, get_kiro_active_token, is_kiro_endpoint, normalize_kiro_model,
+        )
 
         target_url = f"{target_base}/chat/completions"
-        if prov_key == "openrouter" or is_openrouter_endpoint(target_url):
+        if prov_key == "kiro" or is_kiro_endpoint(target_url):
+            active_token = await get_kiro_active_token(api_key)
+            headers = build_kiro_headers(active_token)
+            req_model = normalize_kiro_model(model)
+        elif prov_key == "openrouter" or is_openrouter_endpoint(target_url):
             headers = {**(await get_openrouter_headers()), **headers}
             req_model = normalize_openrouter_model(model)
         elif prov_key == "nous" or is_nous_endpoint(target_url):
