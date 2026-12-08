@@ -1699,38 +1699,14 @@ async def kiro_detect_local_token():
 async def kiro_builder_id_auth_url():
     """
     Tạo AWS SSO OIDC Authorization URL cho AWS Builder ID flow.
-    Trả về auth_url để mở browser cho user đăng nhập AWS Builder ID.
     
-    Sau khi user đăng nhập xong, AWS redirects về redirect_uri với code.
-    Backend sẽ xử lý code → token trong /kiro/oauth-callback (nếu cần).
-    
-    Hiện tại trả về URL với state token để frontend mở browser.
+    ⚠️ CHƯA HOÀN THIỆN: Cần cấu hình real AWS SSO client_id trước khi sử dụng.
+    Hiện tại trả về lỗi để tránh confusion.
     """
-    import secrets
-    
-    # AWS SSO OIDC endpoints cho Builder ID
-    # Region: us-east-1 (default cho Builder ID)
-    sso_oidc_region = "us-east-1"
-    client_id = "amzn1.application-oa2-client.000000000000000000000000"  # Placeholder - cần thay bằng real client_id
-    redirect_uri = "http://127.0.0.1:35521/kiro/oauth-callback"  # Local callback
-    state = secrets.token_urlsafe(32)
-    
-    # AWS SSO Authorization endpoint
-    auth_url = (
-        f"https://oidc.{sso_oidc_region}.amazonaws.com/authorize"
-        f"?client_id={client_id}"
-        f"&response_type=code"
-        f"&scope=openid+profile+email"
-        f"&redirect_uri={redirect_uri}"
-        f"&state={state}"
+    raise HTTPException(
+        status_code=501,
+        detail="AWS Builder ID OAuth chưa được cấu hình. Vui lòng dùng 'Import Token' hoặc 'API Key' method thay thế."
     )
-    
-    return {
-        "success": True,
-        "auth_url": auth_url,
-        "state": state,
-        "redirect_uri": redirect_uri,
-    }
 
 
 class KiroIAMAuthRequest(BaseModel):
@@ -1742,44 +1718,14 @@ class KiroIAMAuthRequest(BaseModel):
 async def kiro_iam_auth_url(payload: KiroIAMAuthRequest):
     """
     Tạo AWS IAM Identity Center Authorization URL cho enterprise users.
-    Yêu cầu user nhập IDC Start URL của tổ chức.
     
-    Trả về auth_url để mở browser cho user đăng nhập qua IAM Identity Center.
+    ⚠️ CHƯA HOÀN THIỆN: Cần cấu hình real IAM client_id trước khi sử dụng.
+    Hiện tại trả về lỗi để tránh confusion.
     """
-    import secrets
-    
-    idc_url = payload.idc_url.strip()
-    if not idc_url.startswith("https://"):
-        raise HTTPException(
-            status_code=400,
-            detail="IDC Start URL must start with https://"
-        )
-    
-    region = payload.region or "us-east-1"
-    state = secrets.token_urlsafe(32)
-    redirect_uri = "http://127.0.0.1:35521/kiro/oauth-callback"
-    
-    # AWS IAM Identity Center authorization URL
-    # Format: https://<idc-domain>/authorize?...
-    # Placeholder client_id - cần thay bằng real client_id từ IAM config
-    client_id = "amzn1.application-oa2-client.iam000000000000000000"
-    
-    auth_url = (
-        f"{idc_url}/authorize"
-        f"?client_id={client_id}"
-        f"&response_type=code"
-        f"&scope=openid+profile+email"
-        f"&redirect_uri={redirect_uri}"
-        f"&state={state}"
+    raise HTTPException(
+        status_code=501,
+        detail="AWS IAM Identity Center OAuth chưa được cấu hình. Vui lòng dùng 'Import Token' hoặc 'API Key' method thay thế."
     )
-    
-    return {
-        "success": True,
-        "auth_url": auth_url,
-        "state": state,
-        "region": region,
-        "redirect_uri": redirect_uri,
-    }
 
 
 @router.post("/users/{user_id}/assign-plan")

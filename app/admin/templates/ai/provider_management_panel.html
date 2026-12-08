@@ -604,6 +604,11 @@
     st.textContent = '';
     try {
       const r = await fetch('/api/v1/admin-api/kiro/builder-id-auth-url');
+      if (!r.ok) {
+        const d = await r.json();
+        showErr(st, btn, 'Continue', d.detail || 'AWS Builder ID OAuth chưa được cấu hình. Vui lòng dùng "Import Token" method thay thế.');
+        return;
+      }
       const d = await r.json();
       if (d.auth_url) {
         window.open(d.auth_url, '_blank');
@@ -616,7 +621,7 @@
       } else {
         showErr(st, btn, 'Continue', d.detail || 'Không tạo được auth URL.');
       }
-    } catch (e) { showErr(st, btn, 'Continue', e.message); }
+    } catch (e) { showErr(st, btn, 'Continue', 'AWS Builder ID OAuth chưa được cấu hình. Vui lòng dùng "Import Token" method thay thế.'); }
   });
 
   /* ── AWS IAM: open browser OAuth with IDC URL ── */
@@ -656,6 +661,11 @@
         method:'POST', headers:{'Content-Type':'application/json'},
         body: JSON.stringify({idc_url: idc, region: reg})
       });
+      if (!r.ok) {
+        const d = await r.json();
+        showErr(st, btn, 'Continue', d.detail || 'AWS IAM OAuth chưa được cấu hình. Vui lòng dùng "Import Token" method thay thế.');
+        return;
+      }
       const d = await r.json();
       if (d.auth_url) {
         window.open(d.auth_url, '_blank');
@@ -668,7 +678,7 @@
       } else {
         showErr(st, btn, 'Continue', d.detail || 'Lỗi tạo IAM auth URL.');
       }
-    } catch (e) { showErr(st, btn, 'Continue', e.message); }
+    } catch (e) { showErr(st, btn, 'Continue', 'AWS IAM OAuth chưa được cấu hình. Vui lòng dùng "Import Token" method thay thế.'); }
   });
 
   /* ── API Key submit ── */
