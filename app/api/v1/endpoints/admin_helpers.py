@@ -1824,19 +1824,140 @@ async def kiro_social_exchange(
 async def kiro_social_callback(code: Optional[str] = None, state: Optional[str] = None, error: Optional[str] = None):
     """
     OAuth callback endpoint - receives code from Google/GitHub OAuth.
-    Posts message to parent window to continue the flow.
+    Posts message to opener window (parent dialog) to continue the flow.
     """
+    if error:
+        return HTMLResponse(f"""
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <title>Kiro OAuth - Error</title>
+            <style>
+                body {{
+                    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    height: 100vh;
+                    margin: 0;
+                    background: #fee;
+                }}
+                .box {{
+                    text-align: center;
+                    padding: 32px;
+                    background: white;
+                    border-radius: 12px;
+                    box-shadow: 0 4px 16px rgba(0,0,0,0.12);
+                }}
+                .error {{ color: #dc2626; font-size: 18px; font-weight: 600; margin-bottom: 12px; }}
+                .detail {{ color: #64748b; font-size: 14px; }}
+            </style>
+        </head>
+        <body>
+            <div class="box">
+                <div class="error">❌ Authentication Failed</div>
+                <div class="detail">{escape(error)}</div>
+            </div>
+            <script>
+                if (window.opener) {{
+                    window.opener.postMessage({{
+                        type: 'kiro-oauth-callback',
+                        error: {json.dumps(error)}
+                    }}, window.location.origin);
+                    setTimeout(() => window.close(), 2000);
+                }}
+            </script>
+        </body>
+        </html>
+        """)
+    
+    if not code:
+        return HTMLResponse("""
+        <!DOCTYPE html>
+        <html>
+        <head><title>Kiro OAuth - Error</title></head>
+        <body>
+            <h3>❌ No authorization code received</h3>
+            <script>
+                if (window.opener) {
+                    window.opener.postMessage({
+                        type: 'kiro-oauth-callback',
+                        error: 'No authorization code received'
+                    }, window.location.origin);
+                    setTimeout(() => window.close(), 2000);
+                }
+            </script>
+        </body>
+        </html>
+        """)
+    
+    # Success - send code to opener
     return HTMLResponse(f"""
     <!DOCTYPE html>
     <html>
     <head>
-        <title>Kiro OAuth Callback</title>
+        <title>Kiro OAuth - Success</title>
         <style>
             body {{
                 font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
                 display: flex;
                 align-items: center;
                 justify-content: center;
+                height: 100vh;
+                margin: 0;
+                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            }}
+            .box {{
+                text-align: center;
+                padding: 40px;
+                background: white;
+                border-radius: 16px;
+                box-shadow: 0 8px 32px rgba(0,0,0,0.2);
+                max-width: 400px;
+            }}
+            .icon {{ font-size: 64px; margin-bottom: 16px; }}
+            .title {{ color: #1e293b; font-size: 20px; font-weight: 700; margin-bottom: 8px; }}
+            .subtitle {{ color: #64748b; font-size: 14px; line-height: 1.6; }}
+            .spinner {{
+                display: inline-block;
+                width: 20px;
+                height: 20px;
+                border: 2px solid #e2e8f0;
+                border-top-color: #3b82f6;
+                border-radius: 50%;
+                animation: spin 0.8s linear infinite;
+                margin-top: 16px;
+            }}
+            @keyframes spin {{
+                to {{ transform: rotate(360deg); }}
+            }}
+        </style>
+    </head>
+    <body>
+        <div class="box">
+            <div class="icon">✅</div>
+            <div class="title">Authentication Successful!</div>
+            <div class="subtitle">
+                Exchanging authorization code for Kiro tokens...<br>
+                This window will close automatically.
+            </div>
+            <div class="spinner"></div>
+        </div>
+        <script>
+            if (window.opener) {{
+                window.opener.postMessage({{
+                    type: 'kiro-oauth-callback',
+                    code: {json.dumps(code)},
+                    state: {json.dumps(state)}
+                }}, window.location.origin);
+                setTimeout(() => window.close(), 2000);
+            }} else {{
+                document.querySelector('.subtitle').textContent = 'Please close this window and return to the application.';
+            }}
+        </script>
+    </body>
+    </html>
+    """)
                 height: 100vh;
                 margin: 0;
                 background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);

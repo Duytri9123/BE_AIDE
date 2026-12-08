@@ -20,11 +20,6 @@ NOUS_CLIENT_ID = "hermes-cli"
 NOUS_SCOPE = "inference:invoke inference:mint_agent_key"
 NOUS_ATTRIBUTION_TAGS = ("product=elquote", "client=elquote", "user=elquote")
 
-NOUS_DEFAULT_MODELS: list[tuple[str, str]] = [
-    ("upstage/solar-mini-4-5:free", "Upstage: Solar Mini 4.5 (Free)"),
-    ("upstage/solar-mini4:free", "Upstage: Solar Mini 4 (Free)"),
-]
-
 # In-memory cache: refresh_token -> (active_bearer_key, expire_ts, updated_quotas_dict)
 _NOUS_CACHE: dict[str, tuple[str, float, dict[str, Any]]] = {}
 

@@ -363,33 +363,33 @@
     <button type="button" class="btn-close" id="kiro-close-btn" aria-label="Đóng"></button>
   </header>
 
-  {# ── STEP 1: Chọn auth method ── #}
+  {# ── STEP 1: Chọn auth method (5 methods như 9router) ── #}
   <div id="kiro-s1" class="provider-manager-content provider-key-form">
     <p class="connection-help mb-0">Choose your authentication method:</p>
     <div class="d-grid gap-2">
       <button class="kiro-mcard" data-m="google">
-        <i class="fa-brands fa-google kiro-micon"></i>
+        <i class="fa-brands fa-google kiro-micon" style="color:#4285F4;"></i>
         <span class="kiro-mtext"><strong>Google Account</strong><span>Sign in with Google to connect Kiro (recommended).</span></span>
         <i class="fa-solid fa-chevron-right text-muted small"></i>
       </button>
       <button class="kiro-mcard" data-m="github">
-        <i class="fa-brands fa-github kiro-micon"></i>
+        <i class="fa-brands fa-github kiro-micon" style="color:#181717;"></i>
         <span class="kiro-mtext"><strong>GitHub Account</strong><span>Sign in with GitHub to connect Kiro.</span></span>
         <i class="fa-solid fa-chevron-right text-muted small"></i>
       </button>
       <button class="kiro-mcard" data-m="import_token">
-        <i class="fa-solid fa-file-import kiro-micon"></i>
-        <span class="kiro-mtext"><strong>Import Token</strong><span>Paste refresh token from Kiro IDE.</span></span>
+        <i class="fa-solid fa-file-import kiro-micon" style="color:#059669;"></i>
+        <span class="kiro-mtext"><strong>Import Token</strong><span>Auto-detect or paste AWS SSO refresh token from Kiro IDE.</span></span>
         <i class="fa-solid fa-chevron-right text-muted small"></i>
       </button>
       <button class="kiro-mcard" data-m="api_key">
-        <i class="fa-solid fa-key kiro-micon"></i>
+        <i class="fa-solid fa-key kiro-micon" style="color:#ea580c;"></i>
         <span class="kiro-mtext"><strong>API Key</strong><span>Use a long-lived Kiro/CodeWhisperer API key.</span></span>
         <i class="fa-solid fa-chevron-right text-muted small"></i>
       </button>
       <button class="kiro-mcard" data-m="import_json">
-        <i class="fa-solid fa-code kiro-micon"></i>
-        <span class="kiro-mtext"><strong>Import CLIProxyAPI JSON</strong><span>Paste external_idp auth JSON.</span></span>
+        <i class="fa-solid fa-code kiro-micon" style="color:#7c3aed;"></i>
+        <span class="kiro-mtext"><strong>Import CLIProxyAPI JSON</strong><span>Paste external_idp auth JSON for advanced use.</span></span>
         <i class="fa-solid fa-chevron-right text-muted small"></i>
       </button>
     </div>
@@ -400,7 +400,7 @@
     <button class="kiro-back-btn" data-kiro-back><i class="fa-solid fa-arrow-left me-1"></i>Back</button>
     <div class="kiro-info-box">
       <i class="fa-solid fa-circle-info kiro-info-icon"></i>
-      <span>You'll be redirected to Google sign-in. After signing in, we'll exchange your credentials for a Kiro token automatically.</span>
+      <span>You'll be redirected to Google sign-in in a popup window. After signing in, we'll exchange your credentials for a Kiro token automatically.</span>
     </div>
     <p id="kiro-google-status" class="connection-help mb-0" role="status" style="min-height:1.3em;"></p>
     <footer class="gemini-actions justify-content-end">
@@ -416,7 +416,7 @@
     <button class="kiro-back-btn" data-kiro-back><i class="fa-solid fa-arrow-left me-1"></i>Back</button>
     <div class="kiro-info-box">
       <i class="fa-solid fa-circle-info kiro-info-icon"></i>
-      <span>You'll be redirected to GitHub sign-in. After signing in, we'll exchange your credentials for a Kiro token automatically.</span>
+      <span>You'll be redirected to GitHub sign-in in a popup window. After signing in, we'll exchange your credentials for a Kiro token automatically.</span>
     </div>
     <p id="kiro-github-status" class="connection-help mb-0" role="status" style="min-height:1.3em;"></p>
     <footer class="gemini-actions justify-content-end">
@@ -427,7 +427,7 @@
     </footer>
   </div>
 
-  {# ── STEP 2c: Import Token ── #}
+  {# ── STEP 2c: API Key ── #}
   <div id="kiro-s-api_key" class="provider-manager-content provider-key-form" hidden>
     <button class="kiro-back-btn" data-kiro-back><i class="fa-solid fa-arrow-left me-1"></i>Back</button>
     <div class="kiro-info-box">
@@ -446,7 +446,7 @@
     </footer>
   </div>
 
-  {# ── STEP 2c: Import Token ── #}
+  {# ── STEP 2d: Import Refresh Token (AWS SSO) ── #}
   <div id="kiro-s-import_token" class="provider-manager-content provider-key-form" hidden>
     <button class="kiro-back-btn" data-kiro-back><i class="fa-solid fa-arrow-left me-1"></i>Back</button>
     <div id="kiro-token-autodetect" class="kiro-success-box" hidden>
@@ -505,41 +505,133 @@
 </dialog>
 
 <style>
-/* Kiro dialog */
+/* Kiro dialog - 9router inspired styling */
+#kiro-dialog {
+  max-width: 520px;
+}
+
 .kiro-mcard {
-  display:flex;align-items:center;gap:14px;padding:13px 14px;
-  border:1px solid #e2e8f0;border-radius:10px;background:#fff;
-  cursor:pointer;text-align:left;width:100%;
-  transition:border-color .15s,background .15s;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 10px;
+  background: #fff;
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+  transition: all 0.2s ease;
 }
-.kiro-mcard:hover { border-color:#e53e3e;background:#fff5f5; }
-.kiro-micon { flex-shrink:0;width:22px;text-align:center;color:#e53e3e;font-size:16px; }
-.kiro-mtext { flex:1;display:flex;flex-direction:column;gap:2px;line-height:1.35; }
-.kiro-mtext strong { font-size:13.5px;color:#1a202c; }
-.kiro-mtext span   { font-size:12px;color:#64748b; }
+
+.kiro-mcard:hover {
+  border-color: #cbd5e1;
+  background: #f8fafc;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+}
+
+.kiro-mcard:active {
+  transform: translateY(0);
+}
+
+.kiro-micon {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+}
+
+.kiro-mtext {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  line-height: 1.4;
+  min-width: 0;
+}
+
+.kiro-mtext strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: #1e293b;
+}
+
+.kiro-mtext span {
+  font-size: 12.5px;
+  color: #64748b;
+  line-height: 1.5;
+}
+
 .kiro-back-btn {
-  background:none;border:none;padding:0;color:#64748b;font-size:13px;cursor:pointer;
-  display:flex;align-items:center;gap:4px;margin-bottom:4px;
+  background: none;
+  border: none;
+  padding: 0 0 8px 0;
+  color: #64748b;
+  font-size: 13px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: color 0.15s;
 }
-.kiro-back-btn:hover { color:#1a202c; }
+
+.kiro-back-btn:hover {
+  color: #1e293b;
+}
+
 .kiro-info-box {
-  display:flex;gap:10px;padding:12px 14px;border-radius:8px;
-  background:#eff6ff;border:1px solid #bfdbfe;font-size:12.5px;color:#1e40af;
+  display: flex;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  font-size: 13px;
+  color: #1e40af;
+  line-height: 1.5;
 }
-.kiro-info-icon { flex-shrink:0;margin-top:1px; }
+
+.kiro-info-icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  font-size: 16px;
+}
+
 .kiro-success-box {
-  display:flex;gap:10px;padding:12px 14px;border-radius:8px;
-  background:#f0fdf4;border:1px solid #bbf7d0;font-size:12.5px;color:#166534;
-  align-items:center;
+  display: flex;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  font-size: 13px;
+  color: #166534;
+  align-items: center;
+  line-height: 1.5;
 }
+
+.kiro-success-box i {
+  font-size: 18px;
+}
+
 /* Validation error state */
 #kiro-dialog .form-control.is-invalid {
-  border-color:#dc2626 !important;
-  box-shadow:0 0 0 0.15rem rgba(220,38,38,0.15);
+  border-color: #dc2626 !important;
+  box-shadow: 0 0 0 0.15rem rgba(220, 38, 38, 0.15);
 }
+
 #kiro-dialog .form-control.is-invalid:focus {
-  border-color:#dc2626 !important;
-  box-shadow:0 0 0 0.25rem rgba(220,38,38,0.25);
+  border-color: #dc2626 !important;
+  box-shadow: 0 0 0 0.25rem rgba(220, 38, 38, 0.25);
+}
+
+/* Status messages */
+#kiro-dialog [role="status"] {
+  transition: all 0.2s ease;
 }
 </style>
 
@@ -604,101 +696,125 @@
     } catch (_) {}
   }
 
-  /* ── AWS Builder ID: start local OAuth callback server ── */
-  $('kiro-builder-btn').addEventListener('click', async () => {
-    const btn = $('kiro-builder-btn');
-    const st  = $('kiro-builder-status');
-    btn.disabled = true;
-    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>';
-    st.textContent = '';
-    try {
-      const r = await fetch('/api/v1/admin-api/kiro/builder-id-start-oauth');
-      const d = await r.json();
-      if (d.success && d.auth_url) {
-        st.style.color = '#16a34a';
-        st.innerHTML = '<i class="fa-solid fa-circle-check me-1"></i>Local OAuth server started on port ' + d.port + '. Opening browser...';
-        setTimeout(() => window.open(d.auth_url, '_blank'), 500);
-        setTimeout(() => {
-          st.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>Waiting for AWS authentication...';
-          pollOAuthResult(btn, st, d.state);
-        }, 1000);
-      } else {
-        showErr(st, btn, 'Continue', d.message || 'Failed to start OAuth server');
-      }
-    } catch (e) { showErr(st, btn, 'Continue', e.message); }
+  /* ══════════════════════════════════════════════════════════════
+     Google / GitHub Social OAuth Flow với PKCE
+     ══════════════════════════════════════════════════════════════ */
+  
+  let socialOAuthData = null; // Store PKCE params
+
+  /* ── Google OAuth ── */
+  $('kiro-google-btn').addEventListener('click', async () => {
+    await startSocialOAuth('google', $('kiro-google-btn'), $('kiro-google-status'));
   });
 
-  /* ── AWS IAM: start local OAuth with custom IDC URL ── */
-  $('kiro-iam-btn').addEventListener('click', async () => {
-    const btn = $('kiro-iam-btn');
-    const st  = $('kiro-iam-status');
-    const idc = ($('kiro-idc-url').value || '').trim();
-    const reg = ($('kiro-iam-region').value || 'us-east-1').trim();
-    
-    st.textContent = '';
-    st.style.color = '';
-    $('kiro-idc-url').classList.remove('is-invalid');
-    
-    if (!idc) {
-      st.style.color='#dc2626';
-      st.textContent='Vui lòng nhập IDC Start URL.';
-      $('kiro-idc-url').classList.add('is-invalid');
-      $('kiro-idc-url').focus();
-      return;
-    }
-    
-    if (!idc.startsWith('https://')) {
-      st.style.color='#dc2626';
-      st.textContent='IDC Start URL phải bắt đầu với https://';
-      $('kiro-idc-url').classList.add('is-invalid');
-      $('kiro-idc-url').focus();
-      return;
-    }
-    
-    btn.disabled = true;
-    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>';
-    try {
-      const r = await fetch('/api/v1/admin-api/kiro/iam-start-oauth', {
-        method:'POST', headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({idc_url: idc, region: reg})
-      });
-      const d = await r.json();
-      if (d.success && d.auth_url) {
-        st.style.color = '#16a34a';
-        st.innerHTML = '<i class="fa-solid fa-circle-check me-1"></i>Local OAuth server started on port ' + d.port + '. Opening browser...';
-        setTimeout(() => window.open(d.auth_url, '_blank'), 500);
-        setTimeout(() => {
-          st.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>Waiting for IAM authentication...';
-          pollOAuthResult(btn, st, d.state);
-        }, 1000);
-      } else {
-        showErr(st, btn, 'Continue', d.message || 'Failed to start OAuth server');
-      }
-    } catch (e) { showErr(st, btn, 'Continue', e.message); }
+  /* ── GitHub OAuth ── */
+  $('kiro-github-btn').addEventListener('click', async () => {
+    await startSocialOAuth('github', $('kiro-github-btn'), $('kiro-github-status'));
   });
 
-  /* ── Poll OAuth result from backend ── */
-  async function pollOAuthResult(btn, st, state, attempt = 0) {
-    if (attempt > 60) { // 60s timeout
-      showErr(st, btn, 'Continue', 'OAuth timeout. Please try again.');
-      return;
-    }
+  async function startSocialOAuth(provider, btn, statusEl) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i> Loading...';
+    statusEl.textContent = '';
+    statusEl.style.color = '';
+
     try {
-      const r = await fetch('/api/v1/admin-api/kiro/oauth-poll?state=' + state);
-      const d = await r.json();
-      if (d.status === 'pending') {
-        setTimeout(() => pollOAuthResult(btn, st, state, attempt + 1), 1000);
-      } else if (d.status === 'success') {
-        st.style.color = '#16a34a';
-        st.innerHTML = '<i class="fa-solid fa-circle-check me-1"></i>' + d.message;
-        setTimeout(() => { dlg.close(); window.location.reload(); }, 1500);
-      } else {
-        showErr(st, btn, 'Continue', d.message || 'OAuth failed');
+      // Step 1: Get OAuth URL with PKCE from backend
+      const r = await fetch(`/api/v1/admin-api/kiro/social-authorize?provider=${provider}`);
+      if (!r.ok) {
+        const err = await r.json();
+        throw new Error(err.detail || 'Failed to initialize OAuth');
       }
+      const data = await r.json();
+      socialOAuthData = data; // Store for later exchange
+
+      // Step 2: Open OAuth popup
+      const popup = window.open(
+        data.authUrl,
+        'KiroOAuth',
+        'width=600,height=700,scrollbars=yes'
+      );
+
+      if (!popup) {
+        throw new Error('Popup blocked. Please allow popups for this site.');
+      }
+
+      statusEl.style.color = '#3b82f6';
+      statusEl.innerHTML = '<i class="fa-solid fa-circle-info me-1"></i>Waiting for authentication in popup window...';
+
+      // Step 3: Listen for OAuth callback message
+      const messageHandler = async (event) => {
+        // Security: check origin if needed
+        if (event.origin !== window.location.origin) return;
+        
+        if (event.data && event.data.type === 'kiro-oauth-callback') {
+          window.removeEventListener('message', messageHandler);
+          
+          if (event.data.error) {
+            showErr(statusEl, btn, `Sign in with ${provider === 'google' ? 'Google' : 'GitHub'}`, event.data.error);
+            return;
+          }
+
+          if (event.data.code) {
+            // Step 4: Exchange code for tokens
+            await exchangeSocialCode(event.data.code, provider, btn, statusEl);
+          }
+        }
+      };
+
+      window.addEventListener('message', messageHandler);
+
+      // Cleanup if popup closed without completing
+      const checkPopup = setInterval(() => {
+        if (popup.closed) {
+          clearInterval(checkPopup);
+          window.removeEventListener('message', messageHandler);
+          if (btn.disabled) {
+            showErr(statusEl, btn, `Sign in with ${provider === 'google' ? 'Google' : 'GitHub'}`, 'Authentication window closed');
+          }
+        }
+      }, 500);
+
     } catch (e) {
-      setTimeout(() => pollOAuthResult(btn, st, state, attempt + 1), 1000);
+      showErr(statusEl, btn, `Sign in with ${provider === 'google' ? 'Google' : 'GitHub'}`, e.message);
     }
   }
+
+  async function exchangeSocialCode(code, provider, btn, statusEl) {
+    statusEl.style.color = '#3b82f6';
+    statusEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>Exchanging code for Kiro tokens...';
+
+    try {
+      const r = await fetch('/api/v1/admin-api/kiro/social-exchange', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          code: code,
+          codeVerifier: socialOAuthData.codeVerifier,
+          provider: provider
+        })
+      });
+
+      const result = await r.json();
+
+      if (result.success) {
+        statusEl.style.color = '#16a34a';
+        statusEl.innerHTML = '<i class="fa-solid fa-circle-check me-1"></i>' + result.message;
+        setTimeout(() => {
+          dlg.close();
+          window.location.reload();
+        }, 1500);
+      } else {
+        throw new Error(result.message || result.detail || 'Failed to exchange code');
+      }
+    } catch (e) {
+      showErr(statusEl, btn, `Sign in with ${provider === 'google' ? 'Google' : 'GitHub'}`, e.message);
+    }
+  }
+
+  /* ══════════════════════════════════════════════════════════════
+     Other Auth Methods (API Key, Import Token, Import JSON)
+     ══════════════════════════════════════════════════════════════ */
 
   /* ── API Key submit ── */
   $('kiro-apikey-btn').addEventListener('click', async () => {
