@@ -7,35 +7,49 @@ Kiro authentication dialog với **5 methods** giống 9router, sẵn sàng demo
 
 ### 1. Frontend Dialog (`provider_management_panel.html`)
 
-**5 Authentication Methods:**
+**Working Methods (3/5) - Production Ready:**
 
-1. **Google Account** 🔵
-   - Social login qua Google OAuth
-   - PKCE flow (code_challenge + code_verifier)
-   - Popup window authentication
-   - PostMessage callback to parent
-
-2. **GitHub Account** ⚫
-   - Social login qua GitHub OAuth
-   - PKCE flow
-   - Popup window authentication
-   - PostMessage callback
-
-3. **Import Token** 🟢
+1. **Import Token** 🟢 ✅ RECOMMENDED
    - Auto-detect AWS SSO refresh token từ local Kiro IDE cache
    - Manual paste refresh token
    - Token validation
    - Support Windows/Mac/Linux paths
+   - **Status: FULLY WORKING**
 
-4. **API Key** 🟠
+2. **API Key** 🟠 ✅
    - Direct CodeWhisperer API key input
    - Bearer token authentication
    - Instant validation
+   - **Status: FULLY WORKING**
 
-5. **Import CLIProxyAPI JSON** 🟣
+3. **Import CLIProxyAPI JSON** 🟣 ✅
    - Paste complete Kiro auth JSON
    - External IDP method support
    - Microsoft login token endpoint
+   - **Status: FULLY WORKING**
+
+**OAuth Methods (2/5) - Requires Proxy Server:**
+
+4. **Google Account** 🔵 ⚠️ PROXY NEEDED
+   - Social login qua Google OAuth
+   - PKCE flow (code_challenge + code_verifier)
+   - Popup window authentication
+   - PostMessage callback to parent
+   - **Status: UI READY, needs OAuth proxy endpoint**
+
+5. **GitHub Account** ⚫ ⚠️ PROXY NEEDED
+   - Social login qua GitHub OAuth
+   - PKCE flow
+   - Popup window authentication
+   - PostMessage callback
+   - **Status: UI READY, needs OAuth proxy endpoint**
+
+### UI Organization:
+- **Top section:** 3 working methods with green "RECOMMENDED" badge
+- **Divider:** "OAuth Methods (Requires Proxy Server)"
+- **Bottom section:** 2 OAuth methods grayed out with "PROXY NEEDED" badges
+- **Warning box:** Yellow info box explaining OAuth limitation
+- **Click behavior:** Disabled OAuth cards show alert explaining the limitation
 
 ### 2. Backend Endpoints (`admin_helpers.py`)
 
