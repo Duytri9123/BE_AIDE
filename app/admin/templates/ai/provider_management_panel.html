@@ -366,20 +366,15 @@
   {# ── STEP 1: Chọn auth method (5 methods như 9router) ── #}
   <div id="kiro-s1" class="provider-manager-content provider-key-form">
     <p class="connection-help mb-0">Choose your authentication method:</p>
-    <div class="d-grid gap-2">
-      <button class="kiro-mcard" data-m="google">
-        <i class="fa-brands fa-google kiro-micon" style="color:#4285F4;"></i>
-        <span class="kiro-mtext"><strong>Google Account</strong><span>Sign in with Google to connect Kiro (recommended).</span></span>
-        <i class="fa-solid fa-chevron-right text-muted small"></i>
-      </button>
-      <button class="kiro-mcard" data-m="github">
-        <i class="fa-brands fa-github kiro-micon" style="color:#181717;"></i>
-        <span class="kiro-mtext"><strong>GitHub Account</strong><span>Sign in with GitHub to connect Kiro.</span></span>
-        <i class="fa-solid fa-chevron-right text-muted small"></i>
-      </button>
-      <button class="kiro-mcard" data-m="import_token">
+    
+    {# Working methods - recommended #}
+    <div class="d-grid gap-2 mb-3">
+      <button class="kiro-mcard kiro-mcard-recommended" data-m="import_token">
         <i class="fa-solid fa-file-import kiro-micon" style="color:#059669;"></i>
-        <span class="kiro-mtext"><strong>Import Token</strong><span>Auto-detect or paste AWS SSO refresh token from Kiro IDE.</span></span>
+        <span class="kiro-mtext">
+          <strong>Import Token <span class="badge bg-success" style="font-size:10px;font-weight:600;">RECOMMENDED</span></strong>
+          <span>Auto-detect or paste AWS SSO refresh token from Kiro IDE.</span>
+        </span>
         <i class="fa-solid fa-chevron-right text-muted small"></i>
       </button>
       <button class="kiro-mcard" data-m="api_key">
@@ -392,6 +387,37 @@
         <span class="kiro-mtext"><strong>Import CLIProxyAPI JSON</strong><span>Paste external_idp auth JSON for advanced use.</span></span>
         <i class="fa-solid fa-chevron-right text-muted small"></i>
       </button>
+    </div>
+    
+    {# OAuth methods - coming soon / needs proxy #}
+    <div class="kiro-divider">
+      <span>OAuth Methods (Requires Proxy Server)</span>
+    </div>
+    <div class="d-grid gap-2">
+      <button class="kiro-mcard kiro-mcard-disabled" data-m="google" title="Requires OAuth proxy server setup">
+        <i class="fa-brands fa-google kiro-micon" style="color:#94a3b8;"></i>
+        <span class="kiro-mtext">
+          <strong style="color:#94a3b8;">Google Account <span class="badge bg-secondary" style="font-size:10px;">PROXY NEEDED</span></strong>
+          <span>Sign in with Google via OAuth proxy (not configured yet).</span>
+        </span>
+        <i class="fa-solid fa-lock text-muted small"></i>
+      </button>
+      <button class="kiro-mcard kiro-mcard-disabled" data-m="github" title="Requires OAuth proxy server setup">
+        <i class="fa-brands fa-github kiro-micon" style="color:#94a3b8;"></i>
+        <span class="kiro-mtext">
+          <strong style="color:#94a3b8;">GitHub Account <span class="badge bg-secondary" style="font-size:10px;">PROXY NEEDED</span></strong>
+          <span>Sign in with GitHub via OAuth proxy (not configured yet).</span>
+        </span>
+        <i class="fa-solid fa-lock text-muted small"></i>
+      </button>
+    </div>
+    
+    <div class="kiro-info-box mt-3" style="background:#fef3c7;border-color:#fde047;color:#92400e;">
+      <i class="fa-solid fa-triangle-exclamation kiro-info-icon"></i>
+      <span>
+        <strong>OAuth Methods Status:</strong> Google/GitHub login requires a secure OAuth proxy server.
+        Use "Import Token" method instead - it's the most reliable way to connect Kiro.
+      </span>
     </div>
   </div>
 
@@ -535,6 +561,55 @@
   transform: translateY(0);
 }
 
+/* Recommended badge */
+.kiro-mcard-recommended {
+  border-color: #10b981;
+  background: #f0fdf4;
+}
+
+.kiro-mcard-recommended:hover {
+  border-color: #059669;
+  background: #dcfce7;
+}
+
+/* Disabled state for OAuth methods */
+.kiro-mcard-disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+  background: #f8fafc;
+}
+
+.kiro-mcard-disabled:hover {
+  border-color: #e2e8f0;
+  background: #f8fafc;
+  transform: none;
+  box-shadow: none;
+}
+
+/* Divider */
+.kiro-divider {
+  display: flex;
+  align-items: center;
+  margin: 16px 0 12px 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.kiro-divider::before,
+.kiro-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: #e2e8f0;
+}
+
+.kiro-divider span {
+  padding: 0 12px;
+}
+
 .kiro-micon {
   flex-shrink: 0;
   width: 24px;
@@ -558,6 +633,9 @@
   font-size: 14px;
   font-weight: 600;
   color: #1e293b;
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .kiro-mtext span {
@@ -672,6 +750,14 @@
   /* ── Method cards → go to step 2 ── */
   document.querySelectorAll('.kiro-mcard').forEach(card => {
     card.addEventListener('click', () => {
+      // Check if card is disabled (OAuth methods)
+      if (card.classList.contains('kiro-mcard-disabled')) {
+        const method = card.dataset.m;
+        const providerName = method === 'google' ? 'Google' : 'GitHub';
+        alert(`${providerName} OAuth is not available yet.\n\nThis method requires a secure OAuth proxy server to be set up.\n\nPlease use "Import Token" method instead - it's the most reliable way to connect Kiro.`);
+        return;
+      }
+      
       const m = card.dataset.m;
       showPanel('kiro-s-' + m);
 
