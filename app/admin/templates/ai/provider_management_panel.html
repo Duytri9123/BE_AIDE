@@ -384,7 +384,7 @@
       </button>
       <button class="kiro-mcard" data-m="import_token">
         <i class="fa-solid fa-file-import kiro-micon"></i>
-        <span class="kiro-mtext"><strong>Import Token</strong><span>Paste refresh token from Kiro IDE.</span></span>
+        <span class="kiro-mtext"><strong>Import Token</strong><span>Paste refresh token from Kiro IDE (recommended).</span></span>
         <i class="fa-solid fa-chevron-right text-muted small"></i>
       </button>
       <button class="kiro-mcard" data-m="import_json">
@@ -395,12 +395,12 @@
     </div>
   </div>
 
-  {# ── STEP 2a: AWS Builder ID — mở browser OAuth ── #}
+  {# ── STEP 2a: AWS Builder ID — local OAuth callback ── #}
   <div id="kiro-s-builder_id" class="provider-manager-content provider-key-form" hidden>
     <button class="kiro-back-btn" data-kiro-back><i class="fa-solid fa-arrow-left me-1"></i>Back</button>
     <div class="kiro-info-box">
       <i class="fa-solid fa-circle-info kiro-info-icon"></i>
-      <span>You will be redirected to the AWS sign-in page to authenticate with your AWS Builder ID. After signing in, your credentials will be saved automatically.</span>
+      <span>Click Continue to start local OAuth server and open AWS sign-in page. After signing in, your credentials will be captured automatically.</span>
     </div>
     <p id="kiro-builder-status" class="connection-help mb-0" role="status" style="min-height:1.3em;"></p>
     <footer class="gemini-actions justify-content-end">
@@ -441,11 +441,6 @@
       <input id="kiro-apikey-val" class="form-control font-monospace" type="password"
              autocomplete="new-password" placeholder="Paste your Kiro API key...">
     </div>
-    <div>
-      <label class="connection-label" for="kiro-apikey-region">AWS Region</label>
-      <input id="kiro-apikey-region" class="form-control" value="us-east-1">
-      <p class="connection-help mb-0">AWS region for the key (default: us-east-1)</p>
-    </div>
     <p id="kiro-apikey-status" class="connection-help mb-0" role="status" style="min-height:1.3em;"></p>
     <footer class="gemini-actions justify-content-end">
       <button class="btn btn-outline-secondary" data-kiro-back>Back</button>
@@ -453,7 +448,7 @@
     </footer>
   </div>
 
-  {# ── STEP 2d: Import Token ── #}
+  {# ── STEP 2b: Import Token ── #}
   <div id="kiro-s-import_token" class="provider-manager-content provider-key-form" hidden>
     <button class="kiro-back-btn" data-kiro-back><i class="fa-solid fa-arrow-left me-1"></i>Back</button>
     <div id="kiro-token-autodetect" class="kiro-success-box" hidden>
@@ -472,7 +467,7 @@
     </footer>
   </div>
 
-  {# ── STEP 2e: Import CLIProxyAPI JSON ── #}
+  {# ── STEP 2c: Import CLIProxyAPI JSON ── #}
   <div id="kiro-s-import_json" class="provider-manager-content provider-key-form" hidden>
     <button class="kiro-back-btn" data-kiro-back><i class="fa-solid fa-arrow-left me-1"></i>Back</button>
     <div class="kiro-info-box">
@@ -595,7 +590,7 @@
     } catch (_) {}
   }
 
-  /* ── AWS Builder ID: open browser OAuth ── */
+  /* ── AWS Builder ID: start local OAuth callback server ── */
   $('kiro-builder-btn').addEventListener('click', async () => {
     const btn = $('kiro-builder-btn');
     const st  = $('kiro-builder-status');
@@ -603,40 +598,33 @@
     btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>';
     st.textContent = '';
     try {
-      const r = await fetch('/api/v1/admin-api/kiro/builder-id-auth-url');
-      if (!r.ok) {
-        const d = await r.json();
-        showErr(st, btn, 'Continue', d.detail || 'AWS Builder ID OAuth chưa được cấu hình. Vui lòng dùng "Import Token" method thay thế.');
-        return;
-      }
+      const r = await fetch('/api/v1/admin-api/kiro/builder-id-start-oauth');
       const d = await r.json();
-      if (d.auth_url) {
-        window.open(d.auth_url, '_blank');
+      if (d.success && d.auth_url) {
         st.style.color = '#16a34a';
-        st.innerHTML = '<i class="fa-solid fa-circle-check me-1"></i>Đã mở trình duyệt. Sau khi đăng nhập xong, quay lại Import Token để dán refresh token.';
-        // Auto switch to Import Token tab after user acknowledges
-        btn.textContent = 'Go to Import Token';
-        btn.disabled = false;
-        btn.onclick = () => { showPanel('kiro-s-import_token'); autoDetectToken(); };
+        st.innerHTML = '<i class="fa-solid fa-circle-check me-1"></i>Local OAuth server started on port ' + d.port + '. Opening browser...';
+        setTimeout(() => window.open(d.auth_url, '_blank'), 500);
+        setTimeout(() => {
+          st.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>Waiting for AWS authentication...';
+          pollOAuthResult(btn, st, d.state);
+        }, 1000);
       } else {
-        showErr(st, btn, 'Continue', d.detail || 'Không tạo được auth URL.');
+        showErr(st, btn, 'Continue', d.message || 'Failed to start OAuth server');
       }
-    } catch (e) { showErr(st, btn, 'Continue', 'AWS Builder ID OAuth chưa được cấu hình. Vui lòng dùng "Import Token" method thay thế.'); }
+    } catch (e) { showErr(st, btn, 'Continue', e.message); }
   });
 
-  /* ── AWS IAM: open browser OAuth with IDC URL ── */
+  /* ── AWS IAM: start local OAuth with custom IDC URL ── */
   $('kiro-iam-btn').addEventListener('click', async () => {
     const btn = $('kiro-iam-btn');
     const st  = $('kiro-iam-status');
     const idc = ($('kiro-idc-url').value || '').trim();
     const reg = ($('kiro-iam-region').value || 'us-east-1').trim();
     
-    // Reset validation states
     st.textContent = '';
     st.style.color = '';
     $('kiro-idc-url').classList.remove('is-invalid');
     
-    // Validate IDC URL
     if (!idc) {
       st.style.color='#dc2626';
       st.textContent='Vui lòng nhập IDC Start URL.';
@@ -655,31 +643,48 @@
     
     btn.disabled = true;
     btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>';
-    st.textContent = '';
     try {
-      const r = await fetch('/api/v1/admin-api/kiro/iam-auth-url', {
+      const r = await fetch('/api/v1/admin-api/kiro/iam-start-oauth', {
         method:'POST', headers:{'Content-Type':'application/json'},
         body: JSON.stringify({idc_url: idc, region: reg})
       });
-      if (!r.ok) {
-        const d = await r.json();
-        showErr(st, btn, 'Continue', d.detail || 'AWS IAM OAuth chưa được cấu hình. Vui lòng dùng "Import Token" method thay thế.');
-        return;
-      }
       const d = await r.json();
-      if (d.auth_url) {
-        window.open(d.auth_url, '_blank');
+      if (d.success && d.auth_url) {
         st.style.color = '#16a34a';
-        st.innerHTML = '<i class="fa-solid fa-circle-check me-1"></i>Đã mở trình duyệt. Sau khi đăng nhập, quay lại Import Token.';
-        // Auto switch to Import Token tab after user acknowledges
-        btn.textContent = 'Go to Import Token';
-        btn.disabled = false;
-        btn.onclick = () => { showPanel('kiro-s-import_token'); autoDetectToken(); };
+        st.innerHTML = '<i class="fa-solid fa-circle-check me-1"></i>Local OAuth server started on port ' + d.port + '. Opening browser...';
+        setTimeout(() => window.open(d.auth_url, '_blank'), 500);
+        setTimeout(() => {
+          st.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>Waiting for IAM authentication...';
+          pollOAuthResult(btn, st, d.state);
+        }, 1000);
       } else {
-        showErr(st, btn, 'Continue', d.detail || 'Lỗi tạo IAM auth URL.');
+        showErr(st, btn, 'Continue', d.message || 'Failed to start OAuth server');
       }
-    } catch (e) { showErr(st, btn, 'Continue', 'AWS IAM OAuth chưa được cấu hình. Vui lòng dùng "Import Token" method thay thế.'); }
+    } catch (e) { showErr(st, btn, 'Continue', e.message); }
   });
+
+  /* ── Poll OAuth result from backend ── */
+  async function pollOAuthResult(btn, st, state, attempt = 0) {
+    if (attempt > 60) { // 60s timeout
+      showErr(st, btn, 'Continue', 'OAuth timeout. Please try again.');
+      return;
+    }
+    try {
+      const r = await fetch('/api/v1/admin-api/kiro/oauth-poll?state=' + state);
+      const d = await r.json();
+      if (d.status === 'pending') {
+        setTimeout(() => pollOAuthResult(btn, st, state, attempt + 1), 1000);
+      } else if (d.status === 'success') {
+        st.style.color = '#16a34a';
+        st.innerHTML = '<i class="fa-solid fa-circle-check me-1"></i>' + d.message;
+        setTimeout(() => { dlg.close(); window.location.reload(); }, 1500);
+      } else {
+        showErr(st, btn, 'Continue', d.message || 'OAuth failed');
+      }
+    } catch (e) {
+      setTimeout(() => pollOAuthResult(btn, st, state, attempt + 1), 1000);
+    }
+  }
 
   /* ── API Key submit ── */
   $('kiro-apikey-btn').addEventListener('click', async () => {

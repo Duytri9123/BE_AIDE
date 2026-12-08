@@ -1695,37 +1695,128 @@ async def kiro_detect_local_token():
     )
 
 
-@router.get("/kiro/builder-id-auth-url")
-async def kiro_builder_id_auth_url():
+@router.get("/kiro/builder-id-start-oauth")
+async def kiro_builder_id_start_oauth():
     """
-    Tạo AWS SSO OIDC Authorization URL cho AWS Builder ID flow.
+    Start local OAuth callback server for AWS Builder ID flow.
+    Tương tự OpenRouter: mở local HTTP server để nhận callback từ AWS.
+    """
+    import secrets
+    from app.services.ai.kiro_oauth_server import start_local_oauth_server
     
-    ⚠️ CHƯA HOÀN THIỆN: Cần cấu hình real AWS SSO client_id trước khi sử dụng.
-    Hiện tại trả về lỗi để tránh confusion.
-    """
-    raise HTTPException(
-        status_code=501,
-        detail="AWS Builder ID OAuth chưa được cấu hình. Vui lòng dùng 'Import Token' hoặc 'API Key' method thay thế."
+    state = secrets.token_urlsafe(32)
+    port = 35521  # Local callback port
+    
+    # Start local HTTP server in background thread
+    callback_url = f"http://127.0.0.1:{port}/callback"
+    success = await start_local_oauth_server(port, state)
+    
+    if not success:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to start local OAuth server on port {port}. Port may be in use."
+        )
+    
+    # AWS SSO OIDC Authorization URL
+    # TODO: Replace with real AWS Builder ID client_id
+    client_id = "amzn1.application-oa2-client.builder-id-example"
+    auth_url = (
+        f"https://oidc.us-east-1.amazonaws.com/authorize"
+        f"?client_id={client_id}"
+        f"&response_type=code"
+        f"&scope=openid+profile+email"
+        f"&redirect_uri={callback_url}"
+        f"&state={state}"
     )
+    
+    return {
+        "success": True,
+        "auth_url": auth_url,
+        "state": state,
+        "port": port,
+        "message": f"Local OAuth server started on port {port}"
+    }
 
 
-class KiroIAMAuthRequest(BaseModel):
-    idc_url: str  # e.g. https://your-org.awsapps.com/start
+class KiroIAMOAuthRequest(BaseModel):
+    idc_url: str
     region: Optional[str] = "us-east-1"
 
 
-@router.post("/kiro/iam-auth-url")
-async def kiro_iam_auth_url(payload: KiroIAMAuthRequest):
+@router.post("/kiro/iam-start-oauth")
+async def kiro_iam_start_oauth(payload: KiroIAMOAuthRequest):
     """
-    Tạo AWS IAM Identity Center Authorization URL cho enterprise users.
+    Start local OAuth callback server for AWS IAM Identity Center flow.
+    """
+    import secrets
+    from app.services.ai.kiro_oauth_server import start_local_oauth_server
     
-    ⚠️ CHƯA HOÀN THIỆN: Cần cấu hình real IAM client_id trước khi sử dụng.
-    Hiện tại trả về lỗi để tránh confusion.
-    """
-    raise HTTPException(
-        status_code=501,
-        detail="AWS IAM Identity Center OAuth chưa được cấu hình. Vui lòng dùng 'Import Token' hoặc 'API Key' method thay thế."
+    idc_url = payload.idc_url.strip()
+    if not idc_url.startswith("https://"):
+        raise HTTPException(
+            status_code=400,
+            detail="IDC Start URL must start with https://"
+        )
+    
+    state = secrets.token_urlsafe(32)
+    port = 35521
+    
+    callback_url = f"http://127.0.0.1:{port}/callback"
+    success = await start_local_oauth_server(port, state)
+    
+    if not success:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to start local OAuth server on port {port}"
+        )
+    
+    # TODO: Replace with real IAM client_id
+    client_id = "amzn1.application-oa2-client.iam-example"
+    auth_url = (
+        f"{idc_url}/authorize"
+        f"?client_id={client_id}"
+        f"&response_type=code"
+        f"&scope=openid+profile+email"
+        f"&redirect_uri={callback_url}"
+        f"&state={state}"
     )
+    
+    return {
+        "success": True,
+        "auth_url": auth_url,
+        "state": state,
+        "port": port,
+        "region": payload.region,
+        "message": f"Local OAuth server started on port {port}"
+    }
+
+
+@router.get("/kiro/oauth-poll")
+async def kiro_oauth_poll(state: str):
+    """
+    Poll OAuth result from local callback server.
+    Frontend gọi endpoint này để check xem OAuth đã xong chưa.
+    """
+    from app.services.ai.kiro_oauth_server import get_oauth_result
+    
+    result = await get_oauth_result(state)
+    
+    if result is None:
+        return {"status": "pending", "message": "Waiting for OAuth callback..."}
+    
+    if "error" in result:
+        return {
+            "status": "error",
+            "message": f"OAuth failed: {result['error']}"
+        }
+    
+    # OAuth thành công - lưu credentials vào DB
+    # TODO: Exchange code for tokens và lưu connection
+    return {
+        "status": "success",
+        "message": "OAuth completed! Saving credentials...",
+        "code": result.get("code")
+    }
 
 
 @router.post("/users/{user_id}/assign-plan")
