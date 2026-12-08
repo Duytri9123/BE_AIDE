@@ -1695,128 +1695,182 @@ async def kiro_detect_local_token():
     )
 
 
-@router.get("/kiro/builder-id-start-oauth")
-async def kiro_builder_id_start_oauth():
+@router.get("/kiro/social-authorize")
+async def kiro_social_authorize(provider: str):
     """
-    Start local OAuth callback server for AWS Builder ID flow.
-    Tương tự OpenRouter: mở local HTTP server để nhận callback từ AWS.
+    Start social login flow (Google/GitHub) for Kiro - giống 9router.
+    Returns OAuth authorization URL with PKCE.
     """
     import secrets
-    from app.services.ai.kiro_oauth_server import start_local_oauth_server
+    import hashlib
+    import base64
     
+    if provider not in ["google", "github"]:
+        raise HTTPException(status_code=400, detail="Invalid provider. Use 'google' or 'github'")
+    
+    # Generate PKCE params
+    code_verifier = base64.urlsafe_b64encode(secrets.token_bytes(32)).decode('utf-8').rstrip('=')
+    code_challenge = base64.urlsafe_b64encode(
+        hashlib.sha256(code_verifier.encode('utf-8')).digest()
+    ).decode('utf-8').rstrip('=')
     state = secrets.token_urlsafe(32)
-    port = 35521  # Local callback port
     
-    # Start local HTTP server in background thread
-    callback_url = f"http://127.0.0.1:{port}/callback"
-    success = await start_local_oauth_server(port, state)
-    
-    if not success:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Failed to start local OAuth server on port {port}. Port may be in use."
+    # Kiro Social Login URLs (sử dụng Kiro's OAuth proxy)
+    # TODO: Replace with real Kiro social OAuth endpoints
+    if provider == "google":
+        # Kiro Google OAuth endpoint
+        auth_url = (
+            f"https://proxy.kiro.ai/oauth/google/authorize"
+            f"?code_challenge={code_challenge}"
+            f"&code_challenge_method=S256"
+            f"&state={state}"
+            f"&redirect_uri=http://localhost:8000/api/v1/admin-api/kiro/social-callback"
+        )
+    else:  # github
+        auth_url = (
+            f"https://proxy.kiro.ai/oauth/github/authorize"
+            f"?code_challenge={code_challenge}"
+            f"&code_challenge_method=S256"
+            f"&state={state}"
+            f"&redirect_uri=http://localhost:8000/api/v1/admin-api/kiro/social-callback"
         )
     
-    # AWS SSO OIDC Authorization URL
-    # TODO: Replace with real AWS Builder ID client_id
-    client_id = "amzn1.application-oa2-client.builder-id-example"
-    auth_url = (
-        f"https://oidc.us-east-1.amazonaws.com/authorize"
-        f"?client_id={client_id}"
-        f"&response_type=code"
-        f"&scope=openid+profile+email"
-        f"&redirect_uri={callback_url}"
-        f"&state={state}"
-    )
-    
     return {
-        "success": True,
-        "auth_url": auth_url,
+        "authUrl": auth_url,
         "state": state,
-        "port": port,
-        "message": f"Local OAuth server started on port {port}"
+        "codeVerifier": code_verifier,
+        "codeChallenge": code_challenge,
+        "provider": provider
     }
 
 
-class KiroIAMOAuthRequest(BaseModel):
-    idc_url: str
-    region: Optional[str] = "us-east-1"
+class KiroSocialExchangeRequest(BaseModel):
+    code: str
+    codeVerifier: str
+    provider: str
 
 
-@router.post("/kiro/iam-start-oauth")
-async def kiro_iam_start_oauth(payload: KiroIAMOAuthRequest):
+@router.post("/kiro/social-exchange")
+async def kiro_social_exchange(
+    payload: KiroSocialExchangeRequest,
+    db: AsyncSession = Depends(get_db)
+):
     """
-    Start local OAuth callback server for AWS IAM Identity Center flow.
+    Exchange social OAuth code for Kiro tokens - giống 9router.
     """
-    import secrets
-    from app.services.ai.kiro_oauth_server import start_local_oauth_server
+    import httpx
+    import jwt
+    from datetime import datetime, timezone
     
-    idc_url = payload.idc_url.strip()
-    if not idc_url.startswith("https://"):
-        raise HTTPException(
-            status_code=400,
-            detail="IDC Start URL must start with https://"
+    try:
+        # Exchange code with Kiro OAuth proxy
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            response = await client.post(
+                f"https://proxy.kiro.ai/oauth/{payload.provider}/token",
+                json={
+                    "code": payload.code,
+                    "code_verifier": payload.codeVerifier,
+                    "redirect_uri": "http://localhost:8000/api/v1/admin-api/kiro/social-callback"
+                }
+            )
+            response.raise_for_status()
+            token_data = response.json()
+        
+        # Extract email from access token JWT
+        try:
+            decoded = jwt.decode(token_data["accessToken"], options={"verify_signature": False})
+            email = decoded.get("email")
+        except:
+            email = None
+        
+        # Create AI connection
+        new_conn = AiConnection(
+            provider="kiro",
+            name=f"Kiro via {payload.provider.capitalize()} ({email or 'user'})",
+            api_key=token_data["accessToken"][:1000],
+            priority=1,
+            auth_type="oauth",
+            is_active=True,
+            status="active",
+            quotas={
+                "kiro_refresh_token": token_data.get("refreshToken", ""),
+                "kiro_profile_arn": token_data.get("profileArn", ""),
+                "kiro_expires_at": datetime.now(timezone.utc).isoformat(),
+                "auth_method": payload.provider
+            }
         )
-    
-    state = secrets.token_urlsafe(32)
-    port = 35521
-    
-    callback_url = f"http://127.0.0.1:{port}/callback"
-    success = await start_local_oauth_server(port, state)
-    
-    if not success:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Failed to start local OAuth server on port {port}"
-        )
-    
-    # TODO: Replace with real IAM client_id
-    client_id = "amzn1.application-oa2-client.iam-example"
-    auth_url = (
-        f"{idc_url}/authorize"
-        f"?client_id={client_id}"
-        f"&response_type=code"
-        f"&scope=openid+profile+email"
-        f"&redirect_uri={callback_url}"
-        f"&state={state}"
-    )
-    
-    return {
-        "success": True,
-        "auth_url": auth_url,
-        "state": state,
-        "port": port,
-        "region": payload.region,
-        "message": f"Local OAuth server started on port {port}"
-    }
-
-
-@router.get("/kiro/oauth-poll")
-async def kiro_oauth_poll(state: str):
-    """
-    Poll OAuth result from local callback server.
-    Frontend gọi endpoint này để check xem OAuth đã xong chưa.
-    """
-    from app.services.ai.kiro_oauth_server import get_oauth_result
-    
-    result = await get_oauth_result(state)
-    
-    if result is None:
-        return {"status": "pending", "message": "Waiting for OAuth callback..."}
-    
-    if "error" in result:
+        db.add(new_conn)
+        await db.commit()
+        
         return {
-            "status": "error",
-            "message": f"OAuth failed: {result['error']}"
+            "success": True,
+            "connection": {
+                "id": new_conn.id,
+                "provider": "kiro",
+                "email": email
+            }
         }
-    
-    # OAuth thành công - lưu credentials vào DB
-    # TODO: Exchange code for tokens và lưu connection
-    return {
-        "status": "success",
-        "message": "OAuth completed! Saving credentials...",
-        "code": result.get("code")
-    }
+        
+    except httpx.HTTPStatusError as e:
+        raise HTTPException(
+            status_code=e.response.status_code,
+            detail=f"Kiro OAuth exchange failed: {e.response.text}"
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/kiro/social-callback")
+async def kiro_social_callback(code: Optional[str] = None, state: Optional[str] = None, error: Optional[str] = None):
+    """
+    OAuth callback endpoint - receives code from Google/GitHub OAuth.
+    Posts message to parent window to continue the flow.
+    """
+    return HTMLResponse(f"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <title>Kiro OAuth Callback</title>
+        <style>
+            body {{
+                font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                height: 100vh;
+                margin: 0;
+                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            }}
+            .container {{
+                background: white;
+                padding: 40px;
+                border-radius: 12px;
+                box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+                text-align: center;
+            }}
+            .icon {{ font-size: 48px; margin-bottom: 16px; }}
+        </style>
+    </head>
+    <body>
+        <div class="container">
+            <div class="icon">{'✅' if code else '❌'}</div>
+            <h2>{'Authentication Successful!' if code else 'Authentication Failed'}</h2>
+            <p>{'Closing window...' if code else error or 'Unknown error'}</p>
+        </div>
+        <script>
+            if (window.opener) {{
+                window.opener.postMessage({{
+                    type: 'kiro_oauth_callback',
+                    code: '{code or ''}',
+                    state: '{state or ''}',
+                    error: '{error or ''}'
+                }}, '*');
+            }}
+            setTimeout(() => window.close(), 1000);
+        </script>
+    </body>
+    </html>
+    """)
 
 
 @router.post("/users/{user_id}/assign-plan")

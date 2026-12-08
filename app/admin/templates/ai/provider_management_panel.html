@@ -367,9 +367,19 @@
   <div id="kiro-s1" class="provider-manager-content provider-key-form">
     <p class="connection-help mb-0">Choose your authentication method:</p>
     <div class="d-grid gap-2">
+      <button class="kiro-mcard" data-m="google">
+        <i class="fa-brands fa-google kiro-micon"></i>
+        <span class="kiro-mtext"><strong>Google Account</strong><span>Sign in with Google to connect Kiro (recommended).</span></span>
+        <i class="fa-solid fa-chevron-right text-muted small"></i>
+      </button>
+      <button class="kiro-mcard" data-m="github">
+        <i class="fa-brands fa-github kiro-micon"></i>
+        <span class="kiro-mtext"><strong>GitHub Account</strong><span>Sign in with GitHub to connect Kiro.</span></span>
+        <i class="fa-solid fa-chevron-right text-muted small"></i>
+      </button>
       <button class="kiro-mcard" data-m="import_token">
         <i class="fa-solid fa-file-import kiro-micon"></i>
-        <span class="kiro-mtext"><strong>Import Token</strong><span>Paste refresh token from Kiro IDE (recommended - works now!).</span></span>
+        <span class="kiro-mtext"><strong>Import Token</strong><span>Paste refresh token from Kiro IDE.</span></span>
         <i class="fa-solid fa-chevron-right text-muted small"></i>
       </button>
       <button class="kiro-mcard" data-m="api_key">
@@ -379,74 +389,45 @@
       </button>
       <button class="kiro-mcard" data-m="import_json">
         <i class="fa-solid fa-code kiro-micon"></i>
-        <span class="kiro-mtext"><strong>Import CLIProxyAPI JSON</strong><span>Paste external_idp auth JSON from CLIProxyAPI.</span></span>
+        <span class="kiro-mtext"><strong>Import CLIProxyAPI JSON</strong><span>Paste external_idp auth JSON.</span></span>
         <i class="fa-solid fa-chevron-right text-muted small"></i>
       </button>
     </div>
-    
-    <details class="mt-3" style="cursor:pointer;">
-      <summary style="color:#64748b;font-size:13px;">
-        <i class="fa-solid fa-lock"></i> AWS OAuth Methods (requires client_id registration)
-      </summary>
-      <div class="mt-2 d-grid gap-2 opacity-50">
-        <div class="kiro-mcard" style="cursor:not-allowed;border-color:#e2e8f0;">
-          <i class="fa-solid fa-shield-halved kiro-micon" style="color:#94a3b8;"></i>
-          <span class="kiro-mtext"><strong style="color:#94a3b8;">AWS Builder ID</strong><span>Requires AWS SSO client_id registration. Contact admin.</span></span>
-          <i class="fa-solid fa-lock text-muted small"></i>
-        </div>
-        <div class="kiro-mcard" style="cursor:not-allowed;border-color:#e2e8f0;">
-          <i class="fa-solid fa-building-columns kiro-micon" style="color:#94a3b8;"></i>
-          <span class="kiro-mtext"><strong style="color:#94a3b8;">AWS IAM Identity Center</strong><span>Requires IAM client_id registration. Contact admin.</span></span>
-          <i class="fa-solid fa-lock text-muted small"></i>
-        </div>
-      </div>
-    </details>
-    
-    <div class="mt-3 p-3 rounded" style="background:#eff6ff;border:1px solid #bfdbfe;">
-      <div class="d-flex gap-2 align-items-start">
-        <i class="fa-solid fa-lightbulb" style="color:#3b82f6;margin-top:2px;"></i>
-        <div style="font-size:12.5px;color:#1e40af;line-height:1.5;">
-          <strong>Recommended:</strong> Use <strong>Import Token</strong> method. If you have Kiro IDE installed, your token will be auto-detected!
-        </div>
-      </div>
-    </div>
   </div>
 
-  {# ── STEP 2a: AWS Builder ID — local OAuth callback ── #}
-  <div id="kiro-s-builder_id" class="provider-manager-content provider-key-form" hidden>
+  {# ── STEP 2a: Google Social Login ── #}
+  <div id="kiro-s-google" class="provider-manager-content provider-key-form" hidden>
     <button class="kiro-back-btn" data-kiro-back><i class="fa-solid fa-arrow-left me-1"></i>Back</button>
     <div class="kiro-info-box">
       <i class="fa-solid fa-circle-info kiro-info-icon"></i>
-      <span>Click Continue to start local OAuth server and open AWS sign-in page. After signing in, your credentials will be captured automatically.</span>
+      <span>You'll be redirected to Google sign-in. After signing in, we'll exchange your credentials for a Kiro token automatically.</span>
     </div>
-    <p id="kiro-builder-status" class="connection-help mb-0" role="status" style="min-height:1.3em;"></p>
+    <p id="kiro-google-status" class="connection-help mb-0" role="status" style="min-height:1.3em;"></p>
     <footer class="gemini-actions justify-content-end">
       <button class="btn btn-outline-secondary" data-kiro-back>Back</button>
-      <button class="btn btn-primary" id="kiro-builder-btn">Continue <i class="fa-solid fa-arrow-up-right-from-square ms-1 small"></i></button>
+      <button class="btn btn-primary" id="kiro-google-btn">
+        <i class="fa-brands fa-google me-1"></i> Sign in with Google
+      </button>
     </footer>
   </div>
 
-  {# ── STEP 2b: AWS IAM Identity Center ── #}
-  <div id="kiro-s-iam" class="provider-manager-content provider-key-form" hidden>
+  {# ── STEP 2b: GitHub Social Login ── #}
+  <div id="kiro-s-github" class="provider-manager-content provider-key-form" hidden>
     <button class="kiro-back-btn" data-kiro-back><i class="fa-solid fa-arrow-left me-1"></i>Back</button>
-    <div>
-      <label class="connection-label" for="kiro-idc-url">IDC Start URL <span style="color:#e53e3e">*</span></label>
-      <input id="kiro-idc-url" class="form-control" placeholder="https://your.org.awsapps.com/start">
-      <p class="connection-help mb-0">Your organization's AWS IAM Identity Center URL</p>
+    <div class="kiro-info-box">
+      <i class="fa-solid fa-circle-info kiro-info-icon"></i>
+      <span>You'll be redirected to GitHub sign-in. After signing in, we'll exchange your credentials for a Kiro token automatically.</span>
     </div>
-    <div>
-      <label class="connection-label" for="kiro-iam-region">AWS Region</label>
-      <input id="kiro-iam-region" class="form-control" value="us-east-1" placeholder="us-east-1">
-      <p class="connection-help mb-0">AWS region for your Identity Center (default: us-east-1)</p>
-    </div>
-    <p id="kiro-iam-status" class="connection-help mb-0" role="status" style="min-height:1.3em;"></p>
+    <p id="kiro-github-status" class="connection-help mb-0" role="status" style="min-height:1.3em;"></p>
     <footer class="gemini-actions justify-content-end">
       <button class="btn btn-outline-secondary" data-kiro-back>Back</button>
-      <button class="btn btn-primary" id="kiro-iam-btn">Continue <i class="fa-solid fa-arrow-up-right-from-square ms-1 small"></i></button>
+      <button class="btn btn-primary" id="kiro-github-btn">
+        <i class="fa-brands fa-github me-1"></i> Sign in with GitHub
+      </button>
     </footer>
   </div>
 
-  {# ── STEP 2c: API Key ── #}
+  {# ── STEP 2c: Import Token ── #}
   <div id="kiro-s-api_key" class="provider-manager-content provider-key-form" hidden>
     <button class="kiro-back-btn" data-kiro-back><i class="fa-solid fa-arrow-left me-1"></i>Back</button>
     <div class="kiro-info-box">
@@ -465,7 +446,7 @@
     </footer>
   </div>
 
-  {# ── STEP 2b: Import Token ── #}
+  {# ── STEP 2c: Import Token ── #}
   <div id="kiro-s-import_token" class="provider-manager-content provider-key-form" hidden>
     <button class="kiro-back-btn" data-kiro-back><i class="fa-solid fa-arrow-left me-1"></i>Back</button>
     <div id="kiro-token-autodetect" class="kiro-success-box" hidden>
@@ -501,7 +482,7 @@
     </footer>
   </div>
 
-  {# ── STEP 2c: Import CLIProxyAPI JSON ── #}
+  {# ── STEP 2e: Import CLIProxyAPI JSON ── #}
   <div id="kiro-s-import_json" class="provider-manager-content provider-key-form" hidden>
     <button class="kiro-back-btn" data-kiro-back><i class="fa-solid fa-arrow-left me-1"></i>Back</button>
     <div class="kiro-info-box">
@@ -571,8 +552,7 @@
   const $ = id => document.getElementById(id);
 
   function showPanel(id) {
-    ['kiro-s1','kiro-s-builder_id','kiro-s-iam','kiro-s-api_key',
-     'kiro-s-import_token','kiro-s-import_json'].forEach(pid => {
+    ['kiro-s1','kiro-s-google','kiro-s-github','kiro-s-import_token','kiro-s-api_key','kiro-s-import_json'].forEach(pid => {
       const el = $(pid);
       if (el) el.hidden = (pid !== id);
     });
