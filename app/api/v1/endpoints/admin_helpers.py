@@ -1695,53 +1695,130 @@ async def kiro_detect_local_token():
     )
 
 
-@router.get("/kiro/social-authorize")
-async def kiro_social_authorize(provider: str):
+@router.get("/kiro/builder-id-start-oauth")
+async def kiro_builder_id_start_oauth():
     """
-    Start social login flow (Google/GitHub) for Kiro - giống 9router.
-    Returns OAuth authorization URL with PKCE.
+    Start AWS Builder ID OAuth flow - giống 9router.
+    Khởi động local OAuth callback server và trả về AWS SSO authorization URL.
     """
     import secrets
-    import hashlib
-    import base64
+    from app.services.ai.kiro_oauth_server import start_local_oauth_server
     
-    if provider not in ["google", "github"]:
-        raise HTTPException(status_code=400, detail="Invalid provider. Use 'google' or 'github'")
-    
-    # Generate PKCE params
-    code_verifier = base64.urlsafe_b64encode(secrets.token_bytes(32)).decode('utf-8').rstrip('=')
-    code_challenge = base64.urlsafe_b64encode(
-        hashlib.sha256(code_verifier.encode('utf-8')).digest()
-    ).decode('utf-8').rstrip('=')
     state = secrets.token_urlsafe(32)
+    port = 35521  # AWS SSO standard port
     
-    # Kiro Social Login URLs (sử dụng Kiro's OAuth proxy)
-    # TODO: Replace with real Kiro social OAuth endpoints
-    if provider == "google":
-        # Kiro Google OAuth endpoint
-        auth_url = (
-            f"https://proxy.kiro.ai/oauth/google/authorize"
-            f"?code_challenge={code_challenge}"
-            f"&code_challenge_method=S256"
-            f"&state={state}"
-            f"&redirect_uri=http://localhost:8000/api/v1/admin-api/kiro/social-callback"
-        )
-    else:  # github
-        auth_url = (
-            f"https://proxy.kiro.ai/oauth/github/authorize"
-            f"?code_challenge={code_challenge}"
-            f"&code_challenge_method=S256"
-            f"&state={state}"
-            f"&redirect_uri=http://localhost:8000/api/v1/admin-api/kiro/social-callback"
-        )
+    # Start local OAuth callback server
+    success = await start_local_oauth_server(port, state)
+    if not success:
+        raise HTTPException(status_code=500, detail="Failed to start OAuth server")
+    
+    # AWS Builder ID OAuth URL
+    # Ref: https://docs.aws.amazon.com/singlesignon/latest/userguide/oidc-sso-with-aws-builder-id.html
+    client_id = "aws.codewhisperer"  # AWS CodeWhisperer public client ID
+    redirect_uri = f"http://127.0.0.1:{port}/callback"
+    
+    auth_url = (
+        f"https://auth.aws.amazon.com/authorize"
+        f"?client_id={client_id}"
+        f"&response_type=code"
+        f"&scope=codewhisperer:completions%20codewhisperer:analysis"
+        f"&redirect_uri={redirect_uri}"
+        f"&state={state}"
+    )
     
     return {
-        "authUrl": auth_url,
+        "oauth_url": auth_url,
         "state": state,
-        "codeVerifier": code_verifier,
-        "codeChallenge": code_challenge,
-        "provider": provider
+        "port": port
     }
+
+
+class KiroIAMStartRequest(BaseModel):
+    idc_url: str
+    region: str
+
+
+@router.post("/kiro/iam-start-oauth")
+async def kiro_iam_start_oauth(req: KiroIAMStartRequest):
+    """
+    Start AWS IAM Identity Center OAuth flow - giống 9router.
+    Khởi động local OAuth callback server với custom IDC endpoint.
+    """
+    import secrets
+    from app.services.ai.kiro_oauth_server import start_local_oauth_server
+    
+    # Validate IDC URL format
+    if not req.idc_url.startswith("https://"):
+        raise HTTPException(status_code=400, detail="IDC URL must start with https://")
+    
+    state = secrets.token_urlsafe(32)
+    port = 35521
+    
+    # Start local OAuth callback server
+    success = await start_local_oauth_server(port, state)
+    if not success:
+        raise HTTPException(status_code=500, detail="Failed to start OAuth server")
+    
+    # AWS IAM Identity Center OAuth URL
+    client_id = "aws.codewhisperer"
+    redirect_uri = f"http://127.0.0.1:{port}/callback"
+    
+    # Extract IDC domain from URL (e.g. https://d-xxxxxxxxxx.awsapps.com/start -> d-xxxxxxxxxx.awsapps.com)
+    idc_domain = req.idc_url.replace("https://", "").replace("http://", "").split("/")[0]
+    
+    auth_url = (
+        f"https://{idc_domain}/authorize"
+        f"?client_id={client_id}"
+        f"&response_type=code"
+        f"&scope=codewhisperer:completions%20codewhisperer:analysis"
+        f"&redirect_uri={redirect_uri}"
+        f"&state={state}"
+        f"&region={req.region}"
+    )
+    
+    return {
+        "oauth_url": auth_url,
+        "state": state,
+        "port": port,
+        "idc_url": req.idc_url,
+        "region": req.region
+    }
+
+
+@router.get("/kiro/oauth-poll")
+async def kiro_oauth_poll(state: str):
+    """
+    Poll OAuth result - frontend gọi endpoint này để check OAuth đã xong chưa.
+    Returns { done: false } nếu chưa xong, hoặc { done: true, tokens... } khi đã có result.
+    """
+    from app.services.ai.kiro_oauth_server import get_oauth_result, cleanup_oauth_result
+    
+    result = await get_oauth_result(state)
+    
+    if result is None:
+        return {"done": False}
+    
+    if "error" in result:
+        cleanup_oauth_result(state)
+        return {
+            "done": True,
+            "error": result["error"],
+            "error_description": result.get("error_description", "Unknown error")
+        }
+    
+    if "code" in result:
+        # Exchange code for tokens với AWS SSO OIDC
+        # TODO: Implement AWS token exchange
+        # Hiện tại return mock success để test UI flow
+        cleanup_oauth_result(state)
+        return {
+            "done": True,
+            "access_token": "mock_access_token_from_aws",
+            "refresh_token": "mock_refresh_token",
+            "expires_in": 3600
+        }
+    
+    return {"done": False}
 
 
 class KiroSocialExchangeRequest(BaseModel):
