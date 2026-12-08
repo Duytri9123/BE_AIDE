@@ -383,6 +383,20 @@ async def _call_anthropic(api_key: str, model: str, prompt: str) -> dict:
         return {"text": text, "latency_ms": elapsed}
 
 
+async def _get_top_provider_model(db: AsyncSession, provider_id: Optional[str]) -> Optional[str]:
+    """Lấy model ưu tiên cao nhất (#1) đang bật của provider từ bảng AiProviderModel."""
+    if not provider_id:
+        return None
+    res = await db.execute(
+        select(AiProviderModel.model_key)
+        .where(AiProviderModel.provider_id == provider_id, AiProviderModel.is_active == True)
+        .order_by(AiProviderModel.sort_order.asc(), AiProviderModel.id.asc())
+        .limit(1)
+    )
+    model_key = res.scalar_one_or_none()
+    return model_key.strip() if isinstance(model_key, str) and model_key.strip() else None
+
+
 @router.post("/test-connection", response_model=TestConnectionResponse)
 async def test_ai_connection(
     req: TestConnectionRequest,
@@ -420,15 +434,7 @@ async def test_ai_connection(
             if conn.selected_model:
                 model = conn.selected_model
             else:
-                # Nếu connection chưa gán model riêng, lấy Model AI ưu tiên cao nhất (#1) từ bảng AiProviderModel
-                m_res = await db.execute(
-                    select(AiProviderModel)
-                    .where(AiProviderModel.provider_id == conn.provider, AiProviderModel.is_active == True)
-                    .order_by(AiProviderModel.sort_order.asc(), AiProviderModel.id.asc())
-                )
-                top_m = m_res.scalars().first()
-                if top_m and top_m.model_key:
-                    model = top_m.model_key
+                model = await _get_top_provider_model(db, conn.provider) or ""
 
     # 2. Lấy thông tin Provider từ DB
     provider = None
@@ -465,44 +471,12 @@ async def test_ai_connection(
             is_format_mismatch = (provider_id == "antigravity" and not model.startswith("ag/")) or (provider_id == "openai" and "gemini" in model.lower()) or (provider_id == "google" and ("claude" in model.lower() or "gpt" in model.lower() or model.startswith("ag/")))
 
             if is_other_prov_model or is_format_mismatch:
-                # Tự động thay bằng model ưu tiên cao nhất (#1) của provider hiện tại
-                m_top = await db.execute(
-                    select(AiProviderModel)
-                    .where(AiProviderModel.provider_id == provider_id, AiProviderModel.is_active == True)
-                    .order_by(AiProviderModel.sort_order.asc(), AiProviderModel.id.asc())
-                )
-                top_model_obj = m_top.scalars().first()
-                if top_model_obj:
-                    model = top_model_obj.model_key
+                top_key = await _get_top_provider_model(db, provider_id)
+                if top_key:
+                    model = top_key
 
-    if not model:
-        fallback_models = {
-            "antigravity": "ag/gemini-4-hydrogen-sonar",
-            "codex": "gpt-6.2-sol",
-            "deepseek": "deepseek-chat",
-            "openai": "gpt-6.2-sol",
-            "anthropic": "claude-sonnet-5-5",
-            "groq": "meta-llama/llama-4-maverick-17b-128e-instruct",
-            "openrouter": "stealth/tinsel-alpha",
-            "nous": "upstage/solar-mini-4-5:free",
-            "nvidia": "nvidia/nemotron-3.5-bolt-e4b",
-            "ollama": "llama3.2",
-            "mistral": "mistral-large-latest",
-            "xai": "grok-4.7",
-        }
-        if provider_id:
-            m_res = await db.execute(
-                select(AiProviderModel)
-                .where(AiProviderModel.provider_id == provider_id, AiProviderModel.is_active == True)
-                .order_by(AiProviderModel.sort_order.asc(), AiProviderModel.id.asc())
-            )
-            top_m = m_res.scalars().first()
-            if top_m and top_m.model_key:
-                model = top_m.model_key
-            else:
-                model = fallback_models.get(provider_id, "" if provider_id == "google" else "default")
-        else:
-            model = "default"
+    if not model and provider_id:
+        model = await _get_top_provider_model(db, provider_id) or ""
 
     # 4. Kiểm tra API Key (tự động lấy từ DB AiConnection nếu có, ưu tiên priority)
     if not api_key and provider_id:
@@ -573,6 +547,28 @@ async def test_ai_connection(
             )
 
     prompt = req.prompt or settings.AI_CONNECTION_TEST_PROMPT
+
+    if not model and api_type != "google_gemini":
+        from app.services.ai.provider_model_discovery import can_discover_provider, discover_provider_models
+
+        if can_discover_provider(provider) or (api_type in {"openai_compatible", "anthropic"} and base_url):
+            try:
+                discovered = await discover_provider_models(
+                    provider or provider_id,
+                    api_key,
+                    api_type=api_type,
+                    base_url=base_url,
+                )
+                model = next(iter(discovered.keys()), "")
+            except Exception:
+                model = ""
+        if not model:
+            return TestConnectionResponse(
+                success=False,
+                provider=provider_name,
+                model_used="",
+                message=f"Nhà cung cấp {provider_name} chưa có model nào được kích hoạt. Vui lòng đồng bộ hoặc chọn model trước khi kiểm tra.",
+            )
 
     try:
         if api_type == "antigravity_engine":
@@ -855,10 +851,8 @@ async def test_web_search(
     )
 
 
-@router.post("/detect-key", response_model=DetectKeyResponse)
-async def detect_ai_key(req: DetectKeyRequest):
-    """Tự động phát hiện loại API Key / OAuth Token và đề xuất Provider, Model phù hợp."""
-    raw = req.get_raw_key()
+def _detect_key_pattern(raw: str) -> DetectKeyResponse:
+    """Nhận diện định dạng API Key / OAuth Token và ánh xạ sang Provider tương ứng."""
     if not raw:
         return DetectKeyResponse(
             detected=False,
@@ -874,7 +868,6 @@ async def detect_ai_key(req: DetectKeyRequest):
             provider_name="Antigravity",
             auth_type="bearer_token",
             format_name="Google Cloud Code / Antigravity OAuth Bearer Token",
-            suggested_model="ag/gemini-4-hydrogen-sonar",
             base_url="https://daily-cloudcode-pa.googleapis.com",
             note="Token Bearer chuẩn Antigravity (hiệu lực ~1 giờ). Tự động gắn User-Agent 2.11.0."
         )
@@ -887,7 +880,6 @@ async def detect_ai_key(req: DetectKeyRequest):
             provider_name="Antigravity",
             auth_type="oauth2",
             format_name="Google OAuth 2.0 Refresh Token (Tự Động Gia Hạn Vĩnh Viễn)",
-            suggested_model="ag/gemini-4-hydrogen-sonar",
             base_url="https://daily-cloudcode-pa.googleapis.com",
             note="Refresh Token chuẩn! Hệ thống sẽ tự động đổi lấy Access Token mới mỗi khi hết hạn."
         )
@@ -900,9 +892,8 @@ async def detect_ai_key(req: DetectKeyRequest):
             provider_name="Google Gemini",
             auth_type="api_key",
             format_name="Google Gemini Developer API Key (Google AI Studio)",
-            suggested_model="gemini-3.8-flash",
             base_url="https://generativelanguage.googleapis.com",
-            note="Khóa API chính thức của Google AI Studio (hỗ trợ Gemini 4 Hydrogen/Argon, Gemini 3.8 Flash)."
+            note="Khóa API chính thức của Google AI Studio."
         )
 
     # 4. Anthropic Claude API Key
@@ -913,9 +904,8 @@ async def detect_ai_key(req: DetectKeyRequest):
             provider_name="Anthropic Claude",
             auth_type="api_key",
             format_name="Anthropic Claude Secret API Key",
-            suggested_model="claude-sonnet-5-5",
             base_url="https://api.anthropic.com/v1",
-            note="Khóa Claude chính hãng từ Anthropic Console (hỗ trợ Claude 5.5 Sonnet/Opus, Vision và bóc tách tài liệu)."
+            note="Khóa Claude chính hãng từ Anthropic Console."
         )
 
     # 5. Groq LPU API Key
@@ -926,9 +916,8 @@ async def detect_ai_key(req: DetectKeyRequest):
             provider_name="Groq",
             auth_type="api_key",
             format_name="Groq LPU Inference API Key",
-            suggested_model="meta-llama/llama-4-maverick-17b-128e-instruct",
             base_url="https://api.groq.com/openai/v1",
-            note="Tốc độ suy luận siêu tốc (LPU) với Llama 4 Maverick / Llama 3.3. Thích hợp bóc tách và phản hồi cực nhanh."
+            note="Groq LPU Inference API."
         )
 
     # 6. OpenRouter API Key
@@ -939,9 +928,8 @@ async def detect_ai_key(req: DetectKeyRequest):
             provider_name="OpenRouter",
             auth_type="api_key",
             format_name="OpenRouter Unified API Key",
-            suggested_model="stealth/tinsel-alpha",
             base_url="https://openrouter.ai/api/v1",
-            note="Free tier: 27+ model miễn phí (200 req/ngày) và cổng kết nối đa mô hình OpenRouter."
+            note="Cổng kết nối đa mô hình OpenRouter."
         )
 
     # 7. xAI (Grok) API Key
@@ -952,9 +940,8 @@ async def detect_ai_key(req: DetectKeyRequest):
             provider_name="xAI (Grok)",
             auth_type="api_key",
             format_name="xAI Grok API Key",
-            suggested_model="grok-4.7",
             base_url="https://api.x.ai/v1",
-            note="Mô hình đa phương thức Grok 4 từ xAI (Elon Musk)."
+            note="Mô hình Grok từ xAI."
         )
 
     # 8. NVIDIA NIM API Key
@@ -965,9 +952,8 @@ async def detect_ai_key(req: DetectKeyRequest):
             provider_name="NVIDIA NIM",
             auth_type="api_key",
             format_name="NVIDIA NIM API Key",
-            suggested_model="nvidia/nemotron-3.5-bolt-e4b",
             base_url="https://integrate.api.nvidia.com/v1",
-            note="Truy cập miễn phí cho thành viên NVIDIA Developer Program (prototyping & testing)."
+            note="NVIDIA NIM API cho thành viên NVIDIA Developer Program."
         )
 
     # 8. OpenAI Project / Standard Key
@@ -978,7 +964,6 @@ async def detect_ai_key(req: DetectKeyRequest):
             provider_name="OpenAI",
             auth_type="api_key",
             format_name="OpenAI Project API Key",
-            suggested_model="gpt-6.2-astra",
             base_url="https://api.openai.com/v1",
             note="Khóa Project chính thức từ OpenAI Platform."
         )
@@ -991,7 +976,6 @@ async def detect_ai_key(req: DetectKeyRequest):
             provider_name="Kiro AI",
             auth_type="bearer_token",
             format_name="Kiro AI OAuth Refresh Token (Tự Động Gia Hạn)",
-            suggested_model="kr/claude-opus-5.5",
             base_url=KIRO_PROXY_BASE_URL,
             note="Refresh token Kiro (lấy từ ~/.kiro/cache/kiro-auth.json). Hệ thống tự động gia hạn bearer token."
         )
@@ -1007,7 +991,6 @@ async def detect_ai_key(req: DetectKeyRequest):
                 provider_name="Kiro AI",
                 auth_type="bearer_token",
                 format_name="Kiro AI OAuth Bearer Token (JWT Session)",
-                suggested_model="kr/claude-opus-5.5",
                 base_url=KIRO_PROXY_BASE_URL,
                 note="Bearer token JWT từ Kiro IDE (~/.kiro/cache/kiro-auth.json). Hiệu lực ~1 giờ."
             )
@@ -1020,7 +1003,6 @@ async def detect_ai_key(req: DetectKeyRequest):
             provider_name="Codex / OpenAI API",
             auth_type="bearer_token",
             format_name="OpenAI / ChatGPT OAuth Bearer Token (Codex Responses API)",
-            suggested_model="gpt-6.2-sol",
             base_url="https://chatgpt.com/backend-api/codex/responses",
             note="Token phiên ChatGPT (Codex Responses API)."
         )
@@ -1033,7 +1015,6 @@ async def detect_ai_key(req: DetectKeyRequest):
             provider_name="DeepSeek",
             auth_type="api_key",
             format_name="DeepSeek / OpenAI-Compatible API Key",
-            suggested_model="deepseek-chat",
             base_url="https://api.deepseek.com/v1",
             note="Khóa chuẩn OpenAI format (mặc định định tuyến DeepSeek hoặc đổi sang OpenAI / Mistral)."
         )
@@ -1046,7 +1027,6 @@ async def detect_ai_key(req: DetectKeyRequest):
             provider_name="Ollama (Local)",
             auth_type="api_key",
             format_name="Ollama Local Instance",
-            suggested_model="llama3.1:8b",
             base_url="http://localhost:11434/v1",
             note="Mô hình chạy offline nội bộ trên máy cá nhân hoặc server riêng (không tốn token)."
         )
@@ -1056,6 +1036,15 @@ async def detect_ai_key(req: DetectKeyRequest):
         format_name="Khóa tùy biến (Custom API Key)",
         note="Định dạng chưa nhận diện tự động. Vui lòng tự chọn Provider và kiểm tra kết nối."
     )
+
+
+@router.post("/detect-key", response_model=DetectKeyResponse)
+async def detect_ai_key(req: DetectKeyRequest, db: AsyncSession = Depends(get_db)):
+    """Tự động phát hiện loại API Key / OAuth Token và đề xuất Provider, Model từ DB."""
+    resp = _detect_key_pattern(req.get_raw_key())
+    if resp.detected and resp.provider_id:
+        resp.suggested_model = await _get_top_provider_model(db, resp.provider_id)
+    return resp
 
 
 @router.get("/providers-summary")
@@ -1208,13 +1197,14 @@ async def exchange_antigravity_code(
     from datetime import datetime, timezone
     if not conn:
         max_prio = (await db.scalar(select(func.coalesce(func.max(AiConnection.priority), 0)))) or 0
+        top_ag_model = await _get_top_provider_model(db, "antigravity")
         conn = AiConnection(
             provider="antigravity",
             auth_type="oauth2",
             name=f"Antigravity OAuth ({email})",
             email=email,
             api_key=refresh_token,
-            selected_model="ag/gemini-4-hydrogen-sonar",
+            selected_model=top_ag_model,
             is_active=True,
             status="active",
             tag="Google OAuth Direct",
@@ -1283,13 +1273,14 @@ async def antigravity_oauth_callback(
         from datetime import datetime, timezone
         if not conn:
             max_prio = (await db.scalar(select(func.coalesce(func.max(AiConnection.priority), 0)))) or 0
+            top_ag_model = await _get_top_provider_model(db, "antigravity")
             conn = AiConnection(
                 provider="antigravity",
                 auth_type="oauth2",
                 name=f"Antigravity OAuth ({email})",
                 email=email,
                 api_key=refresh_token,
-                selected_model="ag/gemini-4-hydrogen-sonar",
+                selected_model=top_ag_model,
                 is_active=True,
                 status="active",
                 tag="Google OAuth Direct",
@@ -1553,8 +1544,15 @@ async def kiro_import_token(
     active_token = await get_kiro_active_token(access_token, quotas=quotas)
     headers = build_kiro_headers(active_token, profile_arn=profile_arn)
 
-    # Chọn model
-    chosen_model_key = (payload.selected_model or "kr/claude-opus-5.5").strip()
+    # Chọn model từ payload hoặc bảng AiProviderModel
+    chosen_model_key = (payload.selected_model or "").strip()
+    if not chosen_model_key:
+        chosen_model_key = await _get_top_provider_model(db, "kiro") or ""
+    if not chosen_model_key:
+        return KiroImportResponse(
+            success=False,
+            message="Chưa có model Kiro nào được kích hoạt trong danh mục. Vui lòng chọn model hoặc đồng bộ danh sách model Kiro."
+        )
     req_model = normalize_kiro_model(chosen_model_key)
 
     # Test kết nối thực tế
@@ -1635,6 +1633,153 @@ async def kiro_import_token(
         latency_ms=elapsed,
         response_text=reply.strip() or "OK",
     )
+
+
+@router.get("/kiro/detect-local-token")
+async def kiro_detect_local_token():
+    r"""
+    Tự động detect Kiro credentials từ máy local.
+    Thứ tự ưu tiên:
+    1. %LOCALAPPDATA%\Kiro\state\aws-sso-cache\*.json (Windows)
+    2. ~/.aws/sso/cache/*.json (Linux/Mac)
+    3. ~/.config/kiro/state/aws-sso-cache/*.json (Linux/Mac)
+    
+    Trả về refresh_token nếu tìm thấy, nếu không trả lỗi 404.
+    """
+    import os
+    import json
+    from pathlib import Path
+    
+    # Danh sách thư mục cần quét
+    search_paths = []
+    
+    # Windows: %LOCALAPPDATA%\Kiro\state\aws-sso-cache\
+    local_app_data = os.getenv("LOCALAPPDATA")
+    if local_app_data:
+        search_paths.append(Path(local_app_data) / "Kiro" / "state" / "aws-sso-cache")
+    
+    # Linux/Mac: ~/.aws/sso/cache/
+    home = Path.home()
+    search_paths.append(home / ".aws" / "sso" / "cache")
+    
+    # Linux/Mac: ~/.config/kiro/state/aws-sso-cache/
+    search_paths.append(home / ".config" / "kiro" / "state" / "aws-sso-cache")
+    
+    for cache_dir in search_paths:
+        if not cache_dir.exists():
+            continue
+        
+        # Quét tất cả file JSON trong thư mục
+        for json_file in cache_dir.glob("*.json"):
+            try:
+                with open(json_file, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                
+                # Kiểm tra xem có phải AWS SSO token không
+                if "refreshToken" in data and "accessToken" in data:
+                    refresh_token = data["refreshToken"]
+                    # Validate format: AWS SSO OIDC refresh token thường bắt đầu "aorA"
+                    if refresh_token.startswith("aorA"):
+                        return {
+                            "success": True,
+                            "refresh_token": refresh_token,
+                            "source": str(json_file),
+                        }
+            except Exception:
+                continue
+    
+    # Không tìm thấy token hợp lệ
+    raise HTTPException(
+        status_code=404,
+        detail="No Kiro credentials found in local AWS SSO cache directories."
+    )
+
+
+@router.get("/kiro/builder-id-auth-url")
+async def kiro_builder_id_auth_url():
+    """
+    Tạo AWS SSO OIDC Authorization URL cho AWS Builder ID flow.
+    Trả về auth_url để mở browser cho user đăng nhập AWS Builder ID.
+    
+    Sau khi user đăng nhập xong, AWS redirects về redirect_uri với code.
+    Backend sẽ xử lý code → token trong /kiro/oauth-callback (nếu cần).
+    
+    Hiện tại trả về URL với state token để frontend mở browser.
+    """
+    import secrets
+    
+    # AWS SSO OIDC endpoints cho Builder ID
+    # Region: us-east-1 (default cho Builder ID)
+    sso_oidc_region = "us-east-1"
+    client_id = "amzn1.application-oa2-client.000000000000000000000000"  # Placeholder - cần thay bằng real client_id
+    redirect_uri = "http://127.0.0.1:35521/kiro/oauth-callback"  # Local callback
+    state = secrets.token_urlsafe(32)
+    
+    # AWS SSO Authorization endpoint
+    auth_url = (
+        f"https://oidc.{sso_oidc_region}.amazonaws.com/authorize"
+        f"?client_id={client_id}"
+        f"&response_type=code"
+        f"&scope=openid+profile+email"
+        f"&redirect_uri={redirect_uri}"
+        f"&state={state}"
+    )
+    
+    return {
+        "success": True,
+        "auth_url": auth_url,
+        "state": state,
+        "redirect_uri": redirect_uri,
+    }
+
+
+class KiroIAMAuthRequest(BaseModel):
+    idc_url: str  # e.g. https://your-org.awsapps.com/start
+    region: Optional[str] = "us-east-1"
+
+
+@router.post("/kiro/iam-auth-url")
+async def kiro_iam_auth_url(payload: KiroIAMAuthRequest):
+    """
+    Tạo AWS IAM Identity Center Authorization URL cho enterprise users.
+    Yêu cầu user nhập IDC Start URL của tổ chức.
+    
+    Trả về auth_url để mở browser cho user đăng nhập qua IAM Identity Center.
+    """
+    import secrets
+    
+    idc_url = payload.idc_url.strip()
+    if not idc_url.startswith("https://"):
+        raise HTTPException(
+            status_code=400,
+            detail="IDC Start URL must start with https://"
+        )
+    
+    region = payload.region or "us-east-1"
+    state = secrets.token_urlsafe(32)
+    redirect_uri = "http://127.0.0.1:35521/kiro/oauth-callback"
+    
+    # AWS IAM Identity Center authorization URL
+    # Format: https://<idc-domain>/authorize?...
+    # Placeholder client_id - cần thay bằng real client_id từ IAM config
+    client_id = "amzn1.application-oa2-client.iam000000000000000000"
+    
+    auth_url = (
+        f"{idc_url}/authorize"
+        f"?client_id={client_id}"
+        f"&response_type=code"
+        f"&scope=openid+profile+email"
+        f"&redirect_uri={redirect_uri}"
+        f"&state={state}"
+    )
+    
+    return {
+        "success": True,
+        "auth_url": auth_url,
+        "state": state,
+        "region": region,
+        "redirect_uri": redirect_uri,
+    }
 
 
 @router.post("/users/{user_id}/assign-plan")
