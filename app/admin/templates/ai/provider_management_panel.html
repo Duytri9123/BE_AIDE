@@ -529,6 +529,15 @@
   background:#f0fdf4;border:1px solid #bbf7d0;font-size:12.5px;color:#166534;
   align-items:center;
 }
+/* Validation error state */
+#kiro-dialog .form-control.is-invalid {
+  border-color:#dc2626 !important;
+  box-shadow:0 0 0 0.15rem rgba(220,38,38,0.15);
+}
+#kiro-dialog .form-control.is-invalid:focus {
+  border-color:#dc2626 !important;
+  box-shadow:0 0 0 0.25rem rgba(220,38,38,0.25);
+}
 </style>
 
 <script>
@@ -564,6 +573,9 @@
   function goBack() {
     setDot(1);
     showPanel('kiro-s1');
+    // Clear validation errors
+    document.querySelectorAll('#kiro-dialog .is-invalid').forEach(el => el.classList.remove('is-invalid'));
+    document.querySelectorAll('#kiro-dialog [role="status"]').forEach(el => { el.textContent = ''; el.style.color = ''; });
   }
 
   /* ── Open / close ── */
@@ -630,7 +642,29 @@
     const st  = $('kiro-iam-status');
     const idc = ($('kiro-idc-url').value || '').trim();
     const reg = ($('kiro-iam-region').value || 'us-east-1').trim();
-    if (!idc) { st.style.color='#dc2626'; st.textContent='Vui lòng nhập IDC Start URL.'; return; }
+    
+    // Reset validation states
+    st.textContent = '';
+    st.style.color = '';
+    $('kiro-idc-url').classList.remove('is-invalid');
+    
+    // Validate IDC URL
+    if (!idc) {
+      st.style.color='#dc2626';
+      st.textContent='Vui lòng nhập IDC Start URL.';
+      $('kiro-idc-url').classList.add('is-invalid');
+      $('kiro-idc-url').focus();
+      return;
+    }
+    
+    if (!idc.startsWith('https://')) {
+      st.style.color='#dc2626';
+      st.textContent='IDC Start URL phải bắt đầu với https://';
+      $('kiro-idc-url').classList.add('is-invalid');
+      $('kiro-idc-url').focus();
+      return;
+    }
+    
     btn.disabled = true;
     btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>';
     st.textContent = '';
@@ -658,7 +692,19 @@
     const btn = $('kiro-apikey-btn');
     const st  = $('kiro-apikey-status');
     const key = ($('kiro-apikey-val').value || '').trim();
-    if (!key) { st.style.color='#dc2626'; st.textContent='Vui lòng nhập API key.'; return; }
+    
+    // Reset validation
+    st.textContent = '';
+    st.style.color = '';
+    $('kiro-apikey-val').classList.remove('is-invalid');
+    
+    if (!key) {
+      st.style.color='#dc2626';
+      st.textContent='Vui lòng nhập API key.';
+      $('kiro-apikey-val').classList.add('is-invalid');
+      $('kiro-apikey-val').focus();
+      return;
+    }
     await submitToBackend(btn, st, 'Add API Key', { access_token: key });
   });
 
@@ -667,7 +713,19 @@
     const btn = $('kiro-token-btn');
     const st  = $('kiro-token-status');
     const rt  = ($('kiro-refresh-val').value || '').trim();
-    if (!rt) { st.style.color='#dc2626'; st.textContent='Vui lòng nhập refresh token.'; return; }
+    
+    // Reset validation
+    st.textContent = '';
+    st.style.color = '';
+    $('kiro-refresh-val').classList.remove('is-invalid');
+    
+    if (!rt) {
+      st.style.color='#dc2626';
+      st.textContent='Vui lòng nhập refresh token.';
+      $('kiro-refresh-val').classList.add('is-invalid');
+      $('kiro-refresh-val').focus();
+      return;
+    }
     await submitToBackend(btn, st, 'Import Token', { refresh_token: rt });
   });
 
@@ -676,7 +734,19 @@
     const btn = $('kiro-json-btn');
     const st  = $('kiro-json-status');
     const raw = ($('kiro-json-val').value || '').trim();
-    if (!raw) { st.style.color='#dc2626'; st.textContent='Vui lòng dán JSON.'; return; }
+    
+    // Reset validation
+    st.textContent = '';
+    st.style.color = '';
+    $('kiro-json-val').classList.remove('is-invalid');
+    
+    if (!raw) {
+      st.style.color='#dc2626';
+      st.textContent='Vui lòng dán JSON.';
+      $('kiro-json-val').classList.add('is-invalid');
+      $('kiro-json-val').focus();
+      return;
+    }
     await submitToBackend(btn, st, 'Import CLIProxyAPI JSON', { json_credentials: raw });
   });
 
