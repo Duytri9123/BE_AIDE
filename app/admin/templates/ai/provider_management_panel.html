@@ -116,7 +116,7 @@
           <button type="button" class="btn btn-sm btn-outline-secondary gemini-add-btn" data-nous-oauth-open><i class="fa-solid fa-lock" aria-hidden="true"></i> OAuth</button>
           <button type="button" class="btn btn-sm btn-primary gemini-add-btn" data-add-provider-key>{{ ai_icon('key') }} API Key</button>
         {% elif provider.id == 'kiro' and not fragment %}
-          <button type="button" class="btn btn-sm btn-primary gemini-add-btn" data-kiro-import-open>{{ ai_icon('plus') }} Import Token</button>
+          <button type="button" class="btn btn-sm btn-primary gemini-add-btn" data-kiro-import-open>{{ ai_icon('plus') }} Add</button>
         {% elif provider.api_type != 'antigravity_engine' and not fragment %}
           <button type="button" class="btn btn-sm btn-primary gemini-add-btn" data-add-provider-key>{{ ai_icon('plus') }} Thêm</button>
         {% else %}
@@ -356,15 +356,10 @@
 <dialog id="kiro-dialog" class="provider-manager-dialog provider-key-dialog"
         aria-labelledby="kiro-dialog-title" style="max-width:500px;">
 
-  {# Header cố định — dots + title #}
+  {# Header cố định — title only #}
   <header class="provider-manager-header">
-    <div class="d-flex align-items-center gap-2">
-      <span class="kiro-dot" id="kiro-d1" data-active="1"></span>
-      <span class="kiro-dot" id="kiro-d2"></span>
-      <span class="kiro-dot" id="kiro-d3"></span>
-      <h2 class="m-0 provider-section-title ms-1" id="kiro-dialog-title"
-          style="font-size:16px;font-weight:700;">Connect Kiro</h2>
-    </div>
+    <h2 class="m-0 provider-section-title" id="kiro-dialog-title"
+        style="font-size:16px;font-weight:700;">Connect Kiro</h2>
     <button type="button" class="btn-close" id="kiro-close-btn" aria-label="Đóng"></button>
   </header>
 
@@ -501,8 +496,6 @@
 
 <style>
 /* Kiro dialog */
-.kiro-dot { width:12px;height:12px;border-radius:50%;background:#cbd5e0;display:inline-block;transition:background .2s; }
-.kiro-dot[data-active] { background:#e53e3e; }
 .kiro-mcard {
   display:flex;align-items:center;gap:14px;padding:13px 14px;
   border:1px solid #e2e8f0;border-radius:10px;background:#fff;
@@ -547,14 +540,6 @@
 
   /* ── Helpers ── */
   const $ = id => document.getElementById(id);
-  const dots = [$('kiro-d1'), $('kiro-d2'), $('kiro-d3')];
-
-  function setDot(n) {   /* n = 1,2,3 */
-    dots.forEach((d,i) => {
-      if (i < n) d.setAttribute('data-active','1');
-      else       d.removeAttribute('data-active');
-    });
-  }
 
   function showPanel(id) {
     ['kiro-s1','kiro-s-builder_id','kiro-s-iam','kiro-s-api_key',
@@ -565,13 +550,11 @@
   }
 
   function openDialog() {
-    setDot(1);
     showPanel('kiro-s1');
     dlg.showModal();
   }
 
   function goBack() {
-    setDot(1);
     showPanel('kiro-s1');
     // Clear validation errors
     document.querySelectorAll('#kiro-dialog .is-invalid').forEach(el => el.classList.remove('is-invalid'));
@@ -589,7 +572,6 @@
   document.querySelectorAll('.kiro-mcard').forEach(card => {
     card.addEventListener('click', () => {
       const m = card.dataset.m;
-      setDot(2);
       showPanel('kiro-s-' + m);
 
       /* Auto-detect local token for Import Token */
@@ -625,11 +607,12 @@
       const d = await r.json();
       if (d.auth_url) {
         window.open(d.auth_url, '_blank');
-        setDot(3);
         st.style.color = '#16a34a';
         st.innerHTML = '<i class="fa-solid fa-circle-check me-1"></i>Đã mở trình duyệt. Sau khi đăng nhập xong, quay lại Import Token để dán refresh token.';
-        setTimeout(() => { goBack(); autoDetectToken();
-          showPanel('kiro-s-import_token'); setDot(2); }, 2500);
+        // Auto switch to Import Token tab after user acknowledges
+        btn.textContent = 'Go to Import Token';
+        btn.disabled = false;
+        btn.onclick = () => { showPanel('kiro-s-import_token'); autoDetectToken(); };
       } else {
         showErr(st, btn, 'Continue', d.detail || 'Không tạo được auth URL.');
       }
@@ -676,11 +659,12 @@
       const d = await r.json();
       if (d.auth_url) {
         window.open(d.auth_url, '_blank');
-        setDot(3);
         st.style.color = '#16a34a';
         st.innerHTML = '<i class="fa-solid fa-circle-check me-1"></i>Đã mở trình duyệt. Sau khi đăng nhập, quay lại Import Token.';
-        setTimeout(() => { goBack(); autoDetectToken();
-          showPanel('kiro-s-import_token'); setDot(2); }, 2500);
+        // Auto switch to Import Token tab after user acknowledges
+        btn.textContent = 'Go to Import Token';
+        btn.disabled = false;
+        btn.onclick = () => { showPanel('kiro-s-import_token'); autoDetectToken(); };
       } else {
         showErr(st, btn, 'Continue', d.detail || 'Lỗi tạo IAM auth URL.');
       }
@@ -762,7 +746,6 @@
       });
       const d = await r.json();
       if (d.success) {
-        setDot(3);
         st.style.color='#16a34a';
         st.innerHTML='<i class="fa-solid fa-circle-check me-1"></i>'+d.message+(d.latency_ms?' · '+d.latency_ms+'ms':'');
         setTimeout(() => { dlg.close(); window.location.reload(); }, 1500);
