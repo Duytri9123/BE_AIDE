@@ -52,7 +52,7 @@ def discovery_response(panels, project_id):
 
 def sign_scope(panel, project_id):
     data = {k: panel.get(k) for k in ('panel_code', 'source_file_id', 'source_page', 'source_region')}
-    if panel.get('rotation_deg') in (90, 180, 270):
+    if panel.get('rotation_deg') in (0, 90, 180, 270):
         data['rotation_deg'] = int(panel['rotation_deg'])
     data.update(project_id=project_id, expires=int(time.time()) + 3600)
     payload = base64.urlsafe_b64encode(json.dumps(data, sort_keys=True).encode()).decode()
@@ -222,9 +222,11 @@ async def discover_panels(db, project_id, file_ids, user_message=None):
                 return [round(y1, 4), round(1.0 - x2, 4), round(y2, 4), round(1.0 - x1, 4)]
             if angle == 90:
                 return [round(1.0 - y2, 4), round(x1, 4), round(1.0 - y1, 4), round(x2, 4)]
+            if angle == 180:
+                return [round(1.0 - x2, 4), round(1.0 - y2, 4), round(1.0 - x1, 4), round(1.0 - y1, 4)]
             return region
 
-        if _rotation_deg in (90, 270):
+        if _rotation_deg in (90, 180, 270):
             prompt = (
                 'Tìm tất cả sơ đồ tủ điện hoặc bảng sơ đồ nguyên lý tủ điện trong ảnh (file ' + file.filename + '). '
                 'Nếu ảnh chụp một bảng sơ đồ nguyên lý tủ điện duy nhất, hãy lấy mã/tên tủ từ tiêu đề và khoanh vùng bao trọn cả sơ đồ/bảng. '
@@ -294,7 +296,7 @@ async def discover_panels(db, project_id, file_ids, user_message=None):
             panel = dict(panel_code=code, panel_name=str(item.get('panel_name') or code)[:200],
                 source_file_id=file.id, file_name=file.filename, source_page=number,
                 source_region=region, local_region=local_region, position=str(item.get('position') or '')[:300])
-            if _rotation_deg in (90, 180, 270):
+            if Path(file.file_path).suffix.lower() in {'.png', '.jpg', '.jpeg', '.webp'}:
                 panel['rotation_deg'] = _rotation_deg
             if cad_bounds:
                 from app.services.ingestion.cad_source_evidence import region_world
@@ -382,7 +384,22 @@ async def discover_panels(db, project_id, file_ids, user_message=None):
                     if image:
                         work_items.append((file, Path(image), None, viewport, cad_bounds))
             elif path.suffix.lower() in ('.png', '.jpg', '.jpeg', '.webp'):
-                work_items.append((file, path, 1, None, None))
+                from PIL import ImageOps
+                from app.services.ingestion.drawing_reader import image_rotation
+
+                rotation = await asyncio.to_thread(image_rotation, path)
+                image = Path(tmp) / f'{file.id}-upright.png'
+                with Image.open(path) as source:
+                    ImageOps.exif_transpose(source).convert('RGB').rotate(rotation, expand=True).save(image)
+                if rotation:
+                    found = await analyze_page(file, image, 1, None, None, _rotation_deg=rotation)
+                    if found:
+                        panels.extend(found)
+                        continue
+                    # Let the normal scan and its fallbacks try the original.
+                    with Image.open(path) as source:
+                        ImageOps.exif_transpose(source).convert('RGB').save(image)
+                work_items.append((file, image, 1, None, None))
         if work_items:
             if session_factory and len(work_items) > 1:
                 batches = await asyncio.gather(*(analyze_page(*item) for item in work_items))

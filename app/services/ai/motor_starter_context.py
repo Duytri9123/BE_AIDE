@@ -7,10 +7,17 @@ from app.services.ai.el_tools import plain
 POWER_FACTORS = {'w': 1, 'kw': 1000, 'hp': 745.699872, 'cv': 735.49875}
 
 
+def circuit_fields(device):
+    source = device.get('source_observations')
+    observed = source.get('circuit') if isinstance(source, dict) else None
+    context = device.get('circuit_context')
+    return {**(observed if isinstance(observed, dict) else {}),
+            **(context if isinstance(context, dict) else {})}
+
+
 def load_power_details(device):
     """Resolve explicit load power within this circuit, retaining its input unit."""
-    observations = device.get('source_observations') or {}
-    circuit = {**(observations.get('circuit') or {}), **(device.get('circuit_context') or {})}
+    circuit = circuit_fields(device)
 
     def record(value, unit, source):
         if isinstance(value, bool) or not isinstance(value, (int, float, str)):
@@ -521,7 +528,7 @@ def enrich_motor_starters(devices):
             continue
         if not assembly_type and has_custom_assembly:
             assembly_type = 'CUSTOM_ASSEMBLY'
-        circuit = {**(observations.get('circuit') or {}), **(device.get('circuit_context') or {})}
+        circuit = circuit_fields(device)
         power_input = load_power_details(device)
         power_w = power_input['watts'] if power_input else None
         reference = str(device.get('upstream_device') or '').strip()
@@ -548,9 +555,7 @@ def enrich_motor_starters(devices):
                                      and (upstream.get('evidence_region') or {}).get('load_verified') is True)
 
         if upstream:
-            upstream_obs = upstream.get('source_observations') or {}
-            upstream_circuit = upstream_obs.get('circuit') or upstream.get('circuit_context') or {}
-            for k, v in upstream_circuit.items():
+            for k, v in circuit_fields(upstream).items():
                 if v and not circuit.get(k):
                     circuit[k] = v
             if not power_input:

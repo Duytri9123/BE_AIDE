@@ -82,10 +82,27 @@ def read_image(path, language='vi'):
             'warnings': ['OCR image downscaled; inspect small labels on source.'] if scale < 1 else []}
 
 
+def read_orientation(path):
+    import numpy as np
+    from PIL import Image, ImageOps
+    from paddleocr import DocImgOrientationClassification
+
+    with Image.open(path) as source:
+        pixels = np.asarray(ImageOps.exif_transpose(source).convert('RGB'))[:, :, ::-1].copy()
+    model = DocImgOrientationClassification(
+        model_name='PP-LCNet_x1_0_doc_ori', device='cpu', cpu_threads=4, enable_mkldnn=False,
+    )
+    result = next(iter(model.predict(pixels)))
+    return {'rotation_deg': int(result['label_names'][0]), 'confidence': float(result['scores'][0])}
+
+
 if __name__ == '__main__':
     request = json.loads(sys.stdin.read())
     try:
-        payload = read_image(request['path'], request.get('language', 'vi'))
+        if request.get('orientation_only'):
+            payload = read_orientation(request['path'])
+        else:
+            payload = read_image(request['path'], request.get('language', 'vi'))
     except Exception as exc:
         payload = {'error': f'{type(exc).__name__}: {exc}'}
     output = Path(request['output'])

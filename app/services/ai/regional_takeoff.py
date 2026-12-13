@@ -428,7 +428,7 @@ async def check_overlap_geometry(image,image_path,regions,parts,issues,call_imag
 
 async def extract_regions(image_path, prompt, call_image, *, concurrency=1, preserve_row_context=False,
                           native_evidence=None, native_path=None, whole_panel=False, pdf_labels=False,
-                          fast_mode=False):
+                          fast_mode=False, photo_labels=False):
     """Discover first, independently compare inventory, reread at most two regions."""
     scan = {'regions': [{'box_2d': [0, 0, 1000, 1000], 'rotation_degrees': 0,
                          'label': 'Toàn vùng tủ'}]} if whole_panel else None
@@ -748,7 +748,7 @@ async def extract_regions(image_path, prompt, call_image, *, concurrency=1, pres
 
         tasks = [asyncio.create_task(read_available(i)) for i in range(len(regions))]
         panel_text = None
-        if whole_panel and pdf_labels:
+        if photo_labels or whole_panel and pdf_labels:
             from app.services.ai.table_image_context import read_panel_text
             panel_text = asyncio.create_task(asyncio.to_thread(read_panel_text, image))
         try:
@@ -768,7 +768,7 @@ async def extract_regions(image_path, prompt, call_image, *, concurrency=1, pres
                 text_rows, text_slope = await panel_text
             except Exception:
                 import logging
-                logging.getLogger(__name__).warning('Could not read local PDF labels for EL', exc_info=True)
+                logging.getLogger(__name__).warning('Could not read local drawing labels for EL', exc_info=True)
         failed=[i for i,p in enumerate(parts) if p.get('retryable_interruption')]
         if failed and (len(failed) <= 2 or any(not part['read_failed'] for part in parts)):
             # Retry only isolated failed reads once, after sibling requests have
@@ -947,6 +947,12 @@ async def extract_regions(image_path, prompt, call_image, *, concurrency=1, pres
             deduplicate_parts(parts, native_evidence)
             issues = await review(recheck=True)
         devices, boxes = [], []
+        breaker_issues = []
+        if photo_labels and text_rows:
+            from app.services.ai.table_image_context import printed_breaker_rows, printed_breaker_issues
+
+            printed_rows = printed_breaker_rows(text_rows, text_slope, image.size)
+            breaker_issues = printed_breaker_issues(printed_rows, [row for part in parts for row in part['devices']])
         notes = [*list(scan.get('notes') or []), *adjudicated_notes]
         for index, part in enumerate(parts):
             offset = len(devices)
@@ -957,6 +963,9 @@ async def extract_regions(image_path, prompt, call_image, *, concurrency=1, pres
                     'coverage_review': {'status': 'passed' if issues == [] and not any(p['read_failed'] for p in parts) else 'needs_review',
                                         'issues': issues, 'region': regions[index], 'read_failed': any(p['read_failed'] for p in parts),
                                         'method': 'whole_panel' if whole_panel else 'regional'}}
+                if breaker_issues:
+                    row['source_observations']['printed_breaker_issues'] = breaker_issues
+                    row['source_observations']['coverage_review']['status'] = 'needs_review'
                 devices.append(row)
             boxes.extend({**b, 'device_id': str(offset+int(b['device_id']))} for b in part['boxes'])
             notes.extend(part['notes'])

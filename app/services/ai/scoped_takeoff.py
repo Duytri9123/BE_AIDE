@@ -38,15 +38,23 @@ async def render_panel(file, panel, output, *, native_context=None):
     if extension == '.pdf':
         text = await asyncio.to_thread(render_pdf_page, path, panel['source_page'], output, region)
         return str(output), text
-    with Image.open(path) as source:
-        source = ImageOps.exif_transpose(source)
-        w, h = source.size
-        cropped = source.crop((round(region[0]*w), round(region[1]*h),
-                               round(region[2]*w), round(region[3]*h))).convert('RGB')
-        rot = panel.get('rotation_deg')
-        if rot in (90, 180, 270):
-            cropped = cropped.rotate(int(rot), expand=True)
-        cropped.save(output)
+    def render_image():
+        from app.services.ingestion.drawing_reader import image_rotation
+
+        rotation = panel.get('rotation_deg')
+        if rotation not in (0, 90, 180, 270):
+            rotation = image_rotation(path)
+        with Image.open(path) as source:
+            source = ImageOps.exif_transpose(source)
+            width, height = source.size
+            pixels = source.crop((round(region[0] * width), round(region[1] * height),
+                                  round(region[2] * width), round(region[3] * height))).convert('RGB')
+            pixels.rotate(rotation, expand=True).save(output)
+        return rotation
+
+    rotation = await asyncio.to_thread(render_image)
+    if native_context is not None:
+        native_context['rotation_deg'] = rotation
     return str(output), ''
 
 
@@ -191,6 +199,8 @@ def normalize_scoped_row(row):
         result['source_observations'] = {**(result.get('source_observations') or {}), 'raw_numeric_fields': numeric_issues}
     observations=result.get('source_observations') or {}
     circuit=observations.get('circuit')
+    if circuit is not None and not isinstance(circuit, dict):
+        result['source_observations'] = {**observations, 'raw_circuit': circuit, 'circuit': {}}
     if isinstance(circuit,dict) and re.fullmatch(r'\s*[1-4]\s*P(?:\s*\+\s*N)?\s*',str(circuit.get('phase') or ''),re.I):
         observations={**observations,'raw_phase_field':circuit['phase'],'circuit':{**circuit,'phase':None}}
         result['source_observations']=observations
@@ -476,7 +486,8 @@ def scoped_candidate_key(project_id,file,panel,message,model,*,prompt=None):
     for name in ('scoped_takeoff.py','regional_takeoff.py','source_issue_review.py','motor_starter_context.py',
                  'cad_branch_evidence.py','cad_symbol_seeds.py','native_source_review.py','material_note_evidence.py','table_image_context.py'):
         rules.update(Path(__file__).with_name(name).read_bytes())
-    identity=[project_id,file.id,panel['source_region'],panel.get('source_page'),panel.get('panel_code'),message,model,revision,prompt,rules.hexdigest()]
+    identity=[project_id,file.id,panel['source_region'],panel.get('source_page'),panel.get('rotation_deg'),
+              panel.get('panel_code'),message,model,revision,prompt,rules.hexdigest()]
     return 'elquote:scoped-candidate:v5:'+hashlib.sha256(json.dumps(identity,sort_keys=True,default=str).encode()).hexdigest()
 
 
@@ -665,6 +676,7 @@ async def extract_confirmed_panels(db, project_id, panels, message, *, input_con
                                         preserve_row_context=horizontal_rows, native_evidence=source_evidence,
                                         native_path=native_context.get('analysis'), whole_panel=whole_panel,
                                         pdf_labels=Path(file.file_path).suffix.lower() == '.pdf',
+                                        photo_labels=Path(file.file_path).suffix.lower() in {'.png', '.jpg', '.jpeg', '.webp'},
                                         fast_mode=fast_mode))
                     if candidate_key and payload and payload.get('devices') and all(
                             (r.get('source_observations') or {}).get('coverage_review', {}).get('status') == 'passed'
@@ -749,6 +761,8 @@ async def extract_confirmed_panels(db, project_id, panels, message, *, input_con
                 for device_index, (device, row) in enumerate(zip(devices, original)):
                     region = device.evidence_region or {}
                     region.update(source_region=panel['source_region'], frame='selected_panel')
+                    if 'rotation_deg' in native_context:
+                        region['rotation_deg'] = native_context['rotation_deg']
                     checked = next((b for b in audited['boxes'] if str(b.get('device_id')) == str(device_index)), {})
                     if region.get('status') == 'verified':
                         region['observed'] = checked.get('audit_observed') or ''

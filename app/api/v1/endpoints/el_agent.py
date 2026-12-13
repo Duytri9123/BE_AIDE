@@ -2128,6 +2128,14 @@ async def format_reply_response(db, payload, user, context, reply_raw: str, deci
     devices_data = devices_data if isinstance(devices_data, list) else []
     devices_data = [d for d in devices_data if isinstance(d, dict)]
     confirmed = context.get('confirmed_panels') or []
+    if confirmed:
+        printed_issues = dict.fromkeys(
+            issue for device in devices_data
+            for issue in ((device.get('source_observations') or {}).get('printed_breaker_issues') or [])
+            if isinstance(issue, str)
+        )
+        if printed_issues:
+            return {'verification_feedback': '\n'.join(list(printed_issues)[:24]), 'candidate': devices_data}
     coverage_reports = [(device.get('source_observations') or {}).get('coverage_review') or {} for device in devices_data]
     whole_panel_unfinished = bool(confirmed and any(report.get('method') == 'whole_panel'
         and report.get('status') != 'passed' for report in coverage_reports))
@@ -2236,7 +2244,8 @@ async def format_reply_response(db, payload, user, context, reply_raw: str, deci
                     if not rows:
                         return {'verification_feedback': 'Chưa có thiết bị cho tủ đã chọn: ' + panel['panel_code'], 'candidate': devices_data}
                     observation = {'tool': 'read_project_sources', 'arguments': {'file_ids': [panel['source_file_id']],
-                        'source_page': panel.get('source_page'), 'source_region': panel['source_region']}, 'result': {'ok': True}}
+                        'source_page': panel.get('source_page'), 'source_region': panel['source_region'],
+                        'rotation_deg': panel.get('rotation_deg')}, 'result': {'ok': True}}
                     reviews.append(await run_step("Đang kiểm chứng danh mục tủ " + panel["panel_code"], verify_takeoff(db,
                         [f for f in selected_files if f.id == panel['source_file_id']], rows,
                         user_msg + ' Chỉ kiểm chứng tủ ' + panel['panel_code'], [observation], engineering_quantities=True,
@@ -2250,6 +2259,9 @@ async def format_reply_response(db, payload, user, context, reply_raw: str, deci
             logger.exception('EL visual takeoff verification failed')
             review = {'passed': False, 'feedback': 'Chưa hoàn tất kiểm chứng ảnh nguồn; chưa lưu danh mục.'}
         if not review['passed']:
+            if confirmed:
+                return {'verification_feedback': review.get('feedback') or 'Danh mục chưa khớp ảnh trong vùng đã chọn.',
+                        'candidate': devices_data}
             # Soft: flag devices needs_review thay vi block
             logger.warning('Visual verification soft-save: %s', str(review.get('feedback', ''))[:200])
             for _d in devices_data:
@@ -2361,7 +2373,8 @@ async def takeoff_panel_preview(iteration_id: int, project_id: int, file_id: int
 
     with TemporaryDirectory(prefix='el_panel_preview_') as directory:
         image, _ = await render_panel(file, {'source_page': page,
-            'source_region': row['evidence_region']['source_region']}, Path(directory) / 'source.png')
+            'source_region': row['evidence_region']['source_region'],
+            'rotation_deg': row['evidence_region'].get('rotation_deg')}, Path(directory) / 'source.png')
         data = await asyncio.to_thread(encode, image)
     return Response(data, media_type='image/jpeg', headers={'Cache-Control': 'private, max-age=300', 'Vary': 'Authorization'})
 

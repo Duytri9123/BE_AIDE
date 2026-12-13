@@ -2,6 +2,65 @@
 import re
 
 
+_BREAKER_LABEL = re.compile(
+    r'(MCCB|MCB|RCBO|RCCB|ACB)[ -]*(\dP(?:\+N)?)[ -]*(\d+(?:[.,]\d+)?AT?)'
+    r'(?:[ -]*\d+(?:[.,]\d+)?KA)?(?:[ -]*\d+(?:[.,]\d+)?MA)?',
+)
+
+
+def printed_breaker_rows(text_rows, slope, image_size):
+    """Pair a repeated column of printed lộ IDs with the breaker labels beside it."""
+    from app.services.ingestion.cad_source_evidence import plain
+
+    width, height = image_size
+    tags, ratings = [], []
+    for polygon, text, confidence in text_rows:
+        if not polygon or float(confidence) < .52:
+            continue
+        x = sum(point[0] for point in polygon) / len(polygon) / width
+        y = sum(point[1] for point in polygon) / len(polygon) / height - (slope or 0) * x
+        value = plain(text).strip()
+        if re.fullmatch(r'(?:[A-Z]{1,3}\d{1,3}|DP)', value):
+            tags.append((value, x, y))
+        elif float(confidence) >= .75 and _BREAKER_LABEL.fullmatch(value):
+            ratings.append((value, x, y))
+    anchored = []
+    for tag, x, y in tags:
+        if sum(other == tag for other, _, _ in tags) != 1:
+            continue
+        if sum(abs(x - tag_x) <= .035 for _, tag_x, _ in tags) < 3:
+            continue
+        candidates = sorted((abs(y - rating_y), index, rating) for index, (rating, rating_x, rating_y)
+                            in enumerate(ratings) if .08 < x - rating_x < .45 and abs(y - rating_y) < .045
+                            and sum(abs(rating_x - column_x) <= .055 for _, column_x, _ in ratings) >= 3)
+        if candidates and (len(candidates) == 1 or candidates[1][0] - candidates[0][0] >= .012):
+            _, index, rating = candidates[0]
+            anchored.append((tag, index, rating))
+    return [(tag, rating) for tag, index, rating in anchored
+            if len(anchored) >= 3 and sum(other_index == index for _, other_index, _ in anchored) == 1]
+
+
+def printed_breaker_issues(expected, rows):
+    from app.services.ingestion.cad_source_evidence import plain, signature
+
+    issues = []
+    for tag, label in expected:
+        kind, poles, _ = _BREAKER_LABEL.fullmatch(label).groups()
+        candidates = [row for row in rows if plain(row.get('tag') or '').strip() == tag
+                      and re.search(r'\b(?:MCB|MCCB|RCBO|RCCB|ACB)\b',
+                                    plain(f"{row.get('category', '')} {row.get('name', '')}"))]
+        actual = [
+            row for row in candidates
+            if re.search(r'\b' + kind + r'\b', plain(f"{row.get('category', '')} {row.get('name', '')}"))
+            and str(row.get('quantity', 1)) in {'1', '1.0'}
+            and ('+N' not in poles or '+N' in plain(row.get('spec') or '').replace(' ', ''))
+            and signature(row.get('spec') or '') == signature(label)
+        ]
+        if len(candidates) != 1 or len(actual) != 1:
+            issues.append(f'Lộ {tag}: nhãn trên ảnh ghi {label}; cần đúng một dòng thiết bị khớp nhãn.')
+    return issues
+
+
 def read_panel_text(image):
     """A single local OCR call over the same complete image used by vision."""
     import numpy as np

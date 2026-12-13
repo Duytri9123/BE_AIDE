@@ -135,7 +135,14 @@ async def verify_takeoff(db, files, devices, message, observations, *, engineeri
                         images.append((image, number, region))
                         break
             elif path.suffix.lower() in {'.png', '.jpg', '.jpeg', '.webp'}:
-                images.append((path, 1, None))
+                if single_panel_zoom:
+                    from app.services.ai.scoped_takeoff import render_panel
+
+                    image = Path(temporary) / f'{file.id}-zoom.png'
+                    await render_panel(file, scoped_zoom, image)
+                    images.append((image, 1, scoped_zoom['source_region']))
+                else:
+                    images.append((path, 1, None))
             elif path.suffix.lower() in {'.dwg', '.dxf'}:
                 from app.services.ingestion.cad_parser import CadParserService
                 from app.services.ingestion.cad_visual_source import render_schematic_source

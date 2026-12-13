@@ -11,6 +11,7 @@ import threading
 
 ROOT = Path(__file__).resolve().parents[3]
 _OCR_LOCK = threading.Lock()
+_ORIENTATION_LOCK = threading.Lock()
 
 
 def ocr_python():
@@ -21,13 +22,15 @@ def ocr_python():
 
 
 @lru_cache(maxsize=32)
-def _ocr_cached(path, mtime_ns, size, language):
+def _ocr_cached(path, mtime_ns, size, language, orientation_only=False):
     python = ocr_python()
     if not python.is_file():
         raise RuntimeError('OCR runtime missing; run scripts/install_drawing_ocr.ps1')
-    with _OCR_LOCK, tempfile.TemporaryDirectory(prefix='aide_ocr_') as folder:
+    lock = _ORIENTATION_LOCK if orientation_only else _OCR_LOCK
+    with lock, tempfile.TemporaryDirectory(prefix='aide_ocr_') as folder:
         output = Path(folder) / 'result.json'
-        request = {'path': path, 'language': language, 'output': str(output)}
+        request = {'path': path, 'language': language, 'output': str(output), 'orientation_only': orientation_only}
+        timeout = 25 if orientation_only else 300
         with subprocess.Popen(
                 [str(python), str(ROOT / 'scripts/drawing_ocr_worker.py')],
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -36,7 +39,7 @@ def _ocr_cached(path, mtime_ns, size, language):
                 creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0,
         ) as process:
             try:
-                _, stderr = process.communicate(json.dumps(request), timeout=300)
+                _, stderr = process.communicate(json.dumps(request), timeout=timeout)
             except subprocess.TimeoutExpired as exc:
                 # Windows venv launchers can create a child interpreter. Stop
                 # that process tree too so timed-out OCR does not keep running.
@@ -47,7 +50,7 @@ def _ocr_cached(path, mtime_ns, size, language):
                 else:
                     process.kill()
                 process.communicate(timeout=15)
-                raise RuntimeError('PaddleOCR timed out after 300 seconds; source requires visual review') from exc
+                raise RuntimeError(f'PaddleOCR timed out after {timeout} seconds; source requires visual review') from exc
             returncode = process.returncode
         if not output.is_file():
             raise RuntimeError('PaddleOCR process failed: ' + stderr[-800:])
@@ -63,6 +66,18 @@ def read_image(path):
     # Return a fresh value so callers cannot mutate cached evidence.
     return json.loads(json.dumps(_ocr_cached(str(path), stat.st_mtime_ns, stat.st_size,
                                           os.environ.get('DRAWING_OCR_LANGUAGE', 'vi'))))
+
+
+def image_rotation(path):
+    """A confident rotation after EXIF correction, or zero if OCR is unavailable."""
+    path = Path(path).resolve()
+    stat = path.stat()
+    try:
+        result = _ocr_cached(str(path), stat.st_mtime_ns, stat.st_size, '', True)
+    except (RuntimeError, OSError, ValueError):
+        return 0
+    angle = result.get('rotation_deg')
+    return angle if angle in (90, 180, 270) and result.get('confidence', 0) >= 0.75 else 0
 
 
 def read_pdf_page(path, page_number, include_ocr=False):
