@@ -30,7 +30,7 @@ def _run_on_worker_loop(coro):
 
 
 @celery_app.task(bind=True, name='app.tasks.el_tasks.run_el', max_retries=None)
-def run_el(self, run_id):
+def run_el(self, run_id, queued_at=None):
     from app.services.ai.el_background import run
-    if _run_on_worker_loop(run(run_id)) == 'BUSY':
+    if _run_on_worker_loop(run(run_id, queued_at=queued_at)) == 'BUSY':
         raise self.retry(countdown=120)

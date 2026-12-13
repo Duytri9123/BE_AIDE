@@ -26,13 +26,24 @@ _heartbeat_stop = threading.Event()
 
 
 @worker_ready.connect
-def ready(**kwargs):
+def ready(sender, **kwargs):
+    queues = {queue.name for queue in sender.task_consumer.queues}
+    keys = []
+    if {'aide_analysis', 'aide_cad'} <= queues:
+        keys.append(job_queue.READY_KEY)
+    if 'aide_el' in queues:
+        keys.append(job_queue.EL_READY_KEY)
+    if not keys:
+        return
     _heartbeat_stop.clear()
     def heartbeat():
         while not _heartbeat_stop.is_set():
             try:
                 with job_queue.sync_client() as client:
-                    client.set(job_queue.READY_KEY,'1',ex=20)
+                    with client.pipeline() as pipe:
+                        for key in keys:
+                            pipe.set(key, '1', ex=20)
+                        pipe.execute()
             except Exception:
                 logger.exception('Worker heartbeat failed')
             _heartbeat_stop.wait(4)

@@ -14,6 +14,7 @@ from fastapi import HTTPException
 from app.core.config import settings
 
 TERMINAL = {'COMPLETED'}
+LEASE_RECOVERY_GRACE_SECONDS = 180
 
 
 class RunStore:
@@ -49,16 +50,44 @@ class RunStore:
                 row[key] = json.loads(row[key]) if row[key] else None
         return row
 
+    @staticmethod
+    def expire_stalled(db, owner, project, run_id=None):
+        now = time.time()
+        # Match the current state and time in the same statement as the update.
+        # A worker that claimed or renewed the run first keeps ownership.
+        db.execute("""
+            UPDATE el_runs SET status='FAILED', lease=NULL, lease_until=0, updated=?,
+                error=CASE WHEN status='QUEUED' THEN ? ELSE ? END
+            WHERE owner=? AND project=? AND (? IS NULL OR id=?)
+                AND ((status='QUEUED' AND updated<=?)
+                    OR (status IN ('RUNNING', 'PAUSING') AND lease_until<=?))
+            """, (now,
+                  'EL chưa bắt đầu xử lý trong thời gian chờ cho phép. Bạn có thể tiếp tục để thử lại.',
+                  'Mất kết nối với worker EL. Bạn có thể tiếp tục từ tiến độ đã lưu.',
+                  owner, project, run_id, run_id, now - settings.EL_QUEUE_TIMEOUT_SECONDS,
+                  now - LEASE_RECOVERY_GRACE_SECONDS))
+
+    def refresh_stalled(self, db, row):
+        now = time.time()
+        if ((row['status'] == 'QUEUED' and row['updated'] <= now - settings.EL_QUEUE_TIMEOUT_SECONDS)
+                or (row['status'] in ('RUNNING', 'PAUSING')
+                    and row['lease_until'] <= now - LEASE_RECOVERY_GRACE_SECONDS)):
+            self.expire_stalled(db, row['owner'], row['project'], row['id'])
+            return db.execute('SELECT * FROM el_runs WHERE id=?', (row['id'],)).fetchone()
+        return row
+
     def get(self, run_id, owner=None, project=None):
         with self.connect() as db:
-            row = self.decode(db.execute('SELECT * FROM el_runs WHERE id=?', (run_id,)).fetchone())
-        if not row or (owner is not None and row['owner'] != owner) or (project is not None and row['project'] != project):
-            raise HTTPException(404, 'Không tìm thấy tác vụ EL của bạn.')
-        return row
+            row = db.execute('SELECT * FROM el_runs WHERE id=?', (run_id,)).fetchone()
+            if not row or (owner is not None and row['owner'] != owner) or (project is not None and row['project'] != project):
+                raise HTTPException(404, 'Không tìm thấy tác vụ EL của bạn.')
+            return self.decode(self.refresh_stalled(db, row))
 
     def latest(self, owner, project):
         with self.connect() as db:
-            return self.decode(db.execute('SELECT * FROM el_runs WHERE owner=? AND project=? ORDER BY created DESC LIMIT 1', (owner, project)).fetchone())
+            row = db.execute('SELECT * FROM el_runs WHERE owner=? AND project=? ORDER BY created DESC LIMIT 1',
+                             (owner, project)).fetchone()
+            return self.decode(self.refresh_stalled(db, row)) if row else None
 
     def active_runs_for_projects(self, project_ids, owner=None):
         if not project_ids:
@@ -81,7 +110,9 @@ class RunStore:
                 r = self.decode(row)
                 pid = r['project']
                 if pid not in result:
-                    if r['status'] == 'RUNNING' and r.get('lease_until') and (r['lease_until'] < now - 180):
+                    if r['status'] == 'QUEUED' and r['updated'] <= now - settings.EL_QUEUE_TIMEOUT_SECONDS:
+                        continue
+                    if r['status'] in ('RUNNING', 'PAUSING') and r['lease_until'] <= now - LEASE_RECOVERY_GRACE_SECONDS:
                         continue
                     result[pid] = r
             return result
@@ -89,6 +120,7 @@ class RunStore:
     def create(self, owner, project, request_id, payload):
         with self.connect() as db:
             db.execute('BEGIN IMMEDIATE')
+            self.expire_stalled(db, owner, project)
             prior = db.execute('SELECT * FROM el_runs WHERE owner=? AND project=? AND request_id=?', (owner, project, request_id)).fetchone()
             if prior:
                 return self.decode(prior), False
@@ -125,6 +157,7 @@ class RunStore:
                 elif row['lease_until'] > time.time():
                     db.execute("UPDATE el_runs SET pause=0,status='RUNNING',updated=? WHERE id=?", (time.time(), run_id))
                 else:
+                    self.expire_stalled(db, owner, project)
                     active = db.execute("SELECT id FROM el_runs WHERE owner=? AND project=? AND id<>? AND status NOT IN ('COMPLETED','FAILED','CANCELLED')", (owner, project, run_id)).fetchone()
                     if active:
                         raise HTTPException(409, 'Dự án đang xử lý lượt EL khác. Hãy chờ lượt đó hoàn tất.')
@@ -136,18 +169,29 @@ class RunStore:
                     db.execute("UPDATE el_runs SET pause=0,status='QUEUED',error=NULL,updated=? WHERE id=?", (time.time(), run_id))
         return self.get(run_id), dispatch
 
-    def claim(self, run_id, lease):
+    def claim(self, run_id, lease, queued_at=None):
         with self.connect() as db:
             db.execute('BEGIN IMMEDIATE')
-            row = self.decode(db.execute('SELECT * FROM el_runs WHERE id=?', (run_id,)).fetchone())
+            row = db.execute('SELECT * FROM el_runs WHERE id=?', (run_id,)).fetchone()
+            if row:
+                row = self.decode(self.refresh_stalled(db, row))
             if not row or row['status'] in ('COMPLETED', 'FAILED', 'PAUSED', 'CANCELLED'):
+                return None
+            checkpoint = row['checkpoint'] or {}
+            current_dispatch = row['updated'] if row['status'] == 'QUEUED' else checkpoint.get('_dispatch_queued_at')
+            if queued_at is not None and queued_at != current_dispatch:
                 return None
             if row['lease_until'] > time.time():
                 return 'BUSY'
             if row['pause']:
                 db.execute("UPDATE el_runs SET status='PAUSED',lease=NULL,lease_until=0 WHERE id=?", (run_id,))
                 return None
-            db.execute("UPDATE el_runs SET status='RUNNING',lease=?,lease_until=?,updated=? WHERE id=?", (lease, time.time()+120, time.time(), run_id))
+            now = time.time()
+            checkpoint['_dispatch_queued_at'] = current_dispatch
+            checkpoint.setdefault('_first_started_at', now)
+            checkpoint['_segment_started_at'] = now
+            db.execute("UPDATE el_runs SET status='RUNNING',lease=?,lease_until=?,updated=?,checkpoint=? WHERE id=?",
+                       (lease, now + 120, now, json.dumps(checkpoint, ensure_ascii=False), run_id))
         return self.get(run_id)
 
     def save(self, run_id, lease, checkpoint=None, status=None, result=None, error=None):
@@ -166,10 +210,12 @@ class RunStore:
         if not changed:
             raise RuntimeError('EL worker no longer owns this run')
 
-    def dispatch_failed(self, run_id):
+    def dispatch_failed(self, run_id, queued_at):
         with self.connect() as db:
-            db.execute("UPDATE el_runs SET status='FAILED',error=?,updated=? WHERE id=? AND status='QUEUED'",
-                       ('Chưa gửi được tác vụ đến worker. Bạn có thể tiếp tục để thử lại.', time.time(), run_id))
+            db.execute("UPDATE el_runs SET status='FAILED',error=?,updated=? WHERE id=? AND status='QUEUED' AND updated=?",
+                       ('Chưa kết nối được worker EL để gửi yêu cầu. Bạn có thể tiếp tục để thử lại.',
+                        time.time(), run_id, queued_at))
+        return self.get(run_id)
 
 
 def public_run(row):
@@ -178,4 +224,7 @@ def public_run(row):
     state = row['checkpoint'] or {}
     return {k: row[k] for k in ('id', 'project', 'status', 'error', 'created', 'updated')} | {
         'message': row['payload']['message'], 'activities': state.get('activities', []),
+        'queued_at': row['updated'] if row['status'] == 'QUEUED' else None,
+        'started_at': state.get('_first_started_at'),
+        'segment_started_at': state.get('_segment_started_at'),
         'result': row['result'], 'pause_requested': bool(row['pause'])}

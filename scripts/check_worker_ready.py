@@ -13,7 +13,8 @@ from app.services import job_queue
 def main():
     try:
         with job_queue.sync_client() as client:
-            ready = bool(client.exists(job_queue.READY_KEY))
+            key = job_queue.EL_READY_KEY if '--el' in sys.argv[1:] else job_queue.READY_KEY
+            ready = bool(client.exists(key))
         print('READY' if ready else 'NOT_READY')
         return 0 if ready else 1
     except Exception:

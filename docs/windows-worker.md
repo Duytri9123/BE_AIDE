@@ -8,6 +8,7 @@ Từ workspace gốc chạy `& .\BE_AIDE\start_worker.ps1`. Worker chạy ẩn, 
 
 - `/analyze/stream` và `/analyze/generate-quotation-cad/stream` giữ định dạng SSE của FE nhưng chuyển tiếp tiến độ từ worker. Có heartbeat và header `X-Task-ID`.
 - Đóng trình duyệt không tự hủy job đã tiếp nhận. `/analyze/task/{id}` chỉ cho chủ job xem/hủy.
+- EL dùng worker riêng nhận `aide_el` và xử lý tối đa hai lượt đồng thời. Nếu worker EL chưa báo sẵn sàng, yêu cầu hiện lỗi ngay và giữ mã lượt để tiếp tục. Lượt EL chờ quá `EL_QUEUE_TIMEOUT_SECONDS` (mặc định 900 giây) hiện lỗi khi đọc trạng thái và cho phép tiếp tục. Worker AI/CAD và EL báo sẵn sàng độc lập.
 - `/analyze/async-start` trả task_id ngay. Thiếu heartbeat worker trả 503; dự án có job trả 409; hàng đợi đầy trả 429/Retry-After.
 - `/start` và `/generate-quotation-cad` giữ response cuối để tương thích. Dùng SSE hoặc async-start cho job dài để tránh timeout proxy.
 - Mặc định `QUEUE_ANALYSIS_ENABLED=true`, `ANALYSIS_MAX_PENDING_JOBS=100` (gồm job chờ/chạy), metadata/result Redis hết hạn sau 24 giờ. Redis phải được vận hành tin cậy; dữ liệu này không tồn tại vĩnh viễn nếu Redis mất dữ liệu.
@@ -23,6 +24,7 @@ Chạy từ thư mục BE_AIDE:
 
 ```powershell
 & .\venv\Scripts\python.exe scripts/check_worker_ready.py
+& .\venv\Scripts\python.exe scripts/check_worker_ready.py --el
 ```
 
 Các bộ test và kết quả chạy thử đã được lưu trữ bên ngoài dự án trong đợt dọn ngày 05/11/2026. Xem `WORKSPACE_CORE.md` ở thư mục gốc để tìm manifest và hướng dẫn khôi phục. Không dùng dữ liệu dự án thật làm fixture kiểm tra.

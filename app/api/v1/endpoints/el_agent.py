@@ -2844,10 +2844,7 @@ async def start_run(payload: ChatRequest, db=Depends(get_db), user=Depends(get_c
     row, created = await asyncio.to_thread(RunStore().create, user.id, payload.project_id,
                                          str(payload.request_id), job_payload)
     if created:
-        try:
-            await dispatch(row['id'])
-        except Exception as exc:
-            raise HTTPException(503, 'Chưa gửi được tác vụ EL đến worker. Tiến độ đã được lưu.') from exc
+        row = await dispatch(row['id'], row['updated']) or row
     return public_run(row)
 
 
@@ -2874,10 +2871,7 @@ async def control_run(run_id: str, action: str, project_id: int, db=Depends(get_
     from app.services.ai.el_background import dispatch
     row, needs_dispatch = await asyncio.to_thread(RunStore().control, run_id, user.id, project_id, action)
     if needs_dispatch:
-        try:
-            await dispatch(run_id)
-        except Exception as exc:
-            raise HTTPException(503, 'Chưa tiếp tục được tác vụ. Tiến độ đã được lưu.') from exc
+        row = await dispatch(run_id, row['updated']) or row
     return public_run(row)
 
 

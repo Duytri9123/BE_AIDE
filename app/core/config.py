@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     QUEUE_ANALYSIS_ENABLED: bool = True
     ANALYSIS_MAX_PENDING_JOBS: int = 100
     ANALYSIS_JOB_TTL_SECONDS: int = 86400
+    EL_QUEUE_TIMEOUT_SECONDS: int = 900
 
     # Qdrant
     QDRANT_HOST: str = "localhost"

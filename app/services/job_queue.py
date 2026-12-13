@@ -12,6 +12,7 @@ from app.core.config import settings
 
 PREFIX = 'aide:jobs:'
 READY_KEY = PREFIX + 'worker-ready'
+EL_READY_KEY = PREFIX + 'el-worker-ready'
 ADMIT = """
 redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', ARGV[1])
 local current = redis.call('GET', KEYS[2])

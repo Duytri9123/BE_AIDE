@@ -7,6 +7,7 @@ import time
 import uuid
 
 from starlette.requests import Request
+from app.core.config import settings
 from app.services.el_run_store import RunStore
 
 logger = logging.getLogger(__name__)
@@ -65,32 +66,35 @@ async def _deduct_el_usage(db, user, project_id: int, ai_usage: dict) -> tuple[i
     return consumed, credits_used
 
 
-async def dispatch(run_id):
+async def dispatch(run_id, queued_at):
+    from app.services import job_queue
     from app.tasks.celery_app import celery_app
+
+    def send():
+        with job_queue.sync_client() as client:
+            if not client.exists(job_queue.EL_READY_KEY):
+                raise RuntimeError('EL worker is unavailable')
+        celery_app.send_task('app.tasks.el_tasks.run_el', kwargs={'run_id': run_id, 'queued_at': queued_at}, queue='aide_el',
+                             expires=settings.EL_QUEUE_TIMEOUT_SECONDS)
+
     try:
-        await asyncio.to_thread(celery_app.send_task, 'app.tasks.el_tasks.run_el',
-                                kwargs={'run_id': run_id}, queue='aide_el')
+        await asyncio.to_thread(send)
     except Exception:
-        await asyncio.to_thread(RunStore().dispatch_failed, run_id)
-        raise
+        logger.warning('Could not dispatch EL run %s', run_id, exc_info=True)
+        return await asyncio.to_thread(RunStore().dispatch_failed, run_id, queued_at)
 
 
-async def run(run_id, store=None):
-    from app.api.v1.endpoints import el_agent
-    from app.db.session import AsyncSessionLocal
-    from app.tasks.worker_tasks import _project_user
-    from app.main import app
-    from app.schemas.ai import ChatRequest
-    from app.services.ai.el_conversation import resolve_confirmed_takeoff, resolve_request
-    from app.services.ai.el_progress import _sink, public_activity
-    from app.core.security import create_access_token
-
+async def run(run_id, store=None, queued_at=None):
     store = store or RunStore()
     lease = uuid.uuid4().hex
-    row = await asyncio.to_thread(store.claim, run_id, lease)
+    row = await asyncio.to_thread(store.claim, run_id, lease, queued_at)
     if row is None or row == 'BUSY':
         return row
-    state = row['checkpoint'] or {'observations': [], 'activities': [], 'completed_writes': []}
+    from app.services.ai.el_progress import _sink, public_activity
+    from app.core.token_estimator import TOKENS_PER_CREDIT, tracked_ai_usage
+
+    state = row['checkpoint'] or {}
+    state.setdefault('completed_writes', [])
     async def heartbeat():
         while True:
             await asyncio.sleep(20)
@@ -144,9 +148,16 @@ async def run(run_id, store=None):
             return
 
     token = _sink.set(activity)
-    from app.core.token_estimator import TOKENS_PER_CREDIT, tracked_ai_usage
     with tracked_ai_usage() as ai_usage:
         try:
+            from app.api.v1.endpoints import el_agent
+            from app.core.security import create_access_token
+            from app.db.session import AsyncSessionLocal
+            from app.main import app
+            from app.schemas.ai import ChatRequest
+            from app.services.ai.el_conversation import resolve_confirmed_takeoff, resolve_request
+            from app.tasks.worker_tasks import _project_user
+
             async with AsyncSessionLocal() as db:
                 _, user = await _project_user(db, row['project'], row['owner'])
                 context = dict(row['payload'].get('context') or {})
