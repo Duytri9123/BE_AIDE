@@ -33,8 +33,8 @@ def region_world(bounds, region=None):
 def region_normalized(bounds, window):
     left, bottom, right, top = bounds
     x1, y1, x2, y2 = window
-    return [max(0, (x1-left)/(right-left)), max(0, (top-y2)/(top-bottom)),
-            min(1, (x2-left)/(right-left)), min(1, (top-y1)/(top-bottom))]
+    return [float(max(0.0, (x1-left)/(right-left))), float(max(0.0, (top-y2)/(top-bottom))),
+            float(min(1.0, (x2-left)/(right-left))), float(min(1.0, (top-y1)/(top-bottom)))]
 
 
 @lru_cache(maxsize=8)

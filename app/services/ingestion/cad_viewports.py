@@ -48,31 +48,61 @@ def schematic_sheet_windows(doc, labels, world_bounds):
     from app.services.ingestion.cad_source_evidence import plain,region_normalized
     titles=[r for r in labels if 'SO DO NGUYEN LY' in plain(r['text']) or 'SINGLE LINE' in plain(r['text'])]
     electrical=[r for r in labels if re.match(r'^(?:MCCB|MCB|RCBO|RCCB|ACB)(?:\b|[-])',plain(r['text']).strip())]
-    if not titles or not electrical:return []
+    if not electrical:return []
     rectangles={};candidates=[]
-    for insert in doc.modelspace().query('INSERT'):
-        name=insert.dxf.name
-        if name not in rectangles:
-            rectangles[name]=[]
-            block=doc.blocks.get(name)
-            if block:
-                for poly in block.query('LWPOLYLINE'):
-                    if not poly.closed or len(poly) not in (4,5) or any(p[0] for p in poly.get_points('b')):continue
-                    points=list(poly.get_points('xy'))
-                    xs=sorted({round(p[0],6) for p in points});ys=sorted({round(p[1],6) for p in points})
-                    if len(xs)==2 and len(ys)==2 and xs[1]>xs[0] and ys[1]>ys[0]:
-                        rectangles[name].append([(x,y,0) for x,y in points])
-        for rectangle in rectangles[name]:
-            box=BoundingBox(insert.matrix44().transform_vertices(rectangle))
-            window=[box.extmin.x,box.extmin.y,box.extmax.x,box.extmax.y]
-            inside=lambda r:window[0]<=r['x']<=window[2] and window[1]<=r['y']<=window[3]
-            if any(inside(t) for t in titles) and any(inside(r) for r in electrical):candidates.append(window)
-    chosen=[]
-    for title in titles:
-        containing=[w for w in candidates if w[0]<=title['x']<=w[2] and w[1]<=title['y']<=w[3]]
-        if containing:
-            window=min(containing,key=lambda w:(w[2]-w[0])*(w[3]-w[1]))
-            if window not in chosen:chosen.append(window)
-        else:
-            return []  # Never omit a titled schematic that lacks a safe native frame.
-    return [region_normalized(world_bounds,w) for w in chosen]
+    if titles:
+        for insert in doc.modelspace().query('INSERT'):
+            name=insert.dxf.name
+            if name not in rectangles:
+                rectangles[name]=[]
+                block=doc.blocks.get(name)
+                if block:
+                    for poly in block.query('LWPOLYLINE'):
+                        if not poly.closed or len(poly) not in (4,5) or any(p[0] for p in poly.get_points('b')):continue
+                        points=list(poly.get_points('xy'))
+                        xs=sorted({round(p[0],6) for p in points});ys=sorted({round(p[1],6) for p in points})
+                        if len(xs)==2 and len(ys)==2 and xs[1]>xs[0] and ys[1]>ys[0]:
+                            rectangles[name].append([(x,y,0) for x,y in points])
+            for rectangle in rectangles[name]:
+                box=BoundingBox(insert.matrix44().transform_vertices(rectangle))
+                window=[box.extmin.x,box.extmin.y,box.extmax.x,box.extmax.y]
+                inside=lambda r:window[0]<=r['x']<=window[2] and window[1]<=r['y']<=window[3]
+                if any(inside(t) for t in titles) and any(inside(r) for r in electrical):candidates.append(window)
+        chosen=[]
+        for title in titles:
+            containing=[w for w in candidates if w[0]<=title['x']<=w[2] and w[1]<=title['y']<=w[3]]
+            if containing:
+                window=min(containing,key=lambda w:(w[2]-w[0])*(w[3]-w[1]))
+                if window not in chosen:chosen.append(window)
+            else:
+                chosen=[]
+                break
+        if chosen:
+            return [region_normalized(world_bounds,w) for w in chosen]
+    # Fallback: large closed modelspace rectangular zone frames enclosing electrical labels.
+    span_area = max((world_bounds[2]-world_bounds[0])*(world_bounds[3]-world_bounds[1]), 1.0)
+    ms_windows=[]
+    for poly in doc.modelspace().query('LWPOLYLINE'):
+        if not poly.closed or len(poly) not in (4,5) or any(p[0] for p in poly.get_points('b')):
+            continue
+        points=list(poly.get_points('xy'))
+        xs=sorted({round(p[0],3) for p in points});ys=sorted({round(p[1],3) for p in points})
+        if len(xs)!=2 or len(ys)!=2 or xs[1]<=xs[0] or ys[1]<=ys[0]:
+            continue
+        area=(xs[1]-xs[0])*(ys[1]-ys[0])
+        if area < span_area*0.04 or area > span_area*0.92:
+            continue
+        window=[float(xs[0]),float(ys[0]),float(xs[1]),float(ys[1])]
+        elec_count=sum(1 for r in electrical if window[0]<=r['x']<=window[2] and window[1]<=r['y']<=window[3])
+        if elec_count >= 3 and window not in ms_windows:
+            ms_windows.append(window)
+    # Keep outermost zone frames when multiple nested rectangles exist (up to 6 viewports).
+    if len(ms_windows) >= 2:
+        outer=[]
+        for w in ms_windows:
+            if not any(o is not w and o[0]<=w[0] and o[1]<=w[1] and o[2]>=w[2] and o[3]>=w[3] for o in ms_windows):
+                outer.append(w)
+        outer.sort(key=lambda w:(-w[3],w[0]))
+        if 2 <= len(outer) <= 6:
+            return [region_normalized(world_bounds,w) for w in outer]
+    return []

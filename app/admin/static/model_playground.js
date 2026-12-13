@@ -7,6 +7,7 @@
     const autoBox = agentConfig.querySelector('[data-auto-routing]');
     const visionSelect = agentConfig.elements.vision_target || agentConfig.elements.connection_id;
     const textSelect = agentConfig.elements.text_target;
+    const fileSelect = agentConfig.elements.file_target;
     const saveButton = agentConfig.querySelector('[data-agent-submit]');
     const dirtyStatus = agentConfig.querySelector('[data-agent-dirty]');
     const runStatus = agentRun.querySelector('[data-agent-run-status]');
@@ -15,6 +16,7 @@
       currentMode(),
       visionSelect ? visionSelect.value : '',
       textSelect ? textSelect.value : '',
+      fileSelect ? fileSelect.value : '',
       new FormData(agentConfig).getAll('agent'),
     ]);
     const savedConfig = snapshot();

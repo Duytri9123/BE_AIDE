@@ -946,8 +946,17 @@ async def extract_confirmed_panels(db, project_id, panels, message, *, input_con
                         'spec_derived_from': f"incomer:{incomer.get('tag') or incomer.get('name') or in_rating}",
                     }
 
+    from app.services.ai.el_conversation import requested_brand
+    from app.services.ai.panel_pricebook_selection import apply_panel_pricebook
     from app.services.ai.standard_device_catalog import get_standard_candidates
+
+    preferred_brand = requested_brand(message)
+    await asyncio.to_thread(apply_panel_pricebook, result, preferred_brand=preferred_brand)
     for row in result:
+        if row.get('sku') and not row.get('suggested_sku'):
+            row['suggested_sku'] = row['sku']
+        if row.get('brand') and not is_db_catalog_brand(row.get('brand')):
+            row['brand_is_candidate'] = True
         existing = row.get('catalog_candidates') or {}
         if not existing or not any(existing.values()):
             standard = get_standard_candidates(
@@ -956,18 +965,18 @@ async def extract_confirmed_panels(db, project_id, panels, message, *, input_con
                 row.get('name'),
                 row.get('poles'),
                 row.get('in_a'),
-                row.get('icu_ka')
+                row.get('icu_ka'),
             )
             if standard:
                 row['catalog_candidates'] = standard
+                panel_brand = row.get('brand')
                 if not row.get('suggested_sku'):
-                    first_brand = next(iter(standard.keys()), None)
-                    if first_brand and standard[first_brand]:
-                        row['suggested_sku'] = standard[first_brand][0].get('sku')
+                    chosen_brand = panel_brand if panel_brand in standard else next(iter(standard.keys()), None)
+                    if chosen_brand and standard[chosen_brand]:
+                        row['suggested_sku'] = standard[chosen_brand][0].get('sku')
                         if not row.get('brand'):
-                            row['brand'] = first_brand
-                            # Chỉ đánh dấu brand_is_candidate nếu hãng thực sự nằm ngoài catalog hệ thống
-                            if not is_db_catalog_brand(first_brand):
+                            row['brand'] = chosen_brand
+                            if not is_db_catalog_brand(chosen_brand):
                                 row['brand_is_candidate'] = True
 
     # Phân nhóm mạch logic chuẩn xác (Logic mạch sơ đồ nguyên lý SLD):

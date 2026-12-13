@@ -47,6 +47,8 @@ def _rating(spec, terms):
 def _extract_row_currents(row):
     spec = row.get('specifications') or {}
     raw = _rating(spec, ['in (a)', 'dinh muc in', 'dong dinh muc (a)', 'dong dinh muc', 'rated current'])
+    if raw is None:
+        raw = next((v for k, v in spec.items() if _strip_accents(k).strip().lower() == 'in'), None)
     nums = _numbers(raw)
     if nums:
         return nums

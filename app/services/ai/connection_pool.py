@@ -284,23 +284,28 @@ class ConnectionPoolService:
             raise AIVisionError('Chưa chọn model cho kết nối AI.', {'hint': 'missing_selected_model'})
         # The caller must not override the model selected for a BE connection.
         call_kwargs.pop("model", None)
-        if getattr(call_fn, "__name__", "") == "analyze_image" and len(connections) > 1:
+        if getattr(call_fn, "__name__", "") in {"analyze_image", "analyze_text"} and len(connections) > 1:
             from app.services.ai.model_capabilities import (
-                can_read_image, classify_model_capability, load_selected_model_capabilities,
+                can_read_image, capability_sort_rank, classify_model_capability, load_selected_model_capabilities,
             )
 
             async with _get_db_lock(db):
                 selected_capabilities = await load_selected_model_capabilities(db, connections)
 
-            def _is_img_conn(conn: AiConnection) -> bool:
-                m = (conn.selected_model or "").strip()
-                return bool(m) and can_read_image(classify_model_capability(
-                    conn.provider, m, configured=selected_capabilities.get((conn.provider, m)),
-                ))
+            is_vision = getattr(call_fn, "__name__", "") == "analyze_image"
 
-            img_conns = [c for c in connections if _is_img_conn(c)]
-            if img_conns:
-                connections = img_conns + [c for c in connections if c not in img_conns]
+            def _conn_rank(conn: AiConnection) -> int:
+                m = (conn.selected_model or "").strip()
+                if not m:
+                    return 99
+                cap = classify_model_capability(
+                    conn.provider, m, configured=selected_capabilities.get((conn.provider, m)),
+                )
+                if is_vision and not can_read_image(cap):
+                    return 50
+                return capability_sort_rank(cap, prefer="all_first")
+
+            connections = sorted(connections, key=_conn_rank)
         last_error: Optional[Exception] = None
         errors_log: List[str] = []
 

@@ -33,6 +33,7 @@ def get_standard_candidates(
     norm_cat = _CATEGORY_ALIASES.get(cat, cat)
 
     try:
+        from app.services.ai.manufacturer_registry import canonical_brand
         from app.services.ai.takeoff_pricebook import match_device, published_rows
         rows = published_rows()
     except Exception:
@@ -40,10 +41,16 @@ def get_standard_candidates(
     if not rows:
         return {}
 
-    brands = sorted({str(r.get('brand') or '').strip() for r in rows if str(r.get('brand') or '').strip()})
+    by_brand: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+    for r in rows:
+        raw_b = str(r.get('brand') or '').strip()
+        if raw_b:
+            by_brand[canonical_brand(raw_b) or raw_b].append(r)
+
     candidates: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
 
-    for brand in brands:
+    for brand in sorted(by_brand.keys()):
+        brand_rows = by_brand[brand]
         probe = {
             'category': norm_cat,
             'spec': spec or '',
@@ -54,7 +61,7 @@ def get_standard_candidates(
             'icu_ka': icu_ka,
         }
         try:
-            res = match_device(probe, rows, candidate_limit=3)
+            res = match_device(probe, brand_rows, candidate_limit=3)
         except Exception:
             continue
         choices = res.get('choices') or []

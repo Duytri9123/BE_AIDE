@@ -105,11 +105,13 @@ async def resolve_request(db, message, context):
             }
 
     brand = requested_brand(message)
-    if context.get('iteration_id') and brand and re.fullmatch(
-            r'(?:(?:toi muon|toi can|hay|vui long|giup toi)\s+)?'
-            r'(?:dung|su dung|chon|doi|thay|chuyen|cap nhat)\s+'
-            r'(?:(?:sang|thanh|qua)\s+)?(?:hang\s+)?' + re.escape(brand.lower()) +
-            r'(?:\s+(?:cho\s+)?(?:tat ca|toan bo)(?:\s+thiet bi)?)?', normalized):
+    if (
+        context.get('iteration_id')
+        and brand
+        and not normalized.endswith('?')
+        and not re.search(r'\b(?:khong|chua|dung|hoi|tai sao|bao nhieu|la gi|co phai|bao gia|lap bao gia|boc tach)\b', normalized)
+        and re.search(r'\b(?:dung|su dung|chon|doi|thay|chuyen|cap nhat|bo sung|ap gia|tra ma|tim ma|sang|thanh)\b', normalized)
+    ):
         return {'original': message, 'effective': message, 'intent': 'catalog_update', 'direct_brand_update': True}
     cached = context.get('resolved_request') or {}
     if isinstance(cached, dict) and cached.get('effective') == message:

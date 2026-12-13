@@ -34,7 +34,7 @@ def _norm(value):
 def _values(row, field):
     spec = row.get('specifications') or {}
     keys = {'poles':('Số cực', 'Poles', 'so_cuc', 'Số pha'),
-            'current':('In (A)', 'Dòng định mức (A)', 'Dòng định mức', 'Rated current (A)', 'Dòng định mức / dải dòng (A)', 'Dải dòng (A)'),
+            'current':('In (A)', 'In', 'Dòng định mức (A)', 'Dòng định mức', 'Rated current (A)', 'Dòng định mức / dải dòng (A)', 'Dải dòng (A)'),
             'icu':('Icu(KA)', 'Icu (kA)', 'Icu (KA)', 'Icn(KA)', 'Icn (kA)', 'Icn', 'Inc(KA)', 'Khả năng cắt và điện áp', 'Khả năng cắt danh mục tại 230 V AC (kA)', 'Khả năng cắt danh mục tại 400 V AC (kA)', 'Khả năng cắt')}[field]
     text = ' '.join(str(spec.get(k) or '') for k in keys)
     if field == 'poles':

@@ -99,14 +99,18 @@ class AgentManagementView(BaseView):
                     if routing_mode == "auto":
                         connection_id, vision_model = "", ""
                         text_connection_id, text_model = "", ""
+                        file_connection_id, file_model = "", ""
                     else:
                         raw_vision = str(form.get("vision_target") or form.get("connection_id") or "")
                         connection_id, vision_model = _parse_target(raw_vision)
                         text_connection_id, text_model = _parse_target(str(form.get("text_target") or ""))
+                        file_connection_id, file_model = _parse_target(str(form.get("file_target") or ""))
                         if connection_id and connection_id not in available_ids and connection_id != config.connection_id:
                             raise HTTPException(400, "Kết nối đọc ảnh đã chọn không khả dụng.")
                         if text_connection_id and text_connection_id not in available_ids and text_connection_id != config.text_connection_id:
                             raise HTTPException(400, "Kết nối xử lý text đã chọn không khả dụng.")
+                        if file_connection_id and file_connection_id not in available_ids and file_connection_id != config.file_connection_id:
+                            raise HTTPException(400, "Kết nối đọc file đã chọn không khả dụng.")
 
                     enabled = frozenset(OPTIONAL_AGENTS).intersection(form.getlist("agent"))
                     config = AgentConfiguration(
@@ -116,6 +120,8 @@ class AgentManagementView(BaseView):
                         vision_model=vision_model,
                         text_connection_id=text_connection_id,
                         text_model=text_model,
+                        file_connection_id=file_connection_id,
+                        file_model=file_model,
                     )
                     if row is None:
                         row = SystemSetting(key=AGENT_SETTINGS_KEY)
@@ -154,10 +160,16 @@ class AgentManagementView(BaseView):
                 models_by_provider.setdefault(m.provider_id.lower(), []).append(m)
 
             cap_groups = summarize_connection_models(connections, models_by_provider)
-            vision_candidates = cap_groups["both"] + cap_groups["vision"]
-            text_candidates = cap_groups["both"] + cap_groups["text"]
-            auto_vision = next((m for m in vision_candidates if m["is_default"] == "1"), vision_candidates[0] if vision_candidates else None)
-            auto_text = next((m for m in text_candidates if m["is_default"] == "1"), text_candidates[0] if text_candidates else None)
+            def _pick_preferred(groups: list[list[dict]]) -> dict | None:
+                for grp in groups:
+                    if not grp:
+                        continue
+                    return next((m for m in grp if m["is_default"] == "1"), grp[0])
+                return None
+
+            auto_vision = _pick_preferred([cap_groups["all"], cap_groups["both"], cap_groups["vision"]])
+            auto_text = _pick_preferred([cap_groups["all"], cap_groups["both"], cap_groups["file"], cap_groups["text"]])
+            auto_file = _pick_preferred([cap_groups["all"], cap_groups["both"], cap_groups["file"]])
 
             selected_vision_target = f"{config.connection_id}::{config.vision_model}" if (config.connection_id and config.vision_model) else ""
             if not selected_vision_target and config.connection_id:
@@ -165,6 +177,7 @@ class AgentManagementView(BaseView):
                 if conn_match and conn_match.selected_model:
                     selected_vision_target = f"{conn_match.id}::{conn_match.selected_model}"
             selected_text_target = f"{config.text_connection_id}::{config.text_model}" if (config.text_connection_id and config.text_model) else ""
+            selected_file_target = f"{config.file_connection_id}::{config.file_model}" if (config.file_connection_id and config.file_model) else ""
 
             current_user = await db.get(User, user_id)
             proj_query = select(Project).where(Project.deleted_at.is_(None))
@@ -210,8 +223,10 @@ class AgentManagementView(BaseView):
                     "cap_groups": cap_groups,
                     "auto_vision": auto_vision,
                     "auto_text": auto_text,
+                    "auto_file": auto_file,
                     "selected_vision_target": selected_vision_target,
                     "selected_text_target": selected_text_target,
+                    "selected_file_target": selected_file_target,
                     "project_choices": project_choices,
                     "csrf": csrf,
                     "message": message,

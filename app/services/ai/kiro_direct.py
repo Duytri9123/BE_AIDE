@@ -22,7 +22,7 @@ KIRO_RUNTIME_BASE_URL = "https://q.us-east-1.amazonaws.com"
 KIRO_AUTH_URL = "https://prod.us-east-1.auth.desktop.kiro.dev"
 KIRO_BUILDER_START_URL = "https://view.awsapps.com/start"
 KIRO_DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
-KIRO_DEFAULT_MODEL = "kr/claude-haiku-4.5"
+KIRO_DEFAULT_MODEL = "kr/claude-sonnet-4.5"
 
 
 def is_kiro_endpoint(url: str) -> bool:

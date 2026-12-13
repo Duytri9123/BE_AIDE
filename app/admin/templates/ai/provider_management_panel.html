@@ -204,10 +204,11 @@
                 <span>{{ model.label }}</span>
                 {% if cap %}
                   <span aria-hidden="true">·</span>
-                  <span class="{{ 'text-primary' if cap.key == 'both' else 'text-success' if cap.key == 'vision' else 'text-muted' }} fw-semibold">{{ cap.label }}</span>
+                  <span class="{{ 'text-primary' if cap.key in ('all', 'both') else 'text-success' if cap.key in ('vision', 'file') else 'text-muted' }} fw-semibold">{{ cap.label }}</span>
                 {% endif %}
-                {% if not cap or cap.key != 'text' %}<i class="fa-regular fa-eye ms-1 opacity-75" title="Đọc được ảnh"></i>{% endif %}
-                {% if not cap or cap.key != 'vision' %}<i class="fa-solid fa-brain ms-1 opacity-75" title="Xử lý Text / Suy luận"></i>{% endif %}
+                {% if not cap or cap.key in ('all', 'both', 'vision') %}<i class="fa-regular fa-eye ms-1 opacity-75" title="Đọc được ảnh"></i>{% endif %}
+                {% if not cap or cap.key in ('all', 'both', 'file', 'text') %}<i class="fa-solid fa-brain ms-1 opacity-75" title="Xử lý Text / Suy luận"></i>{% endif %}
+                {% if not cap or cap.key in ('all', 'both', 'file') %}<i class="fa-regular fa-file-lines ms-1 opacity-75" title="Đọc File"></i>{% endif %}
               </span>
             </div>
             <div class="gemini-model-actions">
@@ -244,7 +245,7 @@
           <div class="col-md-4">
             <label class="connection-label mb-1" for="provider-model-capability">Loại đầu vào</label>
             <select class="form-select form-select-sm" id="provider-model-capability" name="input_capability">
-              {% for value, label in [('auto', 'Tự nhận dạng'), ('both', 'Ảnh và văn bản'), ('vision', 'Chỉ ảnh'), ('text', 'Chỉ văn bản')] %}
+              {% for value, label in [('auto', 'Tự nhận dạng'), ('all', 'Ảnh, Text & File'), ('both', 'Ảnh và văn bản'), ('vision', 'Chỉ ảnh'), ('file', 'Chỉ đọc File'), ('text', 'Chỉ văn bản')] %}
                 <option value="{{ value }}"{% if model_form.capability == value %} selected{% endif %}>{{ label }}</option>
               {% endfor %}
             </select>

@@ -79,16 +79,24 @@ def compatible_brand_replacements(devices, brand, rows=None):
     return result, changed
 
 
-async def research_brand_replacements(devices, brand, db):
-    """Try published data first, then research unresolved rows as one grounded batch."""
+async def research_brand_replacements(devices, brand, db, *, allow_web_research: bool = False):
+    """Try published data first; only research unresolved rows externally if the brand is absent from local catalogs."""
+    from app.services.ai.takeoff_pricebook import published_rows
+
     items, _ = await asyncio.to_thread(compatible_brand_replacements, devices, brand)
     if not brand:
         return items, 0
+    target_canon = canonical_brand(brand)
+    has_published_brand = await asyncio.to_thread(
+        lambda: any(canonical_brand(r.get('brand')) == target_canon for r in published_rows())
+    )
+    if has_published_brand and not allow_web_research:
+        return items, sum(item != source for source, item in zip(devices, items))
     from app.services.library_review_scope import MAIN_DEVICE_TYPES
     unresolved = [index for index, (source, item) in enumerate(zip(devices, items))
                   if item == source
                   and str(source.get('category') or '').upper().replace(' ', '_') in MAIN_DEVICE_TYPES
-                  and canonical_brand(source.get('brand')) != canonical_brand(brand)
+                  and canonical_brand(source.get('brand')) != target_canon
                   and source.get('selection_source') != 'approved_quotation']
     if unresolved:
         try:

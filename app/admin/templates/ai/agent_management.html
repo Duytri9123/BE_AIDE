@@ -11,12 +11,14 @@
 
 {% block content %}
 {% include "ai/model_tabs.html" %}
-{% set cap_groups = cap_groups|default({'both': [], 'vision': [], 'text': []}) %}
+{% set cap_groups = cap_groups|default({'all': [], 'both': [], 'vision': [], 'file': [], 'text': []}) %}
 {% set project_choices = project_choices|default([]) %}
 {% set selected_vision_target = selected_vision_target|default('') %}
 {% set selected_text_target = selected_text_target|default('') %}
+{% set selected_file_target = selected_file_target|default('') %}
 {% set auto_vision = auto_vision|default(none) %}
 {% set auto_text = auto_text|default(none) %}
+{% set auto_file = auto_file|default(none) %}
 
 {% if usage_tab %}
   {% if playground_usage is defined %}{% include "ai/model_usage.html" %}{% endif %}
@@ -72,14 +74,14 @@
 
         <div class="agent-auto-summary" data-auto-routing{% if config.routing_mode == 'custom' %} hidden{% endif %}>
           <div class="agent-auto-row">
-            <span class="fw-semibold text-dark">Đọc ảnh (Vision / Cả 2):</span>
+            <span class="fw-semibold text-dark">Đọc ảnh (Vision / Đa phương thức):</span>
             {% if auto_vision %}
               <span class="text-primary fw-semibold">{{ auto_vision.connection_name }} · {{ auto_vision.model_key }} ({{ auto_vision.capability_label }})</span>
             {% else %}
               <span class="text-danger fw-semibold agent-heading-inline">
                 <span>Chưa có model đọc ảnh</span>
                 <button type="button" class="agent-tip-icon text-danger" data-bs-toggle="tooltip"
-                        title="Các kết nối hiện tại chỉ bật model Text (vd: nemotron-3.5-lightning). Hãy bật thêm model đọc được ảnh như Nemotron 3.5 Bolt, Gemini, Claude hoặc GPT-6."
+                        title="Các kết nối hiện tại chỉ bật model Text (vd: nemotron-3.5-lightning). Hãy bật thêm model đọc được ảnh như Sonnet, Gemini hoặc GPT-4o+."
                         aria-label="Chi tiết lỗi thiếu model đọc ảnh">
                   <i class="fa-regular fa-circle-question" aria-hidden="true"></i>
                 </button>
@@ -94,6 +96,14 @@
               <span class="text-muted">Chưa có model text</span>
             {% endif %}
           </div>
+          <div class="agent-auto-row">
+            <span class="fw-semibold text-dark">Đọc File (PDF / CAD / Tài liệu):</span>
+            {% if auto_file %}
+              <span class="text-primary fw-semibold">{{ auto_file.connection_name }} · {{ auto_file.model_key }} ({{ auto_file.capability_label }})</span>
+            {% else %}
+              <span class="text-muted">Chưa có model đọc file</span>
+            {% endif %}
+          </div>
         </div>
 
         <div class="d-grid gap-3" data-custom-routing{% if config.routing_mode != 'custom' %} hidden{% endif %}>
@@ -104,8 +114,17 @@
               {% if missing_connection %}
                 <option value="{{ config.connection_id }}" selected disabled>Kết nối đã lưu không khả dụng</option>
               {% endif %}
+              {% if cap_groups.all %}
+                <optgroup label="Ảnh, Text &amp; File (Ưu tiên)">
+                  {% for item in cap_groups.all %}
+                    <option value="{{ item.value }}"{% if selected_vision_target == item.value %} selected{% endif %}>
+                      {{ item.connection_name }} · {{ item.provider }} / {{ item.model_key }}
+                    </option>
+                  {% endfor %}
+                </optgroup>
+              {% endif %}
               {% if cap_groups.both %}
-                <optgroup label="Đọc cả 2 (Ảnh &amp; Text)">
+                <optgroup label="Ảnh &amp; Text">
                   {% for item in cap_groups.both %}
                     <option value="{{ item.value }}"{% if selected_vision_target == item.value %} selected{% endif %}>
                       {{ item.connection_name }} · {{ item.provider }} / {{ item.model_key }}
@@ -138,9 +157,27 @@
             <label for="agent-text-target" class="connection-label">Model xử lý Text</label>
             <select id="agent-text-target" name="text_target" class="form-select">
               <option value="">Auto theo thứ tự ưu tiên</option>
+              {% if cap_groups.all %}
+                <optgroup label="Ảnh, Text &amp; File (Ưu tiên)">
+                  {% for item in cap_groups.all %}
+                    <option value="{{ item.value }}"{% if selected_text_target == item.value %} selected{% endif %}>
+                      {{ item.connection_name }} · {{ item.provider }} / {{ item.model_key }}
+                    </option>
+                  {% endfor %}
+                </optgroup>
+              {% endif %}
               {% if cap_groups.both %}
-                <optgroup label="Đọc cả 2 (Ảnh &amp; Text)">
+                <optgroup label="Ảnh &amp; Text">
                   {% for item in cap_groups.both %}
+                    <option value="{{ item.value }}"{% if selected_text_target == item.value %} selected{% endif %}>
+                      {{ item.connection_name }} · {{ item.provider }} / {{ item.model_key }}
+                    </option>
+                  {% endfor %}
+                </optgroup>
+              {% endif %}
+              {% if cap_groups.file %}
+                <optgroup label="Đọc File &amp; Text">
+                  {% for item in cap_groups.file %}
                     <option value="{{ item.value }}"{% if selected_text_target == item.value %} selected{% endif %}>
                       {{ item.connection_name }} · {{ item.provider }} / {{ item.model_key }}
                     </option>
@@ -158,12 +195,56 @@
               {% endif %}
             </select>
           </div>
+
+          <div>
+            <label for="agent-file-target" class="connection-label">Model đọc File (PDF / CAD / Tài liệu)</label>
+            <select id="agent-file-target" name="file_target" class="form-select">
+              <option value="">Auto theo thứ tự ưu tiên</option>
+              {% if cap_groups.all %}
+                <optgroup label="Ảnh, Text &amp; File (Ưu tiên)">
+                  {% for item in cap_groups.all %}
+                    <option value="{{ item.value }}"{% if selected_file_target == item.value %} selected{% endif %}>
+                      {{ item.connection_name }} · {{ item.provider }} / {{ item.model_key }}
+                    </option>
+                  {% endfor %}
+                </optgroup>
+              {% endif %}
+              {% if cap_groups.both %}
+                <optgroup label="Ảnh &amp; Text">
+                  {% for item in cap_groups.both %}
+                    <option value="{{ item.value }}"{% if selected_file_target == item.value %} selected{% endif %}>
+                      {{ item.connection_name }} · {{ item.provider }} / {{ item.model_key }}
+                    </option>
+                  {% endfor %}
+                </optgroup>
+              {% endif %}
+              {% if cap_groups.file %}
+                <optgroup label="Chỉ đọc File">
+                  {% for item in cap_groups.file %}
+                    <option value="{{ item.value }}"{% if selected_file_target == item.value %} selected{% endif %}>
+                      {{ item.connection_name }} · {{ item.provider }} / {{ item.model_key }}
+                    </option>
+                  {% endfor %}
+                </optgroup>
+              {% endif %}
+            </select>
+          </div>
         </div>
 
-        {% if cap_groups.both or cap_groups.text %}
+        {% if cap_groups.all or cap_groups.both or cap_groups.file or cap_groups.text %}
           <div class="agent-cap-grid" aria-label="Phân loại model khả dụng">
             <div class="agent-cap-col">
-              <div class="agent-cap-title text-primary">Ảnh &amp; Text ({{ cap_groups.both|length }})</div>
+              <div class="agent-cap-title text-primary">Ảnh, Text &amp; File — Ưu tiên ({{ cap_groups.all|length }})</div>
+              <ul class="agent-cap-list">
+                {% for item in cap_groups.all[:4] %}
+                  <li title="{{ item.connection_name }} · {{ item.model_key }}">{{ item.provider }} · {{ item.model_key }}</li>
+                {% else %}
+                  <li class="text-muted">—</li>
+                {% endfor %}
+              </ul>
+            </div>
+            <div class="agent-cap-col">
+              <div class="agent-cap-title text-dark">Ảnh &amp; Text ({{ cap_groups.both|length }})</div>
               <ul class="agent-cap-list">
                 {% for item in cap_groups.both[:4] %}
                   <li title="{{ item.connection_name }} · {{ item.model_key }}">{{ item.provider }} · {{ item.model_key }}</li>
@@ -173,9 +254,9 @@
               </ul>
             </div>
             <div class="agent-cap-col">
-              <div class="agent-cap-title text-muted">Chỉ đọc Text ({{ cap_groups.text|length }})</div>
+              <div class="agent-cap-title text-muted">Chỉ đọc File / Text ({{ (cap_groups.file|length) + (cap_groups.text|length) }})</div>
               <ul class="agent-cap-list">
-                {% for item in cap_groups.text[:4] %}
+                {% for item in (cap_groups.file + cap_groups.text)[:4] %}
                   <li title="{{ item.connection_name }} · {{ item.model_key }}">{{ item.provider }} · {{ item.model_key }}</li>
                 {% else %}
                   <li class="text-muted">—</li>

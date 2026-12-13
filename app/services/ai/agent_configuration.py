@@ -23,6 +23,8 @@ class AgentConfiguration:
     vision_model: str = ""
     text_connection_id: str = ""
     text_model: str = ""
+    file_connection_id: str = ""
+    file_model: str = ""
 
     def serialize(self) -> str:
         return json.dumps({
@@ -31,6 +33,8 @@ class AgentConfiguration:
             "vision_model": self.vision_model,
             "text_connection_id": self.text_connection_id,
             "text_model": self.text_model,
+            "file_connection_id": self.file_connection_id,
+            "file_model": self.file_model,
             "enabled_agents": sorted(self.enabled_agents),
         })
 
@@ -52,4 +56,6 @@ async def load_agent_configuration(db: AsyncSession) -> tuple[AgentConfiguration
         vision_model=str(data.get("vision_model") or ""),
         text_connection_id=str(data.get("text_connection_id") or ""),
         text_model=str(data.get("text_model") or ""),
+        file_connection_id=str(data.get("file_connection_id") or ""),
+        file_model=str(data.get("file_model") or ""),
     ), row
