@@ -10,6 +10,7 @@ from starlette.responses import JSONResponse, RedirectResponse
 from app.api.v1.endpoints.admin_helpers import (
     _call_anthropic, _call_antigravity, _call_codex, _call_google_gemini, _call_openai_compatible,
 )
+from app.core.exceptions import AIVisionError
 from app.models.ai_connection import AiConnection
 from app.models.ai_provider import AiProvider
 from app.models.ai_provider_model import AiProviderModel
@@ -25,11 +26,7 @@ from app.services.ai.nous_direct import (
     request_nous_device_code,
 )
 from app.services.ai.kiro_direct import (
-    build_kiro_headers,
-    get_kiro_active_token,
-    is_kiro_connection,
-    normalize_kiro_model,
-    KIRO_PROXY_BASE_URL,
+    KIRO_DEFAULT_MODEL, discover_kiro_models, prepare_kiro_connection, sync_kiro_catalog, test_kiro,
 )
 from app.services.ai.openrouter_direct import (
     is_openrouter_endpoint,
@@ -54,10 +51,6 @@ def _supports_custom_headers(provider: AiProvider) -> bool:
 
 def _is_nous_connection(connection: AiConnection) -> bool:
     return isinstance(connection.quotas, dict) and bool(connection.quotas.get("nous_refresh_token"))
-
-
-def _is_kiro_connection_local(connection: AiConnection) -> bool:
-    return connection.provider == "kiro" or is_kiro_connection(connection)
 
 
 class GeminiManagementView(BaseView):
@@ -250,7 +243,21 @@ class GeminiManagementView(BaseView):
                         custom_headers = await reset_provider_custom_headers(db, provider_id)
                         target_url = return_url.include_query_params(msg="headers_reset")
                         return RedirectResponse(target_url, status_code=303)
-                    if action == "sync" and connection and connection.api_key:
+                    if action == "sync" and connection and connection.api_key and provider_id == "kiro":
+                        catalog = await discover_kiro_models(await prepare_kiro_connection(connection))
+                        if not catalog:
+                            raise ValueError("Tài khoản Kiro chưa có model khả dụng.")
+                        models = await sync_kiro_catalog(
+                            db, catalog, prune=not any(c.is_active and c.id != connection.id for c in connections),
+                        )
+                        if connection.selected_model not in catalog:
+                            available = [m for m in models if m.is_active and m.model_key in catalog]
+                            if available:
+                                preferred = next((m for m in available if m.model_key == KIRO_DEFAULT_MODEL), available[0])
+                                connection.selected_model = preferred.model_key
+                        save_models = True
+                        message = f"Đã đồng bộ {len(catalog)} model từ Kiro."
+                    elif action == "sync" and connection and connection.api_key:
                         if _is_nous_connection(connection):
                             sync_key = await get_nous_active_token(connection)
                             save_models = True
@@ -303,8 +310,6 @@ class GeminiManagementView(BaseView):
                                 if _is_nous_connection(key):
                                     await get_nous_active_token(key)
                                     save_models = True
-                                if _is_kiro_connection_local(key):
-                                    await get_kiro_active_token(key.api_key, quotas=key.quotas)
                                 info = await check_provider(provider, key, model_name, thinking)
                                 if not info["text"].strip():
                                     raise ValueError("API không trả về nội dung văn bản.")
@@ -313,7 +318,7 @@ class GeminiManagementView(BaseView):
                                 checks.append((key.name, model_name, False, f"{provider.name} trả về HTTP {exc.response.status_code}."))
                             except httpx.RequestError:
                                 checks.append((key.name, model_name, False, f"Không kết nối được với {provider.name}."))
-                            except (ValueError, RuntimeError) as exc:
+                            except (ValueError, RuntimeError, AIVisionError) as exc:
                                 checks.append((key.name, model_name, False, str(exc)))
                         if request.headers.get("x-requested-with") == "fetch":
                             if save_models:
@@ -330,7 +335,7 @@ class GeminiManagementView(BaseView):
                     error = f"{provider.name} trả về HTTP {exc.response.status_code} khi lấy danh sách model."
                 except httpx.RequestError:
                     error = f"Không kết nối được với {provider.name}."
-                except ValueError as exc:
+                except (ValueError, AIVisionError) as exc:
                     error = str(exc)
                     open_add = action == "add_connection"
                     open_model_form = action == "add_model"
@@ -367,6 +372,8 @@ class GeminiManagementView(BaseView):
 
 async def check_provider(provider, connection, model: str, thinking: str):
     prompt = "Reply with OK."
+    if provider.id == "kiro":
+        return await test_kiro(await prepare_kiro_connection(connection), model, prompt)
     key = connection.api_key
     api_type = (provider.api_type or "openai_compatible").strip().lower()
     if api_type == "google_gemini":
@@ -377,11 +384,6 @@ async def check_provider(provider, connection, model: str, thinking: str):
         return await _call_antigravity(key, model, prompt)
     if api_type == "openai_codex" or (key or "").strip().startswith("sess-") or "chatgpt.com/backend-api/codex" in (provider.base_url or ""):
         return await _call_codex(key, model, prompt, base_url=provider.base_url)
-    # Kiro: refresh token trước khi test
-    if provider.id == "kiro" or (isinstance(connection.quotas, dict) and connection.quotas.get("kiro_refresh_token")):
-        active_token = await get_kiro_active_token(key, quotas=connection.quotas)
-        req_model = normalize_kiro_model(model)
-        return await _call_openai_compatible(KIRO_PROXY_BASE_URL, active_token, req_model, prompt)
     if not provider.base_url:
         raise ValueError("Nhà cung cấp chưa có địa chỉ API.")
     return await _call_openai_compatible(provider.base_url, key, model, prompt)

@@ -85,8 +85,8 @@
   });
 
   const dialog = document.getElementById('provider-key-dialog');
-  if (!dialog) return;
   const trigger = document.querySelector('[data-add-provider-key]');
+  if (!dialog || !trigger) return;
   const button = dialog.querySelector('[data-verify-key]');
   const input = dialog.querySelector('#provider-key-value');
   const feedback = dialog.querySelector('[data-key-feedback]');

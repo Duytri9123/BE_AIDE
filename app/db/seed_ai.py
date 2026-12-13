@@ -232,29 +232,13 @@ DEFAULT_PROVIDERS = [
         "name": "Kiro AI",
         "slug": "kiro",
         "api_type": "openai_compatible",
-        "base_url": "https://proxy.kiro.ai/v1",
+        "base_url": "https://q.us-east-1.amazonaws.com",
         "learn_more_url": "https://kiro.ai",
-        "description": "Kiro AI — Truy cập Claude Opus 5.5, Opus 4.8, Opus 4.7 qua OAuth session. Lưu ý: dùng session OAuth, không phải API key chính thức. Tự chịu rủi ro.",
+        "description": "Kết nối trực tiếp với Kiro và đồng bộ model theo tài khoản.",
         "icon": "/admin/static/providers/kiro.png",
         "is_active": True,
         "sort_order": 12,
-        "models": [
-            {"model_key": "kr/claude-opus-5.5", "label": "Claude Opus 5.5", "sort_order": 1},
-            {"model_key": "kr/claude-opus-5.5-thinking", "label": "Claude Opus 5.5 (Thinking)", "sort_order": 2},
-            {"model_key": "kr/claude-opus-5.5-agentic", "label": "Claude Opus 5.5 (Agentic)", "sort_order": 3},
-            {"model_key": "kr/claude-opus-5.5-thinking-agentic", "label": "Claude Opus 5.5 (Thinking + Agentic)", "sort_order": 4},
-            {"model_key": "kr/claude-opus-5", "label": "Claude Opus 5", "sort_order": 5},
-            {"model_key": "kr/claude-opus-5-thinking", "label": "Claude Opus 5 (Thinking)", "sort_order": 6},
-            {"model_key": "kr/claude-opus-5-agentic", "label": "Claude Opus 5 (Agentic)", "sort_order": 7},
-            {"model_key": "kr/claude-opus-5-thinking-agentic", "label": "Claude Opus 5 (Thinking + Agentic)", "sort_order": 8},
-            {"model_key": "kr/claude-opus-4.8", "label": "Claude Opus 4.8", "sort_order": 9},
-            {"model_key": "kr/claude-opus-4.8-thinking", "label": "Claude Opus 4.8 (Thinking)", "sort_order": 10},
-            {"model_key": "kr/claude-opus-4.8-agentic", "label": "Claude Opus 4.8 (Agentic)", "sort_order": 11},
-            {"model_key": "kr/claude-opus-4.8-thinking-agentic", "label": "Claude Opus 4.8 (Thinking + Agentic)", "sort_order": 12},
-            {"model_key": "kr/claude-opus-4.7", "label": "Claude Opus 4.7", "sort_order": 13},
-            {"model_key": "kr/claude-opus-4.7-thinking", "label": "Claude Opus 4.7 (Thinking)", "sort_order": 14},
-            {"model_key": "kr/claude-opus-4.7-agentic", "label": "Claude Opus 4.7 (Agentic)", "sort_order": 15},
-        ]
+        "models": []
     },
 ]
 
@@ -284,6 +268,9 @@ async def update_provider_icons():
                 if p_data.get("base_url") and not provider.base_url:
                     provider.base_url = p_data["base_url"]
                 print(f"[UPDATE] Provider: {provider.name} -> icon set")
+
+            if provider.id == "kiro":
+                continue  # The Kiro account catalog is synchronized after authentication.
 
             # Xóa hẳn các model cũ của Antigravity; các provider khác vô hiệu hóa model không còn trong danh sách
             active_keys = {m["model_key"] for m in models_data}

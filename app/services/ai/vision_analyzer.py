@@ -276,6 +276,7 @@ class VisionAnalyzerService:
         project_id: Optional[str] = None,
         json_mode: bool = False,
         response_schema: Optional[Dict[str, Any]] = None,
+        kiro_credentials: Optional[Dict[str, Any]] = None,
     ) -> str:
         """Gọi API AI Vision (Gemini/OpenAI/Claude/Antigravity/Codex/OpenRouter/Groq/etc.) để phân tích hình ảnh."""
         try:
@@ -328,7 +329,12 @@ class VisionAnalyzerService:
             api_type, db_base_url = await _resolve_provider_info(prov)
             effective_base = (base_url or db_base_url).rstrip("/")
 
-            if api_type == "antigravity_engine" or prov == "antigravity":
+            if prov == "kiro":
+                from app.services.ai.kiro_direct import call_kiro, prepare_kiro_credentials, raw_kiro_credentials
+                if kiro_credentials is None:
+                    kiro_credentials = await prepare_kiro_credentials(raw_kiro_credentials(api_key))
+                result = await call_kiro(kiro_credentials, model, prompt, img_b64)
+            elif api_type == "antigravity_engine" or prov == "antigravity":
                 if api_key and api_key.strip().startswith("AIza"):
                     logger.info("[VisionAnalyzerService] Phát hiện API Key Google Studio (AIza) trong cấu hình Antigravity -> Tự động chuyển hướng sang Google Gemini API an toàn.")
                     cleaned_model = model.removeprefix("ag/") if model.startswith("ag/") else model
@@ -397,6 +403,7 @@ class VisionAnalyzerService:
         enable_web_search: bool = False,
         project_id: Optional[str] = None,
         use_cache: bool = True,
+        kiro_credentials: Optional[Dict[str, Any]] = None,
     ) -> str:
         """Gọi API AI LLM để phân tích dữ liệu văn bản/sơ đồ kỹ thuật."""
         prov = (provider or "").lower().strip()
@@ -415,7 +422,12 @@ class VisionAnalyzerService:
         api_type, db_base_url = await _resolve_provider_info(prov)
         effective_base = (base_url or db_base_url).rstrip("/")
 
-        if api_type == "antigravity_engine" or prov == "antigravity":
+        if prov == "kiro":
+            from app.services.ai.kiro_direct import call_kiro, prepare_kiro_credentials, raw_kiro_credentials
+            if kiro_credentials is None:
+                kiro_credentials = await prepare_kiro_credentials(raw_kiro_credentials(api_key))
+            result = await call_kiro(kiro_credentials, model, prompt)
+        elif api_type == "antigravity_engine" or prov == "antigravity":
             if api_key and api_key.strip().startswith("AIza"):
                 logger.info("[VisionAnalyzerService] Phát hiện API Key Google Studio (AIza) trong cấu hình Antigravity -> Tự động chuyển hướng sang Google Gemini API an toàn.")
                 cleaned_model = model.removeprefix("ag/") if model.startswith("ag/") else model
@@ -633,16 +645,8 @@ class VisionAnalyzerService:
 
         from app.services.ai.nous_direct import apply_nous_attribution, is_nous_endpoint, normalize_nous_model
         from app.services.ai.openrouter_direct import get_openrouter_headers, is_openrouter_endpoint, normalize_openrouter_model
-        from app.services.ai.kiro_direct import (
-            build_kiro_headers, get_kiro_active_token, is_kiro_endpoint, normalize_kiro_model,
-        )
-
         target_url = f"{target_base}/chat/completions"
-        if prov_key == "kiro" or is_kiro_endpoint(target_url):
-            active_token = await get_kiro_active_token(api_key)
-            headers = build_kiro_headers(active_token)
-            req_model = normalize_kiro_model(model)
-        elif prov_key == "openrouter" or is_openrouter_endpoint(target_url):
+        if prov_key == "openrouter" or is_openrouter_endpoint(target_url):
             headers = {**(await get_openrouter_headers()), **headers}
             req_model = normalize_openrouter_model(model)
         elif prov_key == "nous" or is_nous_endpoint(target_url):

@@ -75,12 +75,16 @@ async def call_connection_request(call_fn, connection, model, call_args):
                              {'timeout': timeout, 'stage': 'account_queue'}) from exc
     try:
         async with asyncio.timeout(timeout):
+            if connection.provider == "kiro" and getattr(call_fn, "__name__", "") in {"analyze_image", "analyze_text"}:
+                from app.services.ai.kiro_direct import prepare_kiro_connection
+                credentials = await prepare_kiro_connection(connection)
+                return await call_fn(
+                    provider=connection.provider, api_key=credentials["access_token"],
+                    model=model, kiro_credentials=credentials, **call_args,
+                )
             if isinstance(connection.quotas, dict) and connection.quotas.get("nous_refresh_token"):
                 from app.services.ai.nous_direct import get_nous_active_token
                 active_token = await get_nous_active_token(connection)
-            elif isinstance(connection.quotas, dict) and connection.quotas.get("kiro_refresh_token"):
-                from app.services.ai.kiro_direct import get_kiro_active_token
-                active_token = await get_kiro_active_token(connection.api_key, quotas=connection.quotas)
             else:
                 active_token = await TokenRefreshService.get_active_token(connection.api_key)
             return await call_fn(provider=connection.provider,api_key=active_token,

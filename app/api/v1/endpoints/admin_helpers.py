@@ -18,6 +18,7 @@ import re
 from html import escape
 
 from app.db.session import get_db
+from app.core.exceptions import AIVisionError
 from app.api.deps import get_current_admin_session_or_token
 from app.models.ai_connection import AiConnection
 from app.models.ai_provider import AiProvider
@@ -32,11 +33,13 @@ from app.services.ai.vision_analyzer import (
 from app.services.ai.web_search_service import WebSearchService
 from app.services.ai.token_refresh_service import TokenRefreshService
 from app.services.ai.oauth_state import create_state, consume_state
-from app.services.ai.kiro_direct import KIRO_PROXY_BASE_URL
+from app.api.v1.endpoints.kiro_admin import router as kiro_router
+from app.services.ai.kiro_direct import KIRO_RUNTIME_BASE_URL
 from app.models.user import User
 
 router = APIRouter(prefix="/admin-api", tags=["Admin Helpers"], dependencies=[Depends(get_current_admin_session_or_token)])
 oauth_callback_router = APIRouter(prefix="/admin-api", tags=["Admin Helpers"])
+router.include_router(kiro_router)
 
 
 class CredentialCheckRequest(BaseModel):
@@ -58,7 +61,7 @@ async def verify_provider_key(payload: CredentialCheckRequest, db: AsyncSession 
             or_headers = await get_openrouter_headers(db)
             await verify_openrouter_key(api_key, headers=or_headers)
         models = await discover_provider_models(provider or payload.provider_id, api_key)
-    except ValueError as exc:
+    except (ValueError, AIVisionError) as exc:
         raise HTTPException(400, str(exc)) from exc
     except httpx.HTTPStatusError as exc:
         status = exc.response.status_code
@@ -127,20 +130,16 @@ async def _refresh_google_oauth_token(refresh_token: str, client_id: str = None,
 async def _call_openai_compatible(base_url: str, api_key: str, model: str, prompt: str) -> dict:
     from app.services.ai.nous_direct import apply_nous_attribution, is_nous_endpoint, normalize_nous_model
     from app.services.ai.openrouter_direct import get_openrouter_headers, is_openrouter_endpoint, normalize_openrouter_model
-    from app.services.ai.kiro_direct import (
-        build_kiro_headers, get_kiro_active_token, is_kiro_endpoint, normalize_kiro_model,
-    )
+    from app.services.ai.kiro_direct import is_kiro_endpoint, prepare_kiro_credentials, raw_kiro_credentials, test_kiro
 
+    if is_kiro_endpoint(base_url):
+        return await test_kiro(await prepare_kiro_credentials(raw_kiro_credentials(api_key)), model, prompt)
     url = f"{base_url.rstrip('/')}/chat/completions"
     headers = {
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
     }
-    if is_kiro_endpoint(url):
-        active_token = await get_kiro_active_token(api_key)
-        headers = build_kiro_headers(active_token)
-        req_model = normalize_kiro_model(model)
-    elif is_openrouter_endpoint(url):
+    if is_openrouter_endpoint(url):
         headers = {**(await get_openrouter_headers()), **headers}
         req_model = normalize_openrouter_model(model)
     elif is_nous_endpoint(url):
@@ -404,6 +403,7 @@ async def test_ai_connection(
 ):
     """Test một AI Connection hoặc Provider + API Key trực tiếp"""
     api_key = req.api_key
+    conn = None
     provider_id = req.provider_id
     model = req.model
 
@@ -571,7 +571,16 @@ async def test_ai_connection(
             )
 
     try:
-        if api_type == "antigravity_engine":
+        if provider_id == "kiro":
+            from app.services.ai.kiro_direct import (
+                prepare_kiro_connection, prepare_kiro_credentials, raw_kiro_credentials, test_kiro,
+            )
+            credentials = (
+                await prepare_kiro_connection(conn) if conn and not req.api_key
+                else await prepare_kiro_credentials(raw_kiro_credentials(api_key))
+            )
+            result_data = await test_kiro(credentials, model, prompt)
+        elif api_type == "antigravity_engine":
             result_data = await _call_antigravity(api_key, model, prompt)
         elif api_type == "openai_codex" or (api_key and api_key.strip().startswith("sess-")) or "chatgpt.com/backend-api/codex" in (base_url or ""):
             result_data = await _call_codex(api_key, model, prompt, base_url=base_url)
@@ -976,7 +985,7 @@ def _detect_key_pattern(raw: str) -> DetectKeyResponse:
             provider_name="Kiro AI",
             auth_type="bearer_token",
             format_name="Kiro AI OAuth Refresh Token (Tự Động Gia Hạn)",
-            base_url=KIRO_PROXY_BASE_URL,
+            base_url=KIRO_RUNTIME_BASE_URL,
             note="Refresh token Kiro (lấy từ ~/.kiro/cache/kiro-auth.json). Hệ thống tự động gia hạn bearer token."
         )
 
@@ -991,7 +1000,7 @@ def _detect_key_pattern(raw: str) -> DetectKeyResponse:
                 provider_name="Kiro AI",
                 auth_type="bearer_token",
                 format_name="Kiro AI OAuth Bearer Token (JWT Session)",
-                base_url=KIRO_PROXY_BASE_URL,
+                base_url=KIRO_RUNTIME_BASE_URL,
                 note="Bearer token JWT từ Kiro IDE (~/.kiro/cache/kiro-auth.json). Hiệu lực ~1 giờ."
             )
 
@@ -1438,638 +1447,6 @@ class AssignPlanPayload(BaseModel):
 # ─────────────────────────────────────────────────────────────────────────────
 # Kiro AI — Import Token / Import CLIProxyAPI JSON
 # ─────────────────────────────────────────────────────────────────────────────
-
-class KiroImportRequest(BaseModel):
-    """
-    Hỗ trợ 3 cách import credentials Kiro:
-    1. json_credentials: paste toàn bộ JSON từ ~/.aws/sso/cache/kiro-auth-token.json
-    2. refresh_token: chỉ paste refreshToken (aorA...)
-    3. access_token: chỉ paste accessToken (aoaA...) — không tự refresh được
-    """
-    json_credentials: Optional[str] = None   # Import CLIProxyAPI JSON
-    refresh_token: Optional[str] = None       # Import Token (refreshToken)
-    access_token: Optional[str] = None        # Import Token (accessToken thô)
-    name: Optional[str] = None                # Tên connection (tuỳ chọn)
-    selected_model: Optional[str] = None      # Model mặc định (tuỳ chọn)
-    priority: Optional[int] = 1
-
-
-class KiroImportResponse(BaseModel):
-    success: bool
-    message: str
-    connection_name: Optional[str] = None
-    model_used: Optional[str] = None
-    latency_ms: Optional[int] = None
-    response_text: Optional[str] = None
-
-
-@router.post("/kiro/import-token", response_model=KiroImportResponse)
-async def kiro_import_token(
-    payload: KiroImportRequest,
-    db: AsyncSession = Depends(get_db),
-):
-    """
-    Import credentials Kiro và tạo AiConnection.
-    Hỗ trợ:
-    - Import JSON (paste kiro-auth-token.json)
-    - Import refresh_token trực tiếp
-    - Import access_token trực tiếp (ngắn hạn)
-    """
-    from app.services.ai.kiro_direct import (
-        KIRO_PROXY_BASE_URL, build_kiro_headers, get_kiro_active_token,
-        is_kiro_access_token, is_kiro_refresh_token, normalize_kiro_model,
-        parse_kiro_credentials_json, refresh_kiro_access_token,
-    )
-    import time
-
-    access_token = ""
-    refresh_token = ""
-    profile_arn = ""
-    expires_at = ""
-
-    # 1. Parse từ JSON credentials
-    if payload.json_credentials and payload.json_credentials.strip():
-        try:
-            creds = parse_kiro_credentials_json(payload.json_credentials)
-            access_token = creds["access_token"]
-            refresh_token = creds["refresh_token"]
-            profile_arn = creds["profile_arn"]
-            expires_at = creds["expires_at"]
-        except ValueError as e:
-            return KiroImportResponse(success=False, message=f"JSON không hợp lệ: {e}")
-
-    # 2. Refresh token trực tiếp
-    elif payload.refresh_token and payload.refresh_token.strip():
-        rt = payload.refresh_token.strip()
-        if not is_kiro_refresh_token(rt):
-            return KiroImportResponse(
-                success=False,
-                message="refresh_token không đúng định dạng Kiro (phải bắt đầu bằng 'aorA')."
-            )
-        refresh_token = rt
-        # Thử refresh ngay để lấy access_token
-        result = await refresh_kiro_access_token(rt)
-        if result:
-            access_token = result["access_token"]
-        else:
-            return KiroImportResponse(
-                success=False,
-                message="Không thể refresh token Kiro. Token có thể đã hết hạn hoặc bị thu hồi."
-            )
-
-    # 3. Access token trực tiếp
-    elif payload.access_token and payload.access_token.strip():
-        at = payload.access_token.strip()
-        if not is_kiro_access_token(at):
-            return KiroImportResponse(
-                success=False,
-                message="access_token không đúng định dạng Kiro (phải bắt đầu bằng 'aoaA')."
-            )
-        access_token = at
-    else:
-        return KiroImportResponse(
-            success=False,
-            message="Cần cung cấp json_credentials, refresh_token, hoặc access_token."
-        )
-
-    # Lấy active token để test
-    quotas: dict = {}
-    if refresh_token:
-        quotas["kiro_refresh_token"] = refresh_token
-    if profile_arn:
-        quotas["kiro_profile_arn"] = profile_arn
-    if expires_at:
-        quotas["kiro_expires_at"] = expires_at
-
-    active_token = await get_kiro_active_token(access_token, quotas=quotas)
-    headers = build_kiro_headers(active_token, profile_arn=profile_arn)
-
-    # Chọn model từ payload hoặc bảng AiProviderModel
-    chosen_model_key = (payload.selected_model or "").strip()
-    if not chosen_model_key:
-        chosen_model_key = await _get_top_provider_model(db, "kiro") or ""
-    if not chosen_model_key:
-        return KiroImportResponse(
-            success=False,
-            message="Chưa có model Kiro nào được kích hoạt trong danh mục. Vui lòng chọn model hoặc đồng bộ danh sách model Kiro."
-        )
-    req_model = normalize_kiro_model(chosen_model_key)
-
-    # Test kết nối thực tế
-    test_url = f"{KIRO_PROXY_BASE_URL}/chat/completions"
-    test_payload = {
-        "model": req_model,
-        "messages": [{"role": "user", "content": "Reply with OK."}],
-        "max_tokens": 20,
-    }
-
-    start = time.time()
-    try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=5.0)) as client:
-            resp = await client.post(test_url, headers=headers, json=test_payload)
-            elapsed = int((time.time() - start) * 1000)
-
-        if resp.status_code == 401:
-            return KiroImportResponse(
-                success=False,
-                message="Kiro từ chối token (HTTP 401). Token đã hết hạn hoặc không hợp lệ."
-            )
-        if resp.status_code == 403:
-            return KiroImportResponse(
-                success=False,
-                message="Kiro từ chối quyền truy cập (HTTP 403). Tài khoản có thể không có quyền dùng model này."
-            )
-        if resp.status_code == 429:
-            return KiroImportResponse(
-                success=False,
-                message="Kiro đang giới hạn request (HTTP 429). Thử lại sau."
-            )
-        if not resp.is_success:
-            return KiroImportResponse(
-                success=False,
-                message=f"Kiro trả về HTTP {resp.status_code}: {resp.text[:200]}"
-            )
-
-        data = resp.json()
-        reply = ""
-        if "choices" in data:
-            reply = (data["choices"][0].get("message") or {}).get("content", "")
-
-    except httpx.TimeoutException:
-        return KiroImportResponse(
-            success=False,
-            message="Kết nối tới proxy.kiro.ai timeout. Kiểm tra mạng hoặc VPN."
-        )
-    except Exception as e:
-        return KiroImportResponse(
-            success=False,
-            message=f"Lỗi kết nối Kiro: {str(e)[:200]}"
-        )
-
-    # Tạo connection trong DB
-    conn_name = (payload.name or "").strip()
-    if not conn_name:
-        conn_name = f"Kiro #{int(time.time()) % 10000}"
-
-    new_conn = AiConnection(
-        provider="kiro",
-        name=conn_name[:255],
-        api_key=access_token[:1000] if access_token else "",
-        selected_model=chosen_model_key[:255] if payload.selected_model else None,
-        priority=max(1, min(99, payload.priority or 1)),
-        auth_type="bearer_token",
-        is_active=True,
-        status="active",
-        quotas=quotas if quotas else None,
-    )
-    db.add(new_conn)
-    await db.commit()
-
-    return KiroImportResponse(
-        success=True,
-        message=f"Đã kết nối Kiro thành công và lưu connection '{conn_name}'!",
-        connection_name=conn_name,
-        model_used=chosen_model_key,
-        latency_ms=elapsed,
-        response_text=reply.strip() or "OK",
-    )
-
-
-@router.get("/kiro/detect-local-token")
-async def kiro_detect_local_token():
-    r"""
-    Tự động detect Kiro credentials từ máy local.
-    Thứ tự ưu tiên:
-    1. %LOCALAPPDATA%\Kiro\state\aws-sso-cache\*.json (Windows)
-    2. ~/.aws/sso/cache/*.json (Linux/Mac)
-    3. ~/.config/kiro/state/aws-sso-cache/*.json (Linux/Mac)
-    
-    Trả về refresh_token nếu tìm thấy, nếu không trả lỗi 404.
-    """
-    import os
-    import json
-    from pathlib import Path
-    
-    # Danh sách thư mục cần quét
-    search_paths = []
-    
-    # Windows: %LOCALAPPDATA%\Kiro\state\aws-sso-cache\
-    local_app_data = os.getenv("LOCALAPPDATA")
-    if local_app_data:
-        search_paths.append(Path(local_app_data) / "Kiro" / "state" / "aws-sso-cache")
-    
-    # Linux/Mac: ~/.aws/sso/cache/
-    home = Path.home()
-    search_paths.append(home / ".aws" / "sso" / "cache")
-    
-    # Linux/Mac: ~/.config/kiro/state/aws-sso-cache/
-    search_paths.append(home / ".config" / "kiro" / "state" / "aws-sso-cache")
-    
-    for cache_dir in search_paths:
-        if not cache_dir.exists():
-            continue
-        
-        # Quét tất cả file JSON trong thư mục
-        for json_file in cache_dir.glob("*.json"):
-            try:
-                with open(json_file, "r", encoding="utf-8") as f:
-                    data = json.load(f)
-                
-                # Kiểm tra xem có phải AWS SSO token không
-                if "refreshToken" in data and "accessToken" in data:
-                    refresh_token = data["refreshToken"]
-                    # Validate format: AWS SSO OIDC refresh token thường bắt đầu "aorA"
-                    if refresh_token.startswith("aorA"):
-                        return {
-                            "success": True,
-                            "refresh_token": refresh_token,
-                            "source": str(json_file),
-                        }
-            except Exception:
-                continue
-    
-    # Không tìm thấy token hợp lệ
-    raise HTTPException(
-        status_code=404,
-        detail="No Kiro credentials found in local AWS SSO cache directories."
-    )
-
-
-@router.get("/kiro/builder-id-start-oauth")
-async def kiro_builder_id_start_oauth():
-    """
-    Start AWS Builder ID OAuth flow - giống 9router.
-    Khởi động local OAuth callback server và trả về AWS SSO authorization URL.
-    """
-    import secrets
-    from app.services.ai.kiro_oauth_server import start_local_oauth_server
-    
-    state = secrets.token_urlsafe(32)
-    port = 35521  # AWS SSO standard port
-    
-    # Start local OAuth callback server
-    success = await start_local_oauth_server(port, state)
-    if not success:
-        raise HTTPException(status_code=500, detail="Failed to start OAuth server")
-    
-    # AWS Builder ID OAuth URL
-    # Ref: https://docs.aws.amazon.com/singlesignon/latest/userguide/oidc-sso-with-aws-builder-id.html
-    client_id = "aws.codewhisperer"  # AWS CodeWhisperer public client ID
-    redirect_uri = f"http://127.0.0.1:{port}/callback"
-    
-    auth_url = (
-        f"https://auth.aws.amazon.com/authorize"
-        f"?client_id={client_id}"
-        f"&response_type=code"
-        f"&scope=codewhisperer:completions%20codewhisperer:analysis"
-        f"&redirect_uri={redirect_uri}"
-        f"&state={state}"
-    )
-    
-    return {
-        "oauth_url": auth_url,
-        "state": state,
-        "port": port
-    }
-
-
-class KiroIAMStartRequest(BaseModel):
-    idc_url: str
-    region: str
-
-
-@router.post("/kiro/iam-start-oauth")
-async def kiro_iam_start_oauth(req: KiroIAMStartRequest):
-    """
-    Start AWS IAM Identity Center OAuth flow - giống 9router.
-    Khởi động local OAuth callback server với custom IDC endpoint.
-    """
-    import secrets
-    from app.services.ai.kiro_oauth_server import start_local_oauth_server
-    
-    # Validate IDC URL format
-    if not req.idc_url.startswith("https://"):
-        raise HTTPException(status_code=400, detail="IDC URL must start with https://")
-    
-    state = secrets.token_urlsafe(32)
-    port = 35521
-    
-    # Start local OAuth callback server
-    success = await start_local_oauth_server(port, state)
-    if not success:
-        raise HTTPException(status_code=500, detail="Failed to start OAuth server")
-    
-    # AWS IAM Identity Center OAuth URL
-    client_id = "aws.codewhisperer"
-    redirect_uri = f"http://127.0.0.1:{port}/callback"
-    
-    # Extract IDC domain from URL (e.g. https://d-xxxxxxxxxx.awsapps.com/start -> d-xxxxxxxxxx.awsapps.com)
-    idc_domain = req.idc_url.replace("https://", "").replace("http://", "").split("/")[0]
-    
-    auth_url = (
-        f"https://{idc_domain}/authorize"
-        f"?client_id={client_id}"
-        f"&response_type=code"
-        f"&scope=codewhisperer:completions%20codewhisperer:analysis"
-        f"&redirect_uri={redirect_uri}"
-        f"&state={state}"
-        f"&region={req.region}"
-    )
-    
-    return {
-        "oauth_url": auth_url,
-        "state": state,
-        "port": port,
-        "idc_url": req.idc_url,
-        "region": req.region
-    }
-
-
-@router.get("/kiro/oauth-poll")
-async def kiro_oauth_poll(state: str):
-    """
-    Poll OAuth result - frontend gọi endpoint này để check OAuth đã xong chưa.
-    Returns { done: false } nếu chưa xong, hoặc { done: true, tokens... } khi đã có result.
-    """
-    from app.services.ai.kiro_oauth_server import get_oauth_result, cleanup_oauth_result
-    
-    result = await get_oauth_result(state)
-    
-    if result is None:
-        return {"done": False}
-    
-    if "error" in result:
-        cleanup_oauth_result(state)
-        return {
-            "done": True,
-            "error": result["error"],
-            "error_description": result.get("error_description", "Unknown error")
-        }
-    
-    if "code" in result:
-        # Exchange code for tokens với AWS SSO OIDC
-        # TODO: Implement AWS token exchange
-        # Hiện tại return mock success để test UI flow
-        cleanup_oauth_result(state)
-        return {
-            "done": True,
-            "access_token": "mock_access_token_from_aws",
-            "refresh_token": "mock_refresh_token",
-            "expires_in": 3600
-        }
-    
-    return {"done": False}
-
-
-class KiroSocialExchangeRequest(BaseModel):
-    code: str
-    codeVerifier: str
-    provider: str
-
-
-@router.post("/kiro/social-exchange")
-async def kiro_social_exchange(
-    payload: KiroSocialExchangeRequest,
-    db: AsyncSession = Depends(get_db)
-):
-    """
-    Exchange social OAuth code for Kiro tokens - giống 9router.
-    """
-    import httpx
-    import jwt
-    from datetime import datetime, timezone
-    
-    try:
-        # Exchange code with Kiro OAuth proxy
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            response = await client.post(
-                f"https://proxy.kiro.ai/oauth/{payload.provider}/token",
-                json={
-                    "code": payload.code,
-                    "code_verifier": payload.codeVerifier,
-                    "redirect_uri": "http://localhost:8000/api/v1/admin-api/kiro/social-callback"
-                }
-            )
-            response.raise_for_status()
-            token_data = response.json()
-        
-        # Extract email from access token JWT
-        try:
-            decoded = jwt.decode(token_data["accessToken"], options={"verify_signature": False})
-            email = decoded.get("email")
-        except:
-            email = None
-        
-        # Create AI connection
-        new_conn = AiConnection(
-            provider="kiro",
-            name=f"Kiro via {payload.provider.capitalize()} ({email or 'user'})",
-            api_key=token_data["accessToken"][:1000],
-            priority=1,
-            auth_type="oauth",
-            is_active=True,
-            status="active",
-            quotas={
-                "kiro_refresh_token": token_data.get("refreshToken", ""),
-                "kiro_profile_arn": token_data.get("profileArn", ""),
-                "kiro_expires_at": datetime.now(timezone.utc).isoformat(),
-                "auth_method": payload.provider
-            }
-        )
-        db.add(new_conn)
-        await db.commit()
-        
-        return {
-            "success": True,
-            "connection": {
-                "id": new_conn.id,
-                "provider": "kiro",
-                "email": email
-            }
-        }
-        
-    except httpx.HTTPStatusError as e:
-        raise HTTPException(
-            status_code=e.response.status_code,
-            detail=f"Kiro OAuth exchange failed: {e.response.text}"
-        )
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-
-
-@router.get("/kiro/social-callback")
-async def kiro_social_callback(code: Optional[str] = None, state: Optional[str] = None, error: Optional[str] = None):
-    """
-    OAuth callback endpoint - receives code from Google/GitHub OAuth.
-    Posts message to opener window (parent dialog) to continue the flow.
-    """
-    if error:
-        return HTMLResponse(f"""
-        <!DOCTYPE html>
-        <html>
-        <head>
-            <title>Kiro OAuth - Error</title>
-            <style>
-                body {{
-                    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                    height: 100vh;
-                    margin: 0;
-                    background: #fee;
-                }}
-                .box {{
-                    text-align: center;
-                    padding: 32px;
-                    background: white;
-                    border-radius: 12px;
-                    box-shadow: 0 4px 16px rgba(0,0,0,0.12);
-                }}
-                .error {{ color: #dc2626; font-size: 18px; font-weight: 600; margin-bottom: 12px; }}
-                .detail {{ color: #64748b; font-size: 14px; }}
-            </style>
-        </head>
-        <body>
-            <div class="box">
-                <div class="error">❌ Authentication Failed</div>
-                <div class="detail">{escape(error)}</div>
-            </div>
-            <script>
-                if (window.opener) {{
-                    window.opener.postMessage({{
-                        type: 'kiro-oauth-callback',
-                        error: {json.dumps(error)}
-                    }}, window.location.origin);
-                    setTimeout(() => window.close(), 2000);
-                }}
-            </script>
-        </body>
-        </html>
-        """)
-    
-    if not code:
-        return HTMLResponse("""
-        <!DOCTYPE html>
-        <html>
-        <head><title>Kiro OAuth - Error</title></head>
-        <body>
-            <h3>❌ No authorization code received</h3>
-            <script>
-                if (window.opener) {
-                    window.opener.postMessage({
-                        type: 'kiro-oauth-callback',
-                        error: 'No authorization code received'
-                    }, window.location.origin);
-                    setTimeout(() => window.close(), 2000);
-                }
-            </script>
-        </body>
-        </html>
-        """)
-    
-    # Success - send code to opener
-    return HTMLResponse(f"""
-    <!DOCTYPE html>
-    <html>
-    <head>
-        <title>Kiro OAuth - Success</title>
-        <style>
-            body {{
-                font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                height: 100vh;
-                margin: 0;
-                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            }}
-            .box {{
-                text-align: center;
-                padding: 40px;
-                background: white;
-                border-radius: 16px;
-                box-shadow: 0 8px 32px rgba(0,0,0,0.2);
-                max-width: 400px;
-            }}
-            .icon {{ font-size: 64px; margin-bottom: 16px; }}
-            .title {{ color: #1e293b; font-size: 20px; font-weight: 700; margin-bottom: 8px; }}
-            .subtitle {{ color: #64748b; font-size: 14px; line-height: 1.6; }}
-            .spinner {{
-                display: inline-block;
-                width: 20px;
-                height: 20px;
-                border: 2px solid #e2e8f0;
-                border-top-color: #3b82f6;
-                border-radius: 50%;
-                animation: spin 0.8s linear infinite;
-                margin-top: 16px;
-            }}
-            @keyframes spin {{
-                to {{ transform: rotate(360deg); }}
-            }}
-        </style>
-    </head>
-    <body>
-        <div class="box">
-            <div class="icon">✅</div>
-            <div class="title">Authentication Successful!</div>
-            <div class="subtitle">
-                Exchanging authorization code for Kiro tokens...<br>
-                This window will close automatically.
-            </div>
-            <div class="spinner"></div>
-        </div>
-        <script>
-            if (window.opener) {{
-                window.opener.postMessage({{
-                    type: 'kiro-oauth-callback',
-                    code: {json.dumps(code)},
-                    state: {json.dumps(state)}
-                }}, window.location.origin);
-                setTimeout(() => window.close(), 2000);
-            }} else {{
-                document.querySelector('.subtitle').textContent = 'Please close this window and return to the application.';
-            }}
-        </script>
-    </body>
-    </html>
-    """)
-                height: 100vh;
-                margin: 0;
-                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            }}
-            .container {{
-                background: white;
-                padding: 40px;
-                border-radius: 12px;
-                box-shadow: 0 10px 40px rgba(0,0,0,0.2);
-                text-align: center;
-            }}
-            .icon {{ font-size: 48px; margin-bottom: 16px; }}
-        </style>
-    </head>
-    <body>
-        <div class="container">
-            <div class="icon">{'✅' if code else '❌'}</div>
-            <h2>{'Authentication Successful!' if code else 'Authentication Failed'}</h2>
-            <p>{'Closing window...' if code else error or 'Unknown error'}</p>
-        </div>
-        <script>
-            if (window.opener) {{
-                window.opener.postMessage({{
-                    type: 'kiro_oauth_callback',
-                    code: '{code or ''}',
-                    state: '{state or ''}',
-                    error: '{error or ''}'
-                }}, '*');
-            }}
-            setTimeout(() => window.close(), 1000);
-        </script>
-    </body>
-    </html>
-    """)
-
 
 @router.post("/users/{user_id}/assign-plan")
 async def assign_user_plan_endpoint(

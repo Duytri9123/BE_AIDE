@@ -1,0 +1,55 @@
+<dialog id="kiro-dialog" class="provider-manager-dialog provider-key-dialog" aria-labelledby="kiro-dialog-title">
+  <header class="provider-manager-header">
+    <h2 class="provider-section-title mb-0" id="kiro-dialog-title">Kết nối Kiro</h2>
+    <button type="button" class="btn-close" data-kiro-close aria-label="Đóng"></button>
+  </header>
+  <form class="provider-manager-content provider-key-form" data-kiro-form>
+    <div>
+      <label for="kiro-method" class="connection-label mb-1">Phương thức kết nối</label>
+      <select id="kiro-method" class="form-select">
+        <option value="local" disabled>Phiên Kiro IDE trên máy</option>
+        <option value="builder">AWS Builder ID</option>
+        <option value="iam">AWS IAM Identity Center</option>
+        <option value="key">API key Kiro</option>
+        <option value="refresh">Refresh token Kiro</option>
+        <option value="json">JSON thông tin đăng nhập Kiro</option>
+      </select>
+    </div>
+    <fieldset data-kiro-fields="iam" hidden disabled>
+      <div>
+        <label for="kiro-idc-url" class="connection-label mb-1">IAM Identity Center Start URL</label>
+        <input id="kiro-idc-url" name="idc_url" type="url" class="form-control" placeholder="https://ten-to-chuc.awsapps.com/start" required>
+      </div>
+      <div class="mt-2">
+        <label for="kiro-region" class="connection-label mb-1">Vùng AWS</label>
+        <select id="kiro-region" name="region" class="form-select">
+          {% for region in ['us-east-1', 'us-west-2', 'eu-west-1', 'ap-southeast-1', 'ap-northeast-1'] %}
+            <option>{{ region }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </fieldset>
+    <fieldset data-kiro-fields="key" hidden disabled>
+      <label for="kiro-api-key" class="connection-label mb-1">API key Kiro</label>
+      <input id="kiro-api-key" name="api_key" type="password" class="form-control" maxlength="1000" autocomplete="off" required>
+    </fieldset>
+    <fieldset data-kiro-fields="refresh" hidden disabled>
+      <label for="kiro-refresh" class="connection-label mb-1">Refresh token</label>
+      <input id="kiro-refresh" name="refresh_token" type="password" class="form-control" maxlength="8000" autocomplete="off" required>
+    </fieldset>
+    <fieldset data-kiro-fields="json" hidden disabled>
+      <label for="kiro-json" class="connection-label mb-1">JSON thông tin đăng nhập Kiro</label>
+      <textarea id="kiro-json" name="json_credentials" class="form-control" rows="4" maxlength="32000" autocomplete="off" required></textarea>
+    </fieldset>
+    <div data-kiro-verification hidden>
+      <p class="mb-2">Mã xác minh <code data-kiro-code></code></p>
+      <a class="btn btn-outline-primary btn-sm" data-kiro-verify-link target="_blank" rel="noopener">Mở trang xác minh AWS</a>
+    </div>
+    <p class="connection-help mb-0" role="status" data-kiro-status></p>
+    <footer class="gemini-actions justify-content-end">
+      <button type="button" class="btn btn-outline-secondary" data-kiro-close>Đóng</button>
+      <button type="submit" class="btn btn-primary">Kết nối</button>
+    </footer>
+  </form>
+</dialog>
+<script defer src="{{ url_for('admin_static', path='kiro_connection.js') }}?v=2"></script>

@@ -154,6 +154,8 @@ class RunStore:
                 elif action == 'pause':
                     status = 'PAUSING' if row['lease_until'] > time.time() else 'PAUSED'
                     db.execute('UPDATE el_runs SET pause=1,status=?,updated=? WHERE id=?', (status, time.time(), run_id))
+                elif row['status'] == 'QUEUED':
+                    return row, False
                 elif row['lease_until'] > time.time():
                     db.execute("UPDATE el_runs SET pause=0,status='RUNNING',updated=? WHERE id=?", (time.time(), run_id))
                 else:

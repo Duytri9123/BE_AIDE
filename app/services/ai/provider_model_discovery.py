@@ -54,6 +54,13 @@ async def discover_provider_models(
     resolved_type = (api_type or "").strip().lower()
     resolved_url = (base_url or "").strip().rstrip("/")
 
+    if provider_id == "kiro":
+        from app.services.ai.kiro_direct import discover_kiro_models, prepare_kiro_credentials, raw_kiro_credentials
+
+        catalog = await discover_kiro_models(await prepare_kiro_credentials(raw_kiro_credentials(api_key)))
+        if input_capabilities is not None:
+            input_capabilities.update({key: capability for key, (_, capability) in catalog.items() if capability})
+        return {key: label for key, (label, _) in catalog.items()}
     if resolved_type == "google_gemini":
         return await list_gemini_models(api_key)
     if resolved_url and is_nous_endpoint(resolved_url):
