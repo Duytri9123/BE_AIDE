@@ -430,6 +430,29 @@ async def extract_regions(image_path, prompt, call_image, *, concurrency=1, pres
                           native_evidence=None, native_path=None, whole_panel=False, pdf_labels=False,
                           fast_mode=False, photo_labels=False):
     """Discover first, independently compare inventory, reread at most two regions."""
+    with Image.open(image_path) as source:
+        image = source.convert('RGB')
+    text_rows, text_slope, printed_rows = [], None, []
+    if photo_labels:
+        from app.services.ai.table_image_context import read_panel_text, printed_breaker_rows
+
+        try:
+            text_rows, text_slope = await asyncio.to_thread(read_panel_text, image)
+            printed_rows = printed_breaker_rows(text_rows, text_slope, image.size)
+        except Exception:
+            import logging
+            logging.getLogger(__name__).warning('Could not read local drawing labels for EL', exc_info=True)
+        if 3 <= len(printed_rows) <= 12:
+            # A short feeder schedule must stay in one frame. Overlapping scans
+            # can read a breaker separately from its printed lộ and count both.
+            whole_panel = True
+            prompt += (
+                '\nCác cặp mã lộ và nhãn aptomat đọc cục bộ cùng hàng: '
+                + json.dumps(printed_rows, ensure_ascii=False)
+                + '. Đối chiếu từng cặp trên ảnh và trả đúng một aptomat cho mỗi lộ đã xác nhận. '
+                'Vẫn đọc riêng át tổng, cầu chì, đèn và các bộ khởi động có vẽ. '
+                'Không lấy ví dụ định dạng làm thiết bị và không suy thêm DOL cho lộ không có ký hiệu DOL.'
+            )
     scan = {'regions': [{'box_2d': [0, 0, 1000, 1000], 'rotation_degrees': 0,
                          'label': 'Toàn vùng tủ'}]} if whole_panel else None
     if not whole_panel and preserve_row_context and native_evidence:
@@ -473,8 +496,6 @@ async def extract_regions(image_path, prompt, call_image, *, concurrency=1, pres
         'đặt layout_kind=horizontal_circuit_table; mỗi vùng phải giữ trọn chiều ngang hàng mạch '
         'để đọc được mã lộ và phụ tải, không chia riêng chỉ cột thiết bị. '
         'Tọa độ 0..1000 của ảnh đầu vào.')), 'regions')
-    with Image.open(image_path) as source:
-        image = source.convert('RGB')
     from app.services.ai.table_image_context import (
         row_slope, owns_symbol, shared_source_references, circuit_bands, crop_band,
         has_vertical_circuit_columns,
@@ -748,7 +769,7 @@ async def extract_regions(image_path, prompt, call_image, *, concurrency=1, pres
 
         tasks = [asyncio.create_task(read_available(i)) for i in range(len(regions))]
         panel_text = None
-        if photo_labels or whole_panel and pdf_labels:
+        if whole_panel and pdf_labels:
             from app.services.ai.table_image_context import read_panel_text
             panel_text = asyncio.create_task(asyncio.to_thread(read_panel_text, image))
         try:
@@ -762,7 +783,6 @@ async def extract_regions(image_path, prompt, call_image, *, concurrency=1, pres
                 tasks.append(panel_text)
             await asyncio.gather(*tasks, return_exceptions=True)
             raise
-        text_rows, text_slope = [], None
         if panel_text:
             try:
                 text_rows, text_slope = await panel_text
@@ -948,10 +968,9 @@ async def extract_regions(image_path, prompt, call_image, *, concurrency=1, pres
             issues = await review(recheck=True)
         devices, boxes = [], []
         breaker_issues = []
-        if photo_labels and text_rows:
-            from app.services.ai.table_image_context import printed_breaker_rows, printed_breaker_issues
+        if printed_rows:
+            from app.services.ai.table_image_context import printed_breaker_issues
 
-            printed_rows = printed_breaker_rows(text_rows, text_slope, image.size)
             breaker_issues = printed_breaker_issues(printed_rows, [row for part in parts for row in part['devices']])
         notes = [*list(scan.get('notes') or []), *adjudicated_notes]
         for index, part in enumerate(parts):
