@@ -66,7 +66,7 @@ def printed_panel_labels(text_rows, breaker_rows):
     from app.services.ingestion.cad_source_evidence import plain
 
     outside_ratings = set()
-    phase_groups = set()
+    phase_groups = {}
     starter_labels = set()
     outlet_ratings = {rating for _, rating in breaker_rows}
     for polygon, text, confidence in text_rows:
@@ -77,12 +77,14 @@ def printed_panel_labels(text_rows, breaker_rows):
             outside_ratings.add(label)
         group = re.fullmatch(r'([2-4])X(\d+(?:[.,]\d+)?)A[- ]?(\d+)VDVX', label.replace(' ', ''))
         if group:
-            phase_groups.add((int(group[1]), f'{group[2]}A-{group[3]}V'))
+            phase_groups.setdefault((int(group[1]), f'{group[2]}A-{group[3]}V'), []).append(polygon)
         if label == 'DOL':
             starter_labels.add(round(sum(point[1] for point in polygon) / len(polygon) / 25))
+    phase_group = next(iter(phase_groups)) if len(phase_groups) == 1 else None
     return {
         'breaker': next(iter(outside_ratings)) if len(outside_ratings) == 1 else None,
-        'phase_group': next(iter(phase_groups)) if len(phase_groups) == 1 else None,
+        'phase_group': phase_group,
+        'phase_group_polygon': phase_groups[phase_group][0] if phase_group and len(phase_groups[phase_group]) == 1 else None,
         'dol_count': len(starter_labels),
     }
 

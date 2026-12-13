@@ -34,6 +34,7 @@ PANEL_DISCOVERY_SCHEMA = {
                     'panel_code': {'type': 'STRING'},
                     'panel_name': {'type': 'STRING'},
                     'source_region': {'type': 'ARRAY', 'items': {'type': 'NUMBER'}},
+                    'layout_kind': {'type': 'STRING', 'enum': ['schematic', 'horizontal_circuit_table']},
                     'position': {'type': 'STRING'},
                 },
             },
@@ -54,6 +55,11 @@ def sign_scope(panel, project_id):
     data = {k: panel.get(k) for k in ('panel_code', 'source_file_id', 'source_page', 'source_region')}
     if panel.get('rotation_deg') in (0, 90, 180, 270):
         data['rotation_deg'] = int(panel['rotation_deg'])
+    if panel.get('source_quad'):
+        # The corner coordinates are relative to the upright selected crop.
+        data['source_quad'] = panel['source_quad']
+    if panel.get('layout_kind') == 'horizontal_circuit_table':
+        data['layout_kind'] = panel['layout_kind']
     data.update(project_id=project_id, expires=int(time.time()) + 3600)
     payload = base64.urlsafe_b64encode(json.dumps(data, sort_keys=True).encode()).decode()
     signature = hmac.new(settings.SECRET_KEY.encode(), payload.encode(), hashlib.sha256).hexdigest()
@@ -79,7 +85,12 @@ def confirmed_scope(context, project_id):
                 raise ValueError('expired')
             if panel['source_file_id'] not in context.get('file_ids', []):
                 raise ValueError('file')
-            validate_region(panel['source_region'])
+            if validate_region(panel['source_region']) is None:
+                raise ValueError('region')
+            if panel.get('source_quad') is not None:
+                from app.services.ingestion.drawing_perspective import quad_points
+                if quad_points(panel['source_quad']) is None:
+                    raise ValueError('quadrilateral')
             identity = (panel['source_file_id'], panel.get('source_page'), panel['panel_code'])
             if identity in identities:
                 raise ValueError('duplicate')
@@ -216,6 +227,7 @@ async def discover_panels(db, project_id, file_ids, user_message=None):
 
     unresolved=[]
     async def analyze_page(file, image, number, viewport, cad_bounds, _retry=False, _missing_hint='', _rotation_deg=0):
+        photo = Path(file.file_path).suffix.lower() in {'.png', '.jpg', '.jpeg', '.webp'}
         def _map_from_rotated(region, angle):
             x1, y1, x2, y2 = region
             if angle == 270:
@@ -251,6 +263,9 @@ async def discover_panels(db, project_id, file_ids, user_message=None):
                     + (f' {_missing_hint}' if _missing_hint else ' Quét lại toàn ảnh này, gồm sơ đồ phía trên/dưới/trái; không lấy kết quả trang khác để thay thế.')
                     + ' Không có sơ đồ thì panels=[].'
                 )
+        if photo:
+            prompt += (' Với từng tủ, ghi layout_kind="horizontal_circuit_table" nếu sơ đồ có các nhánh chạy ngang '
+                       'qua cột ký hiệu, mã lộ và phụ tải. Trường hợp khác ghi layout_kind="schematic".')
         async with gate:
             if session_factory:
                 async with session_factory() as local_db:
@@ -296,16 +311,34 @@ async def discover_panels(db, project_id, file_ids, user_message=None):
             panel = dict(panel_code=code, panel_name=str(item.get('panel_name') or code)[:200],
                 source_file_id=file.id, file_name=file.filename, source_page=number,
                 source_region=region, local_region=local_region, position=str(item.get('position') or '')[:300])
-            if Path(file.file_path).suffix.lower() in {'.png', '.jpg', '.jpeg', '.webp'}:
+            if photo:
                 panel['rotation_deg'] = _rotation_deg
+                if item.get('layout_kind') == 'horizontal_circuit_table':
+                    panel['layout_kind'] = 'horizontal_circuit_table'
             if cad_bounds:
                 from app.services.ingestion.cad_source_evidence import region_world
                 x1, y1, x2, y2 = region_world(cad_bounds, region)
                 panel['cad_bounds'] = {'x_min': x1, 'y_min': y1, 'x_max': x2, 'y_max': y2, 'coordinate_space': 'cad_world'}
             with Image.open(image) as original:
+                quad = None
+                if photo:
+                    from app.services.ingestion.drawing_perspective import find_drawing_quad
+
+                    ow, oh = original.size
+                    left, top, right, bottom = local_region
+                    crop = original.crop((round(left*ow), round(top*oh), round(right*ow), round(bottom*oh)))
+                    if min(crop.size) >= 32:
+                        quad = await asyncio.to_thread(find_drawing_quad, crop)
+                    if quad:
+                        panel['source_quad'] = quad
                 preview = original.convert('RGB'); preview.thumbnail((1400, 1400))
                 w, h = preview.size
-                ImageDraw.Draw(preview).rectangle((local_region[0]*w, local_region[1]*h, local_region[2]*w, local_region[3]*h), outline='red', width=4)
+                draw = ImageDraw.Draw(preview)
+                if quad:
+                    outline = [((left + x*(right-left))*w, (top + y*(bottom-top))*h) for x, y in quad]
+                    draw.line(outline + [outline[0]], fill='red', width=4)
+                else:
+                    draw.rectangle((local_region[0]*w, local_region[1]*h, local_region[2]*w, local_region[3]*h), outline='red', width=4)
                 import io
                 buf = io.BytesIO(); preview.save(buf, format='JPEG', quality=82)
                 panel['preview_image'] = 'data:image/jpeg;base64,' + base64.b64encode(buf.getvalue()).decode()

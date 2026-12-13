@@ -2245,7 +2245,7 @@ async def format_reply_response(db, payload, user, context, reply_raw: str, deci
                         return {'verification_feedback': 'Chưa có thiết bị cho tủ đã chọn: ' + panel['panel_code'], 'candidate': devices_data}
                     observation = {'tool': 'read_project_sources', 'arguments': {'file_ids': [panel['source_file_id']],
                         'source_page': panel.get('source_page'), 'source_region': panel['source_region'],
-                        'rotation_deg': panel.get('rotation_deg')}, 'result': {'ok': True}}
+                        'rotation_deg': panel.get('rotation_deg'), 'source_quad': panel.get('source_quad')}, 'result': {'ok': True}}
                     reviews.append(await run_step("Đang kiểm chứng danh mục tủ " + panel["panel_code"], verify_takeoff(db,
                         [f for f in selected_files if f.id == panel['source_file_id']], rows,
                         user_msg + ' Chỉ kiểm chứng tủ ' + panel['panel_code'], [observation], engineering_quantities=True,
@@ -2374,6 +2374,7 @@ async def takeoff_panel_preview(iteration_id: int, project_id: int, file_id: int
     with TemporaryDirectory(prefix='el_panel_preview_') as directory:
         image, _ = await render_panel(file, {'source_page': page,
             'source_region': row['evidence_region']['source_region'],
+            'source_quad': row['evidence_region'].get('source_quad'),
             'rotation_deg': row['evidence_region'].get('rotation_deg')}, Path(directory) / 'source.png')
         data = await asyncio.to_thread(encode, image)
     return Response(data, media_type='image/jpeg', headers={'Cache-Control': 'private, max-age=300', 'Vary': 'Authorization'})
@@ -2490,6 +2491,7 @@ async def next_action(payload: ChatRequest, request: Request, db=Depends(get_db)
         if intent == 'takeoff' and not context.get('observations'):
             from app.services.ai.scoped_takeoff import extract_confirmed_panels
             extraction_message = payload.message
+            photo_text_cache = {}
             for attempt in range(2):
                 devices = await extract_confirmed_panels(
                     db,
@@ -2498,6 +2500,7 @@ async def next_action(payload: ChatRequest, request: Request, db=Depends(get_db)
                     extraction_message,
                     input_context=context.get('input_context'),
                     fast_mode=bool(context.get('fast_mode')),
+                    photo_text_cache=photo_text_cache,
                 )
                 from app.services.ai.scoped_validation import seal_scoped_validation
                 from app.models.project_file import ProjectFile
@@ -2508,7 +2511,7 @@ async def next_action(payload: ChatRequest, request: Request, db=Depends(get_db)
                     context['_scoped_validation'] = await asyncio.to_thread(seal_scoped_validation, proof_files, scope, devices)
                 context['observations'] = [dict(tool='read_project_sources', arguments={
                     'file_ids': [p['source_file_id']], 'source_page': p.get('source_page'),
-                    'source_region': p['source_region']}, result={'ok': True}) for p in scope]
+                    'source_region': p['source_region'], 'source_quad': p.get('source_quad')}, result={'ok': True}) for p in scope]
                 response = await run_step("Đang kiểm tra điều kiện lưu kết quả bóc tách", format_reply_response(db, payload, user, context,
                     'Đã đọc các vùng tủ đã xác nhận.', {'devices': devices}))
                 feedback = response.get('verification_feedback')

@@ -1,12 +1,16 @@
 """Run from BE_AIDE with python -m unittest scripts.verify_cabinet_takeoff -v."""
 import json
+import tempfile
 import unittest
 from collections import Counter
+from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
+from PIL import Image, ImageDraw
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.api.v1.endpoints.el_agent import next_action
+from app.core.exceptions import AIVisionError
 from app.models import AnalysisIteration, Base, Project, User
 from app.schemas.ai import ChatRequest
 from app.services.ai.assembly_accessory_selection import materialize_selected_accessories
@@ -14,8 +18,10 @@ from app.services.ai.cabinet_proposal import cabinet_proposal, physical_rows, re
 from app.services.ai.motor_starter_context import enrich_motor_starters
 from app.services.ai.metering_pilot_lights import split_and_normalize_metering_pilot_lights
 from app.services.ai.procurement_review import build_quotation_rows
+from app.services.ai.regional_takeoff import extract_regions
 from app.services.ai.scoped_takeoff import normalize_scoped_row
 from app.services.ai.takeoff_pricebook import match_device, published_rows
+from app.services.ingestion.drawing_perspective import find_drawing_quad, rectify_drawing_crop
 
 
 class Requirements(unittest.IsolatedAsyncioTestCase):
@@ -107,7 +113,94 @@ def components(row):
     return row['source_observations']['motor_starter']['components']
 
 
+class PhotoRegions(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.path = Path(temporary.name) / 'panel.png'
+        Image.new('RGB', (800, 500), 'white').save(self.path)
+
+    async def test_regions_keep_context_without_truncation_or_ocr(self):
+        responses = []
+        async def vision(path, prompt, **kwargs):
+            if prompt.startswith('Nhận diện vùng'):
+                return json.dumps({'panel_context': 'Thanh cái chung T0', 'regions': [
+                    {'box_2d': [0, i * 125, 1000, (i + 1) * 125], 'rotation_degrees': 0, 'connections': f'Điểm nối {i}'}
+                    for i in range(8)
+                ]})
+            if prompt.startswith('Kiểm kê'):
+                return '{"issues":[]}'
+            responses.append(prompt)
+            return '{"devices":[],"boxes":[]}'
+
+        with patch('app.services.ai.table_image_context.read_panel_text') as ocr:
+            await extract_regions(self.path, 'Bóc tách tủ', vision, photo_labels=True, fast_mode=True)
+            ocr.assert_not_called()
+        self.assertEqual(len(responses), 8)
+        for i, prompt in enumerate(responses):
+            self.assertIn('Thanh cái chung T0', prompt)
+            self.assertIn(f'Điểm nối {i}', prompt)
+
+    async def test_photo_rereads_phase_symbols_and_reuses_ocr_for_retry(self):
+        phase_label = ([[100, 80], [180, 80], [180, 88], [100, 88]], '3x2A-250V Đ V X', '0.99')
+        breakers = [(tag, 'MCB-3P-16A-6KA') for tag in ('L1', 'L2', 'P1')]
+        calls = []
+
+        async def vision(path, prompt, **kwargs):
+            if prompt.startswith('Đọc cụm nhỏ'):
+                calls.append('crop')
+                with Image.open(path) as crop:
+                    self.assertLess(crop.width, 800)
+                return json.dumps({'has_selector': False, 'devices': [
+                    {'category': 'FUSE', 'quantity': 3, 'spec': '2A-250V', 'observed_text': '3x2A-250V', 'box_2d': [480, 100, 650, 420]},
+                    {'category': 'LIGHT', 'quantity': 3, 'observed_text': 'Đ V X', 'box_2d': [480, 430, 650, 900]},
+                ]})
+            if prompt.startswith('Kiểm kê'):
+                calls.append('review')
+                self.assertNotIn('PHASE SELECTOR SWITCH', prompt)
+                self.assertNotIn('CONTACT BLOCK', prompt)
+                return '{"issues":[]}'
+            calls.append('whole')
+            misread_phase = [{'category': 'PHASE SELECTOR SWITCH', 'name': 'Công tắc', 'spec': '3x2A-250V', 'quantity': 1}]
+            if calls.count('whole') == 2:
+                misread_phase = [
+                    {'category': 'CONTACT BLOCK', 'name': 'Tiếp điểm', 'spec': '3x2A-250V', 'quantity': 1},
+                    *[{'category': 'LIGHT', 'name': 'Đèn báo pha', 'tag': tag, 'quantity': 1} for tag in ('Đ', 'V', 'X')],
+                ]
+            return json.dumps({'devices': [
+                *misread_phase,
+                *[{'category': 'MCB', 'name': 'MCB', 'tag': tag, 'spec': '3P 16A 6kA', 'quantity': 1} for tag, _ in breakers],
+            ]})
+
+        cache = {}
+        with patch('app.services.ai.table_image_context.read_panel_text', return_value=([phase_label], 0)) as ocr, \
+                patch('app.services.ai.table_image_context.printed_breaker_rows', return_value=breakers):
+            for _ in range(2):
+                result = await extract_regions(self.path, 'Bóc tách tủ', vision, photo_labels=True, photo_table=True,
+                                               photo_text_cache=cache, fast_mode=True)
+                self.assertEqual(Counter((row['category'], row['quantity']) for row in result['devices']),
+                                 Counter({('FUSE', 3): 1, ('LIGHT', 3): 1, ('MCB', 1): 3}))
+                self.assertEqual(len(result['boxes']), 2)
+            ocr.assert_called_once()
+        self.assertEqual(calls, ['whole', 'crop', 'review'] * 2)
+
+    async def test_provider_rejection_skips_review_when_every_read_failed(self):
+        vision = AsyncMock(side_effect=AIVisionError('Kiro trả về HTTP 402 khi gọi model.'))
+        with self.assertRaisesRegex(AIVisionError, 'HTTP 402'):
+            await extract_regions(self.path, 'Bóc tách tủ', vision, whole_panel=True)
+        vision.assert_awaited_once()
+
+
 class Drawing(unittest.TestCase):
+    def test_detects_and_rectifies_skewed_photo_frame(self):
+        image = Image.new('RGB', (800, 500), 'white')
+        self.assertIsNone(find_drawing_quad(image))
+        ImageDraw.Draw(image).polygon([(60, 85), (750, 120), (716, 440), (95, 454)], outline='black', width=5)
+        quad = find_drawing_quad(image)
+        self.assertIsNotNone(quad)
+        self.assertGreater(quad[1][1], quad[0][1] + .03)
+        self.assertNotEqual(rectify_drawing_crop(image, quad).size, image.size)
+
     def test_unknown_branch_and_cross_panel_controls(self):
         a, b, c = starter(), starter('Bơm 2'), starter()
         c['panel_code'] = 'Q'

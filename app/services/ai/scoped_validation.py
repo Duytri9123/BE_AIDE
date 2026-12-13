@@ -34,6 +34,7 @@ class ScopedValidation:
                 and row['source_file_id'] in (o.get('arguments') or {}).get('file_ids', [])
                 and (o.get('arguments') or {}).get('source_page') == row.get('source_page')
                 and (o.get('arguments') or {}).get('source_region') == (row.get('evidence_region') or {}).get('source_region')
+                and (o.get('arguments') or {}).get('source_quad') == (row.get('evidence_region') or {}).get('source_quad')
                 for o in observations):
                 return False
         relevant={r['source_file_id'] for r in rows}
@@ -63,6 +64,8 @@ def seal_scoped_validation(files, panels, rows):
         if panel is None or not region:
             return None
         if region.get('frame') != 'selected_panel' or region.get('source_region') != panel['source_region']:
+            return None
+        if region.get('source_quad') != panel.get('source_quad'):
             return None
         if coverage.get('status') != 'passed' or coverage.get('read_failed') is True:
             return None

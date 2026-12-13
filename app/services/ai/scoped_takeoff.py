@@ -49,7 +49,12 @@ async def render_panel(file, panel, output, *, native_context=None):
             width, height = source.size
             pixels = source.crop((round(region[0] * width), round(region[1] * height),
                                   round(region[2] * width), round(region[3] * height))).convert('RGB')
-            pixels.rotate(rotation, expand=True).save(output)
+            upright = pixels.rotate(rotation, expand=True)
+            if panel.get('source_quad'):
+                from app.services.ingestion.drawing_perspective import rectify_drawing_crop
+
+                upright = rectify_drawing_crop(upright, panel['source_quad'])
+            upright.save(output)
         return rotation
 
     rotation = await asyncio.to_thread(render_image)
@@ -487,6 +492,7 @@ def scoped_candidate_key(project_id,file,panel,message,model,*,prompt=None):
                  'cad_branch_evidence.py','cad_symbol_seeds.py','native_source_review.py','material_note_evidence.py','table_image_context.py'):
         rules.update(Path(__file__).with_name(name).read_bytes())
     identity=[project_id,file.id,panel['source_region'],panel.get('source_page'),panel.get('rotation_deg'),
+              panel.get('source_quad'),panel.get('layout_kind'),
               panel.get('panel_code'),message,model,revision,prompt,rules.hexdigest()]
     return 'elquote:scoped-candidate:v5:'+hashlib.sha256(json.dumps(identity,sort_keys=True,default=str).encode()).hexdigest()
 
@@ -518,7 +524,8 @@ def deduplicate_checked_rows(original,devices,audited):
              for box in audited.get('boxes',[]) if str(box['device_id']) in remap]})
 
 
-async def extract_confirmed_panels(db, project_id, panels, message, *, input_context=None, whole_panel=False, fast_mode=False):
+async def extract_confirmed_panels(db, project_id, panels, message, *, input_context=None,
+                                   whole_panel=False, fast_mode=False, photo_text_cache=None):
     from app.services.ai.evidence_crops import apply_verified_boxes
     from app.services.ai.evidence_preview import device_preview
     from app.services.ai.device_crop_audit import audit_device_previews
@@ -675,8 +682,11 @@ async def extract_confirmed_panels(db, project_id, panels, message, *, input_con
                         extract_regions(image_path, prompt, call_image, concurrency=concurrency,
                                         preserve_row_context=horizontal_rows, native_evidence=source_evidence,
                                         native_path=native_context.get('analysis'), whole_panel=whole_panel,
-                                        pdf_labels=Path(file.file_path).suffix.lower() == '.pdf',
+                                        pdf_labels=Path(file.file_path).suffix.lower() == '.pdf' and not labels.strip(),
                                         photo_labels=Path(file.file_path).suffix.lower() in {'.png', '.jpg', '.jpeg', '.webp'},
+                                        photo_table=panel.get('layout_kind') == 'horizontal_circuit_table',
+                                        photo_text_cache=photo_text_cache.setdefault((index, source_revisions[file.id]), {})
+                                        if photo_text_cache is not None else None,
                                         fast_mode=fast_mode))
                     if candidate_key and payload and payload.get('devices') and all(
                             (r.get('source_observations') or {}).get('coverage_review', {}).get('status') == 'passed'
@@ -768,6 +778,8 @@ async def extract_confirmed_panels(db, project_id, panels, message, *, input_con
                     region.update(source_region=panel['source_region'], frame='selected_panel')
                     if 'rotation_deg' in native_context:
                         region['rotation_deg'] = native_context['rotation_deg']
+                    if panel.get('source_quad'):
+                        region['source_quad'] = panel['source_quad']
                     checked = next((b for b in audited['boxes'] if str(b.get('device_id')) == str(device_index)), {})
                     if region.get('status') == 'verified':
                         region['observed'] = checked.get('audit_observed') or ''
