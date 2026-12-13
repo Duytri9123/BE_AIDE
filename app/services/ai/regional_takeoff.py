@@ -433,8 +433,9 @@ async def extract_regions(image_path, prompt, call_image, *, concurrency=1, pres
     with Image.open(image_path) as source:
         image = source.convert('RGB')
     text_rows, text_slope, printed_rows = [], None, []
+    printed_labels = None
     if photo_labels:
-        from app.services.ai.table_image_context import read_panel_text, printed_breaker_rows
+        from app.services.ai.table_image_context import read_panel_text, printed_breaker_rows, printed_panel_labels
 
         try:
             text_rows, text_slope = await asyncio.to_thread(read_panel_text, image)
@@ -446,12 +447,15 @@ async def extract_regions(image_path, prompt, call_image, *, concurrency=1, pres
             # A short feeder schedule must stay in one frame. Overlapping scans
             # can read a breaker separately from its printed lộ and count both.
             whole_panel = True
+            printed_labels = printed_panel_labels(text_rows, printed_rows)
             prompt += (
                 '\nCác cặp mã lộ và nhãn aptomat đọc cục bộ cùng hàng: '
                 + json.dumps(printed_rows, ensure_ascii=False)
                 + '. Đối chiếu từng cặp trên ảnh và trả đúng một aptomat cho mỗi lộ đã xác nhận. '
                 'Vẫn đọc riêng át tổng, cầu chì, đèn và các bộ khởi động có vẽ. '
                 'Không lấy ví dụ định dạng làm thiết bị và không suy thêm DOL cho lộ không có ký hiệu DOL.'
+                '\nNhãn OCR ngoài các lộ đã nhận diện (đối chiếu với ảnh): '
+                + json.dumps(printed_labels, ensure_ascii=False)
             )
     scan = {'regions': [{'box_2d': [0, 0, 1000, 1000], 'rotation_degrees': 0,
                          'label': 'Toàn vùng tủ'}]} if whole_panel else None
@@ -969,9 +973,12 @@ async def extract_regions(image_path, prompt, call_image, *, concurrency=1, pres
         devices, boxes = [], []
         breaker_issues = []
         if printed_rows:
-            from app.services.ai.table_image_context import printed_breaker_issues
+            from app.services.ai.table_image_context import printed_breaker_issues, printed_panel_issues
 
-            breaker_issues = printed_breaker_issues(printed_rows, [row for part in parts for row in part['devices']])
+            candidates = [row for part in parts for row in part['devices']]
+            breaker_issues = printed_breaker_issues(printed_rows, candidates)
+            if printed_labels:
+                breaker_issues.extend(printed_panel_issues(printed_labels, candidates))
         notes = [*list(scan.get('notes') or []), *adjudicated_notes]
         for index, part in enumerate(parts):
             offset = len(devices)

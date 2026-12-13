@@ -61,6 +61,61 @@ def printed_breaker_issues(expected, rows):
     return issues
 
 
+def printed_panel_labels(text_rows, breaker_rows):
+    """Explicit labels outside the outlet breaker column in a recognized schedule."""
+    from app.services.ingestion.cad_source_evidence import plain
+
+    outside_ratings = set()
+    phase_groups = set()
+    starter_labels = set()
+    outlet_ratings = {rating for _, rating in breaker_rows}
+    for polygon, text, confidence in text_rows:
+        if not polygon or float(confidence) < .65:
+            continue
+        label = plain(text).strip()
+        if _BREAKER_LABEL.fullmatch(label) and label.startswith(('MCCB', 'ACB')) and label not in outlet_ratings:
+            outside_ratings.add(label)
+        group = re.fullmatch(r'([2-4])X(\d+(?:[.,]\d+)?)A[- ]?(\d+)VDVX', label.replace(' ', ''))
+        if group:
+            phase_groups.add((int(group[1]), f'{group[2]}A-{group[3]}V'))
+        if label == 'DOL':
+            starter_labels.add(round(sum(point[1] for point in polygon) / len(polygon) / 25))
+    return {
+        'breaker': next(iter(outside_ratings)) if len(outside_ratings) == 1 else None,
+        'phase_group': next(iter(phase_groups)) if len(phase_groups) == 1 else None,
+        'dol_count': len(starter_labels),
+    }
+
+
+def printed_panel_issues(labels, rows):
+    from app.services.ingestion.cad_source_evidence import plain, signature
+
+    issues = []
+    expected_breaker = labels['breaker']
+    if expected_breaker:
+        kind = _BREAKER_LABEL.fullmatch(expected_breaker)[1]
+        matches = [r for r in rows if re.search(r'\b' + kind + r'\b', plain(f"{r.get('category', '')} {r.get('name', '')}"))
+                   and signature(r.get('spec') or '') == signature(expected_breaker)]
+        if len(matches) != 1 or str(matches[0].get('quantity', 1)) not in {'1', '1.0'}:
+            issues.append(f'Nhãn aptomat ngoài các lộ nhánh ghi {expected_breaker}; cần đối chiếu đúng loại và thông số.')
+    group = labels['phase_group']
+    if group:
+        quantity, rating = group
+        fuses = [r for r in rows if plain(r.get('category') or '') == 'FUSE'
+                 and signature(r.get('spec') or '') == signature(rating)]
+        lamps = [r for r in rows if plain(r.get('category') or '') in {'PILOT_LIGHT', 'PILOT LIGHT', 'LIGHT', 'INDICATOR'}]
+        if sum(int(r['quantity']) for r in fuses if str(r.get('quantity')).isdigit()) < quantity:
+            issues.append(f'Nhãn cụm báo pha ghi {quantity}x{rating}; cần xác minh và tách riêng các cầu chì.')
+        if sum(int(r['quantity']) for r in lamps if str(r.get('quantity')).isdigit()) < quantity:
+            issues.append(f'Cụm Đ–V–X trên nguồn có {quantity} đèn pha; cần đối chiếu và tách riêng khỏi cầu chì.')
+    count = labels['dol_count']
+    if count:
+        starters = [r for r in rows if re.search(r'\bDOL\b', plain(f"{r.get('category', '')} {r.get('name', '')} {r.get('spec', '')}"))]
+        if len(starters) != count:
+            issues.append(f'Nguồn ghi {count} vị trí DOL; cần giữ riêng từng bộ và đúng lộ của nó.')
+    return issues
+
+
 def read_panel_text(image):
     """A single local OCR call over the same complete image used by vision."""
     import numpy as np
