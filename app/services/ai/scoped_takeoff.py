@@ -197,10 +197,10 @@ def normalize_scoped_row(row):
         result['source_observations'] = {'raw_observations': observations}
     if numeric_issues:
         result['source_observations'] = {**(result.get('source_observations') or {}), 'raw_numeric_fields': numeric_issues}
+    from app.services.ai.motor_starter_context import normalize_starter_observations
+    normalize_starter_observations(result)
     observations=result.get('source_observations') or {}
     circuit=observations.get('circuit')
-    if circuit is not None and not isinstance(circuit, dict):
-        result['source_observations'] = {**observations, 'raw_circuit': circuit, 'circuit': {}}
     if isinstance(circuit,dict) and re.fullmatch(r'\s*[1-4]\s*P(?:\s*\+\s*N)?\s*',str(circuit.get('phase') or ''),re.I):
         observations={**observations,'raw_phase_field':circuit['phase'],'circuit':{**circuit,'phase':None}}
         result['source_observations']=observations
@@ -698,6 +698,11 @@ async def extract_confirmed_panels(db, project_id, panels, message, *, input_con
                         native_context.update(analysis=native_path,evidence=native_evidence)
                     native_labels=native_evidence.get('labels',[])
                 original = [ground_scoped_identity(normalize_scoped_row(row),native_labels) for row in payload['devices']]
+                if any((row.get('source_observations') or {}).get('printed_breaker_issues') for row in original):
+                    # First repair the confirmed source discrepancy; crop audits
+                    # and assembly expansion cannot validate a missing breaker.
+                    return [{**row, 'source_file_id': file.id, 'source_page': panel.get('source_page'),
+                             'panel_code': panel['panel_code']} for row in original]
                 if native_labels:
                     from app.services.ai.cad_branch_evidence import bind_horizontal_rows
                     original, payload['boxes'] = bind_horizontal_rows(native_evidence, original, payload.get('boxes') or [])
@@ -837,6 +842,8 @@ async def extract_confirmed_panels(db, project_id, panels, message, *, input_con
                         raise
                     import logging
                     logging.getLogger(__name__).warning("Lỗi bóc tách tủ %s: %s", panel.get('panel_code'), exc)
+    if any((row.get('source_observations') or {}).get('printed_breaker_issues') for row in result):
+        return result
     for index, panel in enumerate(panels):
         file = by_id[panel['source_file_id']]
         if Path(file.file_path).suffix.lower() in ('.dwg', '.dxf'):

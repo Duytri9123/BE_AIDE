@@ -7,9 +7,45 @@ from app.services.ai.el_tools import plain
 POWER_FACTORS = {'w': 1, 'kw': 1000, 'hp': 745.699872, 'cv': 735.49875}
 
 
-def circuit_fields(device):
+def source_fields(device):
     source = device.get('source_observations')
-    observed = source.get('circuit') if isinstance(source, dict) else None
+    return source if isinstance(source, dict) else {}
+
+
+def assembly_fields(source, *, allow_generic=True):
+    fields = (source.get('motor_starter'), source.get('assembly') if allow_generic else None)
+    assembly = next((value for value in fields if isinstance(value, dict) and value), None)
+    if assembly is None:
+        return {}
+    return {**assembly, 'components': component_rows(assembly.get('components'))}
+
+
+def component_rows(value):
+    return [row for row in value if isinstance(row, dict)] if isinstance(value, list) else []
+
+
+def normalize_starter_observations(device):
+    source = source_fields(device)
+    observations = dict(source)
+    raw_source = device.get('source_observations')
+    if raw_source is not None and not isinstance(raw_source, dict):
+        observations['raw_observations'] = raw_source
+    for field in ('circuit', 'motor_starter', 'assembly'):
+        value = source.get(field)
+        if value is not None and not isinstance(value, dict):
+            observations.update({f'raw_{field}': value, field: {}})
+        elif field != 'circuit' and isinstance(value, dict) and 'components' in value:
+            components = component_rows(value['components'])
+            if components != value['components']:
+                observations[field] = {**value, 'raw_components': value['components'], 'components': components}
+    if device.get('circuit_context') is not None and not isinstance(device['circuit_context'], dict):
+        observations['raw_circuit_context'] = device.pop('circuit_context')
+    if observations != source:
+        device['source_observations'] = observations
+
+
+def circuit_fields(device):
+    observed = source_fields(device).get('circuit')
     context = device.get('circuit_context')
     return {**(observed if isinstance(observed, dict) else {}),
             **(context if isinstance(context, dict) else {})}
@@ -133,7 +169,7 @@ def _collect_category_brands(devices):
         if grp:
             cat_counts.setdefault(grp, Counter())[b] += 1
         overall[b] += 1
-        ms = (d.get('source_observations') or {}).get('motor_starter') or {}
+        ms = assembly_fields(source_fields(d), allow_generic=False)
         for comp in (ms.get('components') or []):
             if not isinstance(comp, dict):
                 continue
@@ -149,8 +185,8 @@ def _collect_category_brands(devices):
 
 
 def starter_quotation_name(device):
-    observations = device.get('source_observations') or {}
-    assembly = observations.get('motor_starter') or {}
+    observations = source_fields(device)
+    assembly = assembly_fields(observations, allow_generic=False)
     kind = assembly.get('type') or classify_motor_starter_type(' '.join(str(device.get(k) or '') for k in ('name', 'category', 'spec')))
     if not kind:
         name = device.get('name') or 'Thiết bị'
@@ -388,8 +424,8 @@ def analyze_starter_control_evidence(device, upstream, panel_devices, circuit):
         d for d in (panel_devices or [])
         if d is not device and (d.get('source_file_id'), str(d.get('panel_code') or ''), d.get('source_page')) == scope
     ]
-    observations = device.get('source_observations') or {}
-    existing_assembly = observations.get('motor_starter') or observations.get('assembly') or {}
+    observations = source_fields(device)
+    existing_assembly = assembly_fields(observations)
 
     existing_panel_controls = []
     present = set()
@@ -423,7 +459,7 @@ def analyze_starter_control_evidence(device, upstream, panel_devices, circuit):
 
     # Collect dynamic AI observations (from Vision/Text schematic analyzer) rather than hardcoded keyword rules.
     assessment = device.get('device_assessment') if isinstance(device.get('device_assessment'), dict) else {}
-    raw_ai_items = observations.get('ai_control_components') or assessment.get('assembly_components') or []
+    raw_ai_items = component_rows(observations.get('ai_control_components')) or component_rows(assessment.get('assembly_components'))
     ai_components = []
     for part in source_controls:
         present.update(_control_roles(part))
@@ -492,6 +528,9 @@ def enrich_motor_starters(devices):
         pricebook_rows = published_rows()
     except Exception:
         pricebook_rows = []
+    for device in devices:
+        if isinstance(device, dict):
+            normalize_starter_observations(device)
     cat_brands, file_default_brand = _collect_category_brands(devices)
     def panel_key(row):
         return (row.get('source_file_id'), str(row.get('panel_code') or ''), row.get('source_page'))
@@ -499,23 +538,26 @@ def enrich_motor_starters(devices):
     assigned_panel_controls = set()
     observed_panel_controls = set()
     for row in devices:
-        source = row.get('source_observations') or {}
-        assembly = source.get('motor_starter') or source.get('assembly') or {}
+        if not isinstance(row, dict):
+            continue
+        source = source_fields(row)
+        assembly = assembly_fields(source)
         saved = [part for part in assembly.get('components') or [] if isinstance(part, dict) and
                  (assembly.get('configuration_authoritative') or part.get('basis') in {'source', 'user_request'}
                   or part.get('selection_source') == 'user_selected')]
         assessment = row.get('device_assessment') or {}
-        observed = source.get('ai_control_components') or (assessment.get('assembly_components') if isinstance(assessment, dict) else []) or []
+        observed = component_rows(source.get('ai_control_components')) or (
+            component_rows(assessment.get('assembly_components')) if isinstance(assessment, dict) else []
+        )
         for part in [*saved, *observed]:
             if isinstance(part, dict):
                 observed_panel_controls.update((panel_key(row), role) for role in _control_roles(part) & PANEL_CONTROL_ROLES)
     for device in devices:
-        if (device.get('source_observations') or {}).get('itemized_proposal'):
+        if not isinstance(device, dict) or source_fields(device).get('itemized_proposal'):
             continue
         identity = ' '.join(str(device.get(k) or '') for k in ('category', 'name', 'spec', 'electrical_function', 'observed_text'))
-        observations = device.get('source_observations')
-        observations = dict(observations) if isinstance(observations, dict) else {}
-        existing_assembly = observations.get('motor_starter') or observations.get('assembly') or {}
+        observations = source_fields(device)
+        existing_assembly = assembly_fields(observations)
         starter_type = classify_motor_starter_type(identity)
         assembly_type = starter_type or classify_assembly_type(identity) or existing_assembly.get('type')
         has_custom_assembly = bool(existing_assembly.get('components')) or device.get('record_kind') == 'assembly'
@@ -1081,8 +1123,8 @@ def expand_motor_starters_to_devices(devices):
         if not isinstance(device, dict):
             expanded.append(device)
             continue
-        obs = device.get('source_observations') or {}
-        assembly = obs.get('motor_starter') or obs.get('assembly') or {}
+        obs = source_fields(device)
+        assembly = assembly_fields(obs)
         comps = assembly.get('components') or []
         if not comps:
             expanded.append(device)
@@ -1154,6 +1196,7 @@ def expand_motor_starters_to_devices(devices):
                     'source_revision': obs.get('source_revision'),
                     'observed_text': obs.get('observed_text'),
                     **({'coverage_review': obs['coverage_review']} if obs.get('coverage_review') else {}),
+                    **({'printed_breaker_issues': obs['printed_breaker_issues']} if obs.get('printed_breaker_issues') else {}),
                     **({'audit_observed': obs['audit_observed']} if 'audit_observed' in obs else {}),
                     'expanded_from': {
                         'type': atype,
