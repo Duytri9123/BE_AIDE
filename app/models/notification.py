@@ -1,5 +1,5 @@
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from sqlalchemy import String, ForeignKey, Boolean
+from sqlalchemy import String, ForeignKey, Boolean, Text
 from typing import Optional
 from .base import Base, TimestampMixin
 
@@ -11,6 +11,10 @@ class Notification(Base, TimestampMixin):
     title: Mapped[str] = mapped_column(String(255))
     body: Mapped[str] = mapped_column(String(1000))
     type: Mapped[str] = mapped_column(String(50), default="info")
+    category: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    summary: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    content_html: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    cover_image_url: Mapped[Optional[str]] = mapped_column(String(2000), nullable=True)
     link: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     is_read: Mapped[bool] = mapped_column(Boolean, default=False)
 

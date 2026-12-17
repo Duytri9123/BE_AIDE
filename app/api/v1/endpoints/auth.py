@@ -1,6 +1,8 @@
+import logging
 import secrets
+from datetime import timezone
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, or_
 from app.db.session import get_db
@@ -11,6 +13,9 @@ from pydantic import BaseModel, EmailStr
 import os
 from typing import Optional
 from app.services.auth.otp_service import OTPService
+from app.services.user_presence import clear_user_presence, extract_client_ip, record_user_activity
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -136,7 +141,7 @@ async def register(request: RegisterRequest, db: AsyncSession = Depends(get_db))
     }
 
 @router.post("/login", response_model=TokenResponse)
-async def login(request: LoginRequest, db: AsyncSession = Depends(get_db)):
+async def login(request: LoginRequest, http_request: Request, db: AsyncSession = Depends(get_db)):
     login_identifier = request.email.strip()
     # Support login with either email or name
     stmt = select(User).where(
@@ -164,6 +169,31 @@ async def login(request: LoginRequest, db: AsyncSession = Depends(get_db)):
     access_token = create_access_token(user.id)
     refresh_token = create_refresh_token(user.id)
 
+    client_ip = extract_client_ip(http_request)
+    await record_user_activity(
+        db=db,
+        user=user,
+        ip=client_ip,
+        path=http_request.url.path,
+        user_agent=http_request.headers.get("user-agent"),
+        force_db=True,
+        is_login=True,
+    )
+    try:
+        from app.services.activity_logger import log_activity
+        await log_activity(
+            db=db,
+            action=f"Đăng nhập hệ thống: {user.name or user.email}",
+            user_id=user.id,
+            entity_type="Người dùng",
+            entity_id=str(user.id),
+            ip_address=client_ip,
+            user_agent=http_request.headers.get("user-agent"),
+            create_notification=False,
+        )
+    except Exception as e:
+        logger.warning(f"Lỗi log đăng nhập: {e}")
+
     return {
         "token": access_token,
         "access_token": access_token,
@@ -172,7 +202,7 @@ async def login(request: LoginRequest, db: AsyncSession = Depends(get_db)):
     }
 
 @router.post("/refresh")
-async def refresh(refresh_token: Optional[str] = None, request: Optional[RefreshRequest] = None, db: AsyncSession = Depends(get_db)):
+async def refresh(http_request: Request, refresh_token: Optional[str] = None, request: Optional[RefreshRequest] = None, db: AsyncSession = Depends(get_db)):
     payload = decode_token(request.refresh_token if request else (refresh_token or ""))
     user_id = payload.get("sub")
     if not user_id or payload.get("type") != "refresh":
@@ -190,6 +220,25 @@ async def refresh(refresh_token: Optional[str] = None, request: Optional[Refresh
             detail="Người dùng không tồn tại hoặc đã bị vô hiệu hóa",
         )
 
+    if user.token_valid_after is not None:
+        valid_after = user.token_valid_after
+        if valid_after.tzinfo is None:
+            valid_after = valid_after.replace(tzinfo=timezone.utc)
+        token_iat = payload.get("iat")
+        if token_iat is None or int(token_iat) < int(valid_after.timestamp()):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Phiên đăng nhập đã hết hiệu lực, vui lòng đăng nhập lại",
+            )
+
+    await record_user_activity(
+        db=db,
+        user=user,
+        ip=extract_client_ip(http_request),
+        path=http_request.url.path,
+        user_agent=http_request.headers.get("user-agent"),
+    )
+
     new_access_token = create_access_token(user.id)
     return {
         "access_token": new_access_token,
@@ -198,11 +247,31 @@ async def refresh(refresh_token: Optional[str] = None, request: Optional[Refresh
     }
 
 @router.post("/logout")
-async def logout():
+async def logout(http_request: Request, db: AsyncSession = Depends(get_db)):
+    authorization = http_request.headers.get("authorization", "")
+    if authorization.lower().startswith("bearer "):
+        payload = decode_token(authorization.split(" ", 1)[1].strip())
+        uid = payload.get("sub")
+        if uid and str(uid).isdigit():
+            uid_int = int(uid)
+            clear_user_presence(uid_int)
+            try:
+                from app.services.activity_logger import log_activity
+                await log_activity(
+                    db=db,
+                    action="Đăng xuất khỏi hệ thống",
+                    user_id=uid_int,
+                    entity_type="Người dùng",
+                    entity_id=str(uid_int),
+                    ip_address=extract_client_ip(http_request),
+                    create_notification=False,
+                )
+            except Exception:
+                pass
     return {"message": "Đăng xuất thành công"}
 
 @router.post("/google", response_model=TokenResponse)
-async def google_auth(request: GoogleAuthRequest, db: AsyncSession = Depends(get_db)):
+async def google_auth(request: GoogleAuthRequest, http_request: Request, db: AsyncSession = Depends(get_db)):
     """Đăng nhập hoặc tự động đăng ký qua Google OAuth ID Token."""
     from app.core.config import settings
     if not settings.GOOGLE_CLIENT_ID:
@@ -242,6 +311,7 @@ async def google_auth(request: GoogleAuthRequest, db: AsyncSession = Depends(get
     stmt = select(User).where(User.email == clean_email)
     result = await db.execute(stmt)
     user = result.scalar_one_or_none()
+    is_new_google_user = False
 
     if user:
         if not user.is_active:
@@ -267,6 +337,7 @@ async def google_auth(request: GoogleAuthRequest, db: AsyncSession = Depends(get
         db.add(user)
         await db.commit()
         await db.refresh(user)
+        is_new_google_user = True
 
     # 3b. Lưu hoặc cập nhật avatar vào UserProfile
     user_avatar = None
@@ -295,6 +366,39 @@ async def google_auth(request: GoogleAuthRequest, db: AsyncSession = Depends(get
     access_token = create_access_token(user.id)
     refresh_token = create_refresh_token(user.id)
 
+    client_ip = extract_client_ip(http_request)
+    await record_user_activity(
+        db=db,
+        user=user,
+        ip=client_ip,
+        path=http_request.url.path,
+        user_agent=http_request.headers.get("user-agent"),
+        force_db=True,
+        is_login=True,
+    )
+    try:
+        from app.services.activity_logger import log_activity
+        await log_activity(
+            db=db,
+            action=(
+                f"Đăng ký qua Google: {user.name or user.email}"
+                if is_new_google_user
+                else f"Đăng nhập qua Google: {user.name or user.email}"
+            ),
+            user_id=user.id,
+            entity_type="Người dùng",
+            entity_id=str(user.id),
+            ip_address=client_ip,
+            user_agent=http_request.headers.get("user-agent"),
+            create_notification=is_new_google_user,
+            notification_title="Người dùng mới đăng ký (Google)" if is_new_google_user else None,
+            notification_body=f"Kỹ sư điện {user.name or user.email} vừa tham gia qua Google" if is_new_google_user else None,
+            notification_type="new-user" if is_new_google_user else "info",
+            notification_link="/admin/user/list",
+        )
+    except Exception as e:
+        logger.warning(f"Lỗi log Google auth: {e}")
+
     return {
         "token": access_token,
         "access_token": access_token,
@@ -302,4 +406,3 @@ async def google_auth(request: GoogleAuthRequest, db: AsyncSession = Depends(get
         "token_type": "bearer",
         "avatar_url": user_avatar,
     }
-

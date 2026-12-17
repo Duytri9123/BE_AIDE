@@ -74,13 +74,13 @@
       </div>
     </div>
 
-    <!-- Token cấp tối đa -->
+    <!-- Credit cấp tối đa -->
     <div class="col-6 col-lg-3">
       <div class="stat-pill-card p-2 p-sm-3 rounded-3 border bg-card shadow-xs d-flex flex-column justify-content-between h-100">
         <div class="d-flex align-items-center justify-content-between gap-1 mb-1">
           <span class="stat-pill-label text-muted fs-8 fw-semibold text-uppercase tracking-wider text-truncate">
-            <span class="d-none d-sm-inline">Token tối đa</span>
-            <span class="d-sm-none">Token max</span>
+            <span class="d-none d-sm-inline">Credit tối đa</span>
+            <span class="d-sm-none">Credit max</span>
           </span>
           <div class="stat-icon-pill-sm bg-warning-soft text-warning flex-shrink-0">
             <i class="fa-solid fa-coins"></i>
@@ -92,9 +92,9 @@
             {% for row in pagination.rows %}
               {% if row.token_amount and row.token_amount > max_tokens.val %}{% set max_tokens.val = row.token_amount %}{% endif %}
             {% endfor %}
-            {{ "{:,.0f}".format(max_tokens.val) }}
+            {{ "{:,.0f}".format((max_tokens.val or 0) // 1000) }}
           </div>
-          <div class="fs-9 text-muted mt-1 text-truncate d-none d-sm-block"><i class="fa-solid fa-robot me-1 text-info"></i>AI/tháng</div>
+          <div class="fs-9 text-muted mt-1 text-truncate d-none d-sm-block"><i class="fa-solid fa-robot me-1 text-info"></i>Credit/tháng</div>
         </div>
       </div>
     </div>
@@ -118,7 +118,7 @@
                 {{ pagination.count }} gói dịch vụ
               </span>
             </div>
-            <div class="text-muted fs-8 mt-0.5">Quản lý hạn mức Token, biểu phí và đặc quyền khách hàng</div>
+            <div class="text-muted fs-8 mt-0.5">Quản lý hạn mức Credit, biểu phí và đặc quyền khách hàng</div>
           </div>
         </div>
 
@@ -263,18 +263,18 @@
                     </div>
                     <div class="min-w-0">
                       <div class="plan-token-label text-muted fw-semibold">
-                        <span class="d-none d-sm-inline">Hạn mức Token:</span>
-                        <span class="d-sm-none">Hạn mức AI:</span>
+                        <span class="d-none d-sm-inline">Hạn mức Credit:</span>
+                        <span class="d-sm-none">Hạn mức Credit:</span>
                       </div>
                       <div class="plan-token-val fw-bold text-dark lh-1 mt-0.5">
-                        {{ "{:,.0f}".format(plan.token_amount or 0) }} <span class="plan-token-unit fw-medium text-muted">Tokens</span>
+                        {{ "{:,.0f}".format((plan.token_amount or 0) // 1000) }} <span class="plan-token-unit fw-medium text-muted">Credit</span>
                       </div>
                     </div>
                   </div>
                   {% if is_enterprise %}
                     <span class="badge badge-quota-enterprise flex-shrink-0">VIP Max</span>
                   {% elif is_popular %}
-                    <span class="badge badge-quota-pro flex-shrink-0">+950K</span>
+                    <span class="badge badge-quota-pro flex-shrink-0">+{{ "{:,.0f}".format((plan.token_amount or 0) // 1000) }} credit</span>
                   {% else %}
                     <span class="badge badge-quota-free flex-shrink-0">Cơ bản</span>
                   {% endif %}
@@ -372,7 +372,7 @@
                 <i class="fa-solid fa-plus"></i>
               </div>
               <h5 class="fw-bold text-dark mb-1">Tạo Gói Cước Mới</h5>
-              <p class="text-muted fs-8 mb-3" style="max-width: 240px;">Thiết lập giá, hạn mức Token và danh sách đặc quyền cho khách hàng</p>
+              <p class="text-muted fs-8 mb-3" style="max-width: 240px;">Thiết lập giá, hạn mức Credit và danh sách đặc quyền cho khách hàng</p>
               <span class="btn btn-sm btn-primary fw-semibold px-3.5 py-2 rounded-3">
                 <i class="fa-solid fa-wand-magic-sparkles me-1"></i> Bắt đầu tạo gói
               </span>
@@ -394,7 +394,7 @@
                     <span class="d-sm-none">Cần thêm gói cước tùy biến?</span>
                   </h6>
                   <p class="text-muted mb-0 fs-8">
-                    <span class="d-none d-sm-inline">Thiết lập thêm gói cước theo quý, gói đối tác cơ điện riêng biệt hoặc tùy biến hạn ngạch Token cho dự án lớn.</span>
+                    <span class="d-none d-sm-inline">Thiết lập thêm gói cước theo quý, gói đối tác cơ điện riêng biệt hoặc tùy biến hạn ngạch Credit cho dự án lớn.</span>
                     <span class="d-sm-none">Thiết lập gói theo quý hoặc hạn mức riêng cho dự án lớn.</span>
                   </p>
                 </div>

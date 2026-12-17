@@ -120,8 +120,8 @@
                       </span>
                     </div>
                     <div class="col-6 mt-2">
-                      <span class="text-muted d-block">Tokens của gói:</span>
-                      <strong class="text-primary">{{ "{:,}".format(active_sub.plan.token_amount or 0) if active_sub.plan else 0 }}</strong>
+                      <span class="text-muted d-block">Credit của gói:</span>
+                      <strong class="text-primary">{{ "{:,}".format((active_sub.plan.token_amount or 0) // 1000) if active_sub.plan else 0 }} credit</strong>
                     </div>
                   </div>
                 </div>
@@ -149,7 +149,7 @@
                     <option value="">-- Giữ nguyên gói hiện tại --</option>
                     {% for p in available_plans %}
                       <option value="{{ p.id }}">
-                        {{ p.name }} ({{ "{:,.0f}".format(p.price) }} đ - {{ "{:,}".format(p.token_amount) }} tokens)
+                        {{ p.name }} ({{ "{:,.0f}".format(p.price) }} đ - {{ "{:,}".format((p.token_amount or 0) // 1000) }} credit)
                       </option>
                     {% endfor %}
                   </select>
@@ -171,7 +171,7 @@
                     <div class="form-check pb-1">
                       <input class="form-check-input" type="checkbox" name="assign_add_tokens" id="assign_add_tokens" value="1" checked>
                       <label class="form-check-label fs-8 text-dark fw-medium" for="assign_add_tokens">
-                        Cộng thêm Tokens
+                        Cộng thêm Credit
                       </label>
                     </div>
                   </div>
@@ -214,7 +214,7 @@
               <a href="{{ url_for('admin:list', identity='token-log') }}?search={{ obj.email }}" class="list-group-item list-group-item-action py-2.5 px-4 d-flex align-items-center justify-content-between text-dark fw-medium">
                 <span class="d-flex align-items-center gap-2">
                   <i class="fa-solid fa-coins text-warning opacity-80" style="width: 16px;"></i>
-                  Nhật ký Biến động Tokens
+                  Nhật ký Biến động Credit
                 </span>
                 <i class="fa-solid fa-arrow-up-right-from-square text-muted opacity-50"></i>
               </a>

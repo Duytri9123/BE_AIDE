@@ -80,7 +80,8 @@ def compatible_brand_replacements(devices, brand, rows=None):
 
 
 async def research_brand_replacements(devices, brand, db, *, allow_web_research: bool = False):
-    """Try published data first; only research unresolved rows externally if the brand is absent from local catalogs."""
+    """Try published data first, run fast AI suitability verification (non-blocking on stall), and only web-search if needed."""
+    from app.services.ai.catalog_fit_verifier import verify_catalog_selection_with_ai
     from app.services.ai.takeoff_pricebook import published_rows
 
     items, _ = await asyncio.to_thread(compatible_brand_replacements, devices, brand)
@@ -90,15 +91,13 @@ async def research_brand_replacements(devices, brand, db, *, allow_web_research:
     has_published_brand = await asyncio.to_thread(
         lambda: any(canonical_brand(r.get('brand')) == target_canon for r in published_rows())
     )
-    if has_published_brand and not allow_web_research:
-        return items, sum(item != source for source, item in zip(devices, items))
     from app.services.library_review_scope import MAIN_DEVICE_TYPES
     unresolved = [index for index, (source, item) in enumerate(zip(devices, items))
                   if item == source
                   and str(source.get('category') or '').upper().replace(' ', '_') in MAIN_DEVICE_TYPES
                   and canonical_brand(source.get('brand')) != target_canon
                   and source.get('selection_source') != 'approved_quotation']
-    if unresolved:
+    if unresolved and (not has_published_brand or allow_web_research):
         try:
             from app.schemas.ai import ExtractedDeviceSchema
             from app.services.ai.connection_pool import ConnectionPoolService
@@ -125,4 +124,7 @@ async def research_brand_replacements(devices, brand, db, *, allow_web_research:
             logging.getLogger(__name__).warning('Brand research timed out; keeping catalog matches and original unresolved devices')
         except Exception:
             logging.getLogger(__name__).exception('Brand research unavailable; keeping original devices')
-    return items, sum(item != source for source, item in zip(devices, items))
+
+    changed_count = sum(item != source for source, item in zip(devices, items))
+    await verify_catalog_selection_with_ai(items, db, target_brand=brand, timeout_seconds=12.0)
+    return items, changed_count

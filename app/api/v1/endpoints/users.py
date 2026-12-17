@@ -1,16 +1,41 @@
-from typing import Annotated
-from fastapi import APIRouter, Depends, Query, HTTPException
+from typing import Annotated, Optional, List
+from fastapi import APIRouter, Depends, Query, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from app.models.user import User
 from app.api.deps import get_current_active_user, get_current_admin_user
 from app.db.session import get_db
-from pydantic import BaseModel, EmailStr
-from typing import Optional, List
+from pydantic import BaseModel, EmailStr, computed_field
+from app.core.token_estimator import tokens_to_credits
+from app.services.user_presence import extract_client_ip, record_user_activity
 
 from app.models.user_profile import UserProfile
 
 router = APIRouter()
+
+
+class HeartbeatRequest(BaseModel):
+    page: Optional[str] = None
+
+
+@router.post("/heartbeat")
+async def user_heartbeat(
+    http_request: Request,
+    payload: Optional[HeartbeatRequest] = None,
+    current_user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Cập nhật trạng thái đang hoạt động (online) của người dùng từ Client App."""
+    await record_user_activity(
+        db=db,
+        user=current_user,
+        ip=extract_client_ip(http_request),
+        path=http_request.url.path,
+        page=(payload.page if payload else None),
+        user_agent=http_request.headers.get("user-agent"),
+        force_db=False,
+    )
+    return {"ok": True}
 
 class UserResponse(BaseModel):
     id: int
@@ -21,7 +46,12 @@ class UserResponse(BaseModel):
     role: str
     tokens: int
     avatar_url: Optional[str] = None
-    
+
+    @computed_field
+    @property
+    def credits(self) -> int:
+        return tokens_to_credits(self.tokens)
+
     class Config:
         from_attributes = True
 

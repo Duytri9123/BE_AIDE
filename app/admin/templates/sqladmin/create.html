@@ -55,7 +55,7 @@
 
 {% block head_css %}
 {{ super() }}
-{% if model_view.identity == 'article' %}
+{% if model_view.identity in ['article', 'notification'] %}
 <link rel="stylesheet" href="{{ url_for('admin_static', path='vendor/jodit/jodit.min.css') }}">
 <style>.jodit-container { max-width: 100%; } .jodit-wysiwyg { font-size: 16px; line-height: 1.7; } .jodit-wysiwyg img { max-width: 100%; height: auto; }</style>
 {% endif %}
@@ -69,7 +69,7 @@
 
 {% block tail %}
 {{ super() }}
-{% if model_view.identity == 'article' %}
+{% if model_view.identity in ['article', 'notification'] %}
 <script src="{{ url_for('admin_static', path='vendor/jodit/jodit.min.js') }}"></script>
 <script src="{{ url_for('admin_static', path='article_editor.js') }}"></script>
 {% endif %}

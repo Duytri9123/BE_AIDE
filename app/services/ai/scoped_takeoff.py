@@ -979,6 +979,9 @@ async def extract_confirmed_panels(db, project_id, panels, message, *, input_con
                             if not is_db_catalog_brand(chosen_brand):
                                 row['brand_is_candidate'] = True
 
+    from app.services.ai.catalog_fit_verifier import verify_catalog_selection_with_ai
+    await verify_catalog_selection_with_ai(result, db, target_brand=preferred_brand, timeout_seconds=10.0)
+
     # Phân nhóm mạch logic chuẩn xác (Logic mạch sơ đồ nguyên lý SLD):
     # Cuộn cắt (S/T / Shunt Trip) và Rơ le rò đất (ELR) + ZCT thuộc cụm bảo vệ Incomer (Đầu vào)
     for row in result:
@@ -1010,7 +1013,7 @@ async def extract_confirmed_panels(db, project_id, panels, message, *, input_con
             row['section'] = 'Điều khiển & Chiếu sáng'
             if not row.get('technical_analysis'):
                 row['technical_analysis'] = f"Rơ le thời gian (Timer) điều khiển đóng ngắt theo thời gian cho nhánh ({row.get('tag') or row.get('name') or 'điều khiển'})."
-        elif any(k in name_l for k in ('đo lường', 'đồng hồ', 'biến dòng', 'đèn báo', 'chuyển mạch', 'cầu chì')) or cat_u in {'CT', 'METER', 'VOLTMETER', 'AMMETER', 'FUSE', 'LIGHT'}:
+        elif any(k in name_l for k in ('đo lường', 'đồng hồ', 'công tơ', 'vôn kế', 'ampe kế', 'biến dòng', 'đèn báo', 'báo pha', 'chuyển mạch', 'cầu chì')) or cat_u in {'CT', 'METER', 'VOLTMETER', 'AMMETER', 'ENERGY_METER', 'MULTIMETER', 'POWER_METER', 'FUSE', 'LIGHT', 'PILOT_LIGHT', 'SELECTOR_SWITCH'}:
             row['section'] = 'Đo lường & Giám sát'
     reconcile_panel_accompanying_accessories(result, get_standard_candidates_fn=get_standard_candidates)
     return result

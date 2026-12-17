@@ -861,12 +861,16 @@ body {
   height: 16px !important;
   padding: 0 4px !important;
   border-radius: 999px !important;
-  display: inline-flex !important;
+  display: inline-flex;
   align-items: center !important;
   justify-content: center !important;
   border: 2px solid var(--admin-card-bg) !important;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2) !important;
   pointer-events: none !important;
+}
+
+.notif-badge-dot.is-hidden {
+  display: none !important;
 }
 
 .header-notif-dropdown {

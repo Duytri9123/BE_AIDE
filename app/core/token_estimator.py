@@ -12,6 +12,7 @@ from app.core.config import settings
 logger = logging.getLogger(__name__)
 
 TOKENS_PER_CREDIT = 1000
+INSUFFICIENT_CREDIT_MESSAGE = "Tài khoản đã hết credit (0 credit). Vui lòng nạp thêm hoặc nâng cấp gói dịch vụ."
 _ai_usage_tracker: contextvars.ContextVar[Optional[dict]] = contextvars.ContextVar("ai_usage_tracker", default=None)
 
 
@@ -27,6 +28,39 @@ def usage_credits(tokens: Optional[int]) -> int:
     if tokens is None or isinstance(tokens, bool) or int(tokens) <= 0:
         return 0
     return math.ceil(int(tokens) / TOKENS_PER_CREDIT)
+
+
+def has_enough_credits(tokens: Optional[int], min_credits: int = 1) -> bool:
+    """Return True when raw token balance converts to at least min_credits."""
+    return tokens_to_credits(tokens) >= max(1, int(min_credits))
+
+
+def format_credits(tokens: Optional[int]) -> str:
+    """Format raw token balance as a comma-separated integer credit string."""
+    return f"{tokens_to_credits(tokens):,}"
+
+
+async def deduct_user_tokens(db, user_id: int, consumed: int, log_type: str, action_label: str) -> tuple[int, int]:
+    """Deduct consumed tokens (clamped at 0) and write a credit-synchronized TokenLog."""
+    from sqlalchemy import select, update
+    from app.models.token_log import TokenLog
+    from app.models.user import User
+
+    cost = max(0, int(consumed or 0))
+    if cost <= 0 or not user_id:
+        return 0, 0
+    credits_used = usage_credits(cost)
+    current_tokens = (await db.execute(select(User.tokens).where(User.id == user_id))).scalar_one_or_none()
+    if current_tokens is not None:
+        new_balance = max(0, int(current_tokens) - cost)
+        await db.execute(update(User).where(User.id == user_id).values(tokens=new_balance))
+    db.add(TokenLog(
+        user_id=user_id,
+        amount_changed=-cost,
+        type=log_type,
+        description=f"{action_label} (-{credits_used:,} credit / {cost:,} tokens)",
+    ))
+    return cost, credits_used
 
 
 def record_ai_usage(prompt_tokens=0, output_tokens=0, thinking_tokens=0) -> None:

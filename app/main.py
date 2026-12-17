@@ -13,13 +13,64 @@ from app.db.session import AsyncSessionLocal
 from app.db.seed_prompt_templates import seed_default_prompt_templates
 from app.db.seed_plans import seed_default_plans
 from app.services.activity_logger import sync_initial_activities_and_notifications
+from app.services.branding_service import load_branding_into_cache
+
+async def _ensure_user_presence_columns(db) -> None:
+    """Idempotently add online presence & session invalidation columns to users table if missing."""
+    from sqlalchemy import inspect, text
+
+    def _sync_migrate(sync_conn):
+        inspector = inspect(sync_conn)
+        if "users" not in inspector.get_table_names():
+            return
+        existing = {col["name"] for col in inspector.get_columns("users")}
+        alters = [
+            ("last_active_at", "TIMESTAMP WITH TIME ZONE" if sync_conn.dialect.name == "postgresql" else "DATETIME"),
+            ("last_login_at", "TIMESTAMP WITH TIME ZONE" if sync_conn.dialect.name == "postgresql" else "DATETIME"),
+            ("last_ip", "VARCHAR(64)"),
+            ("token_valid_after", "TIMESTAMP WITH TIME ZONE" if sync_conn.dialect.name == "postgresql" else "DATETIME"),
+        ]
+        for col_name, col_type in alters:
+            if col_name not in existing:
+                sync_conn.execute(text(f"ALTER TABLE users ADD COLUMN {col_name} {col_type}"))
+
+    conn = await db.connection()
+    await conn.run_sync(_sync_migrate)
+    await db.commit()
+
+async def _ensure_notification_columns(db) -> None:
+    """Idempotently add article-style columns to notifications table if missing."""
+    from sqlalchemy import inspect, text
+
+    def _sync_migrate(sync_conn):
+        inspector = inspect(sync_conn)
+        if "notifications" not in inspector.get_table_names():
+            return
+        existing = {col["name"] for col in inspector.get_columns("notifications")}
+        alters = [
+            ("category", "VARCHAR(100)"),
+            ("summary", "TEXT"),
+            ("content_html", "TEXT"),
+            ("cover_image_url", "VARCHAR(2000)"),
+        ]
+        for col_name, col_type in alters:
+            if col_name not in existing:
+                sync_conn.execute(text(f"ALTER TABLE notifications ADD COLUMN {col_name} {col_type}"))
+
+    conn = await db.connection()
+    await conn.run_sync(_sync_migrate)
+    await db.commit()
+
 
 @contextlib.asynccontextmanager
 async def lifespan(app: FastAPI):
     async with AsyncSessionLocal() as db:
+        await _ensure_notification_columns(db)
+        await _ensure_user_presence_columns(db)
         await seed_default_prompt_templates(db)
         await seed_default_plans(db)
         await sync_initial_activities_and_notifications(db)
+        await load_branding_into_cache(db)
     yield
     await engine.dispose()
 

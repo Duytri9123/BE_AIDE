@@ -8,7 +8,7 @@
     <div class="col-12 col-sm-6 col-xl-4">
       <div class="stat-card-modern p-3.5 bg-white rounded-3 shadow-xs border d-flex align-items-center justify-content-between">
         <div>
-          <div class="text-muted fs-8 fw-semibold text-uppercase tracking-wider">Tổng Token nạp / cộng</div>
+          <div class="text-muted fs-8 fw-semibold text-uppercase tracking-wider">Tổng Credit nạp / cộng</div>
           <div class="fs-3 fw-bold text-success mt-1">
             {% set added_tokens = namespace(val=0) %}
             {% for row in pagination.rows %}
@@ -16,7 +16,7 @@
                 {% set added_tokens.val = added_tokens.val + row.amount_changed %}
               {% endif %}
             {% endfor %}
-            +{{ "{:,.0f}".format(added_tokens.val) }}
+            +{{ "{:,.0f}".format(added_tokens.val // 1000) }}
           </div>
           <small class="text-success fw-medium"><i class="fa-solid fa-circle-arrow-up me-1"></i>Từ gói cước & nạp tiền</small>
         </div>
@@ -29,7 +29,7 @@
     <div class="col-12 col-sm-6 col-xl-4">
       <div class="stat-card-modern p-3.5 bg-white rounded-3 shadow-xs border d-flex align-items-center justify-content-between">
         <div>
-          <div class="text-muted fs-8 fw-semibold text-uppercase tracking-wider">Tổng Token tiêu thụ</div>
+          <div class="text-muted fs-8 fw-semibold text-uppercase tracking-wider">Tổng Credit tiêu thụ</div>
           <div class="fs-3 fw-bold text-danger mt-1">
             {% set consumed_tokens = namespace(val=0) %}
             {% for row in pagination.rows %}
@@ -37,7 +37,7 @@
                 {% set consumed_tokens.val = consumed_tokens.val + (-row.amount_changed) %}
               {% endif %}
             {% endfor %}
-            -{{ "{:,.0f}".format(consumed_tokens.val) }}
+            -{{ "{:,.0f}".format(((consumed_tokens.val + 999) // 1000) if consumed_tokens.val > 0 else 0) }}
           </div>
           <small class="text-danger fw-medium"><i class="fa-solid fa-circle-arrow-down me-1"></i>Bóc tách AI & báo giá</small>
         </div>

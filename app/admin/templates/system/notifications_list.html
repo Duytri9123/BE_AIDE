@@ -1,5 +1,15 @@
 {% extends "sqladmin/list.html" %}
 
+{% block head_css %}
+{{ super() }}
+<link rel="stylesheet" href="{{ url_for('admin_static', path='vendor/jodit/jodit.min.css') }}">
+<style>
+  .jodit-container { max-width: 100%; border-radius: 8px; overflow: hidden; }
+  .jodit-wysiwyg { font-size: 15px; line-height: 1.7; }
+  .jodit-wysiwyg img { max-width: 100%; height: auto; }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="container-fluid p-0 mb-3">
   <div class="card modern-admin-card shadow-sm border-0" style="border-radius:12px;">
@@ -8,7 +18,7 @@
         <span class="badge bg-primary-subtle text-primary p-2 rounded-2"><i class="fa-solid fa-bullhorn"></i></span>
         <div>
           <h5 class="fw-bold m-0 text-dark" style="font-size:1rem;">Gửi Thông báo Hệ thống</h5>
-          <small class="text-muted">Gửi thông báo trực tiếp tới toàn bộ người dùng hoặc các tài khoản chỉ định</small>
+          <small class="text-muted">Soạn thảo thông báo dạng bài viết chuyên nghiệp và gửi tới người dùng</small>
         </div>
       </div>
     </div>
@@ -28,7 +38,7 @@
               <option value="/library">Thư viện thiết bị (/library)</option>
               <option value="/settings">Cài đặt tài khoản (/settings)</option>
               <option value="__custom__">Nhập đường dẫn khác…</option>
-              <option value="">Không điều hướng</option>
+              <option value="">Chỉ đọc trang thông báo (không chuyển trang)</option>
             </select>
             <input type="text" id="sys-notif-link" class="form-control form-control-sm" value="/projects" placeholder="/projects hoặc https://..." style="display:none;">
           </div>
@@ -45,10 +55,31 @@
               </div>
             </div>
           </div>
-          <div class="col-12">
-            <label class="form-label fw-semibold" style="font-size:12.5px;">Nội dung thông báo <span class="text-danger">*</span></label>
-            <textarea id="sys-notif-body" class="form-control form-control-sm" rows="2" placeholder="Nhập nội dung thông báo hệ thống..." required maxlength="1000"></textarea>
+
+          <div class="col-md-4">
+            <label class="form-label fw-semibold" style="font-size:12.5px;">Danh mục thông báo</label>
+            <select id="sys-notif-category" class="form-select form-select-sm">
+              <option value="Thông báo hệ thống">Thông báo hệ thống</option>
+              <option value="Cập nhật tính năng">Cập nhật tính năng</option>
+              <option value="Bảo trì hệ thống">Bảo trì hệ thống</option>
+              <option value="Ưu đãi & Gói cước">Ưu đãi &amp; Gói cước</option>
+              <option value="Hướng dẫn">Hướng dẫn</option>
+            </select>
           </div>
+          <div class="col-md-4">
+            <label class="form-label fw-semibold" style="font-size:12.5px;">Ảnh bìa bài thông báo (URL)</label>
+            <input type="url" id="sys-notif-cover" class="form-control form-control-sm" placeholder="https://... (tùy chọn)" maxlength="2000">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label fw-semibold" style="font-size:12.5px;">Tóm tắt ngắn (hiển thị ở danh sách &amp; chuông)</label>
+            <input type="text" id="sys-notif-summary" class="form-control form-control-sm" placeholder="Để trống sẽ tự trích từ nội dung bài viết" maxlength="500">
+          </div>
+
+          <div class="col-12">
+            <label class="form-label fw-semibold" style="font-size:12.5px;">Nội dung HTML <span class="text-danger">*</span></label>
+            <textarea id="sys-notif-content-html" class="form-control" rows="10" placeholder="Viết nội dung bài viết tại đây..."></textarea>
+          </div>
+
           <div class="col-12" id="sys-notif-users-wrap" style="display:none;">
             <label class="form-label fw-semibold d-flex align-items-center justify-content-between" style="font-size:12.5px;">
               <span>Chọn người dùng nhận thông báo</span>
@@ -71,9 +102,32 @@
 </div>
 
 {{ super() }}
+{% endblock %}
 
+{% block tail %}
+{{ super() }}
+<script src="{{ url_for('admin_static', path='vendor/jodit/jodit.min.js') }}"></script>
 <script>
   let _targetUsersCache = [];
+  let _notifJoditEditor = null;
+
+  document.addEventListener('DOMContentLoaded', function () {
+    const field = document.getElementById('sys-notif-content-html');
+    if (field && window.Jodit) {
+      _notifJoditEditor = window.Jodit.make(field, {
+        height: 360,
+        minHeight: 240,
+        toolbarAdaptive: true,
+        buttons: ['bold', 'italic', 'underline', '|', 'ul', 'ol', '|', 'paragraph', 'fontsize', '|', 'link', 'image', 'table', '|', 'align', 'undo', 'redo', '|', 'source', 'fullsize'],
+        buttonsMD: ['bold', 'italic', 'ul', 'ol', 'paragraph', 'link', 'image', 'table', 'source', 'fullsize'],
+        buttonsSM: ['bold', 'italic', 'ul', 'ol', 'paragraph', 'link', 'source', 'fullsize'],
+        uploader: { insertImageAsBase64URI: false },
+        askBeforePasteHTML: false,
+        defaultActionOnPaste: 'insert_as_html',
+        placeholder: 'Viết nội dung bài viết tại đây...',
+      });
+    }
+  });
 
   function onLinkPresetChange(val) {
     const customInput = document.getElementById('sys-notif-link');
@@ -124,12 +178,56 @@
     renderTargetUsers(filtered);
   }
 
+  function extractCleanPreview(html, maxLen = 280) {
+    const tempDiv = document.createElement('div');
+    tempDiv.innerHTML = html || '';
+    const blockSelector = 'h1, h2, h3, h4, h5, h6, p, li, blockquote, tr';
+    const blocks = Array.from(tempDiv.querySelectorAll(blockSelector));
+    const lines = [];
+    if (blocks.length) {
+      for (const el of blocks) {
+        if (el.querySelector(blockSelector)) continue;
+        const line = (el.textContent || '').replace(/\s+/g, ' ').trim();
+        if (!line) continue;
+        if (el.tagName === 'LI' && !/^[•\-*✨🔹✅🚀📌⚡]/.test(line)) {
+          lines.push(`• ${line}`);
+        } else {
+          lines.push(line);
+        }
+      }
+    } else {
+      const raw = (tempDiv.textContent || '').replace(/\s+/g, ' ').trim();
+      if (raw) lines.push(raw);
+    }
+    const text = lines.join('\n').trim();
+    if (text.length <= maxLen) return text;
+    let cut = text.slice(0, maxLen - 1).trimEnd();
+    const breakPos = Math.max(cut.lastIndexOf(' '), cut.lastIndexOf('\n'));
+    if (breakPos > Math.floor(maxLen / 2)) {
+      cut = cut.slice(0, breakPos).trimEnd();
+    }
+    return cut + '…';
+  }
+
   async function submitSystemNotification(event) {
     event.preventDefault();
     const btn = document.getElementById('btn-send-sys-notif');
     const statusEl = document.getElementById('sys-notif-status');
     const target = document.getElementById('target-selected').checked ? 'selected' : 'all';
     const userIds = Array.from(document.querySelectorAll('.sys-notif-user-cb:checked')).map(cb => Number(cb.value));
+
+    const contentField = document.getElementById('sys-notif-content-html');
+    const htmlContent = _notifJoditEditor ? _notifJoditEditor.value : contentField.value;
+    const tempDiv = document.createElement('div');
+    tempDiv.innerHTML = htmlContent || '';
+    const plainText = extractCleanPreview(htmlContent, 280);
+    const summaryVal = document.getElementById('sys-notif-summary').value.trim();
+
+    if (!plainText && !summaryVal && !tempDiv.querySelector('img')) {
+      statusEl.className = 'small fw-semibold text-danger';
+      statusEl.textContent = 'Vui lòng nhập nội dung thông báo.';
+      return;
+    }
 
     if (target === 'selected' && !userIds.length) {
       statusEl.className = 'small fw-semibold text-danger';
@@ -149,7 +247,11 @@
           target,
           user_ids: userIds,
           title: document.getElementById('sys-notif-title').value.trim(),
-          body: document.getElementById('sys-notif-body').value.trim(),
+          category: document.getElementById('sys-notif-category').value,
+          cover_image_url: document.getElementById('sys-notif-cover').value.trim() || null,
+          summary: summaryVal || null,
+          content_html: htmlContent || null,
+          body: summaryVal || plainText,
           link: document.getElementById('sys-notif-link').value.trim() || null
         })
       });

@@ -35,26 +35,14 @@ def _is_transient(exc: Exception) -> bool:
 
 async def _deduct_el_usage(db, user, project_id: int, ai_usage: dict) -> tuple[int, int]:
     """Deduct actual AI tokens consumed by an EL run from user balance and log credits."""
-    from sqlalchemy import select, update
-    from app.core.token_estimator import usage_credits
+    from sqlalchemy import select
+    from app.core.token_estimator import deduct_user_tokens
     from app.models.conversation_session import ConversationSession
-    from app.models.token_log import TokenLog
-    from app.models.user import User
 
     consumed = max(0, int((ai_usage or {}).get('total_tokens') or 0))
     if consumed <= 0 or not getattr(user, 'id', None):
         return 0, 0
-    credits_used = usage_credits(consumed)
-    current_tokens = (await db.execute(select(User.tokens).where(User.id == user.id))).scalar_one_or_none()
-    if current_tokens is not None:
-        new_balance = max(0, int(current_tokens) - consumed)
-        await db.execute(update(User).where(User.id == user.id).values(tokens=new_balance))
-    db.add(TokenLog(
-        user_id=user.id,
-        amount_changed=-consumed,
-        type='el_usage',
-        description=f"EL xử lý (-{credits_used} credit / {consumed:,} tokens)",
-    ))
+    consumed, credits_used = await deduct_user_tokens(db, user.id, consumed, 'el_usage', 'EL xử lý')
     session = (await db.execute(
         select(ConversationSession)
         .where(ConversationSession.project_id == project_id, ConversationSession.user_id == user.id, ConversationSession.status == 'active')
@@ -91,7 +79,7 @@ async def run(run_id, store=None, queued_at=None):
     if row is None or row == 'BUSY':
         return row
     from app.services.ai.el_progress import _sink, public_activity
-    from app.core.token_estimator import TOKENS_PER_CREDIT, tracked_ai_usage
+    from app.core.token_estimator import INSUFFICIENT_CREDIT_MESSAGE, has_enough_credits, tracked_ai_usage
 
     state = row['checkpoint'] or {}
     state.setdefault('completed_writes', [])
@@ -194,8 +182,8 @@ async def run(run_id, store=None, queued_at=None):
                     resolve_elapsed = round(time.monotonic() - resolve_started, 1)
                     activity({'activity': {**resolve_evt, 'state': 'success', 'label': 'EL đã phân tích ngữ cảnh yêu cầu', 'duration_s': resolve_elapsed, 'detail': f'{resolve_elapsed:.1f} giây'}})
                     store.save(run_id, lease, state)
-                if state['resolution'].get('intent') in {'takeoff', 'quotation'} and isinstance(getattr(user, 'tokens', None), int) and user.tokens < TOKENS_PER_CREDIT:
-                    store.save(run_id, lease, state, 'FAILED', error='Tài khoản đã hết credit (0 credit). Vui lòng nạp thêm hoặc nâng cấp gói dịch vụ.')
+                if state['resolution'].get('intent') in {'takeoff', 'quotation'} and not has_enough_credits(getattr(user, 'tokens', None)):
+                    store.save(run_id, lease, state, 'FAILED', error=INSUFFICIENT_CREDIT_MESSAGE)
                     return
                 message = state['resolution']['effective']
             context.update(resolved_request=state['resolution'], run_id=run_id, execution_mode='server_background')
@@ -268,7 +256,8 @@ async def run(run_id, store=None, queued_at=None):
                     from sqlalchemy import update
                     from app.models.project import Project
                     consumed_tokens, credits_used = await _deduct_el_usage(db, user, row['project'], ai_usage)
-                    await db.execute(update(Project).where(Project.id == row['project']).values(updated_at=datetime.now(timezone.utc)))
+                    if decision.get('action_type') != 'view_takeoff':
+                        await db.execute(update(Project).where(Project.id == row['project']).values(updated_at=datetime.now(timezone.utc)))
                     await db.commit()
                     store.save(run_id, lease, state, 'COMPLETED', result={
                         **decision,

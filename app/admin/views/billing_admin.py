@@ -1,6 +1,7 @@
 from sqladmin import ModelView
 from wtforms import SelectField
 from markupsafe import Markup
+from app.core.token_estimator import tokens_to_credits, usage_credits
 from app.models.plan import Plan
 from app.models.subscription import Subscription
 from app.models.payment import Payment
@@ -30,7 +31,7 @@ class PlanAdmin(ModelView, model=Plan):
         Plan.id: "ID",
         Plan.name: "Tên gói cước",
         Plan.price: "Đơn giá (VND)",
-        Plan.token_amount: "Số lượng tokens",
+        Plan.token_amount: "Hạn mức Credit",
         Plan.duration_months: "Thời hạn",
         Plan.description: "Mô tả / Quyền lợi",
         Plan.is_active: "Trạng thái",
@@ -40,7 +41,7 @@ class PlanAdmin(ModelView, model=Plan):
     column_formatters = {
         Plan.name: lambda m, a: Markup(f'<span class="fw-bold text-dark">{m.name}</span>'),
         Plan.price: lambda m, a: Markup(f'<span class="badge bg-success-soft text-success fw-bold fs-7">{m.price:,.0f} đ</span>') if (m.price or 0) > 0 else Markup('<span class="badge bg-primary-soft text-primary fw-bold fs-7">Miễn phí</span>'),
-        Plan.token_amount: lambda m, a: Markup(f'<span class="fw-bold text-primary"><i class="fa-solid fa-coins text-warning me-1"></i>{(m.token_amount or 0):,}</span>'),
+        Plan.token_amount: lambda m, a: Markup(f'<span class="fw-bold text-primary" title="{(m.token_amount or 0):,} tokens"><i class="fa-solid fa-coins text-warning me-1"></i>{tokens_to_credits(m.token_amount):,} credit</span>'),
         Plan.duration_months: lambda m, a: f"{m.duration_months} tháng" if m.duration_months else "Vô thời hạn",
         Plan.is_active: lambda m, a: Markup(f'<span class="badge bg-{"success-soft text-success" if m.is_active else "danger-soft text-danger"} fw-bold">{"● Kích hoạt" if m.is_active else "○ Tạm khóa"}</span>'),
         Plan.created_at: lambda m, a: m.created_at.strftime("%d/%m/%Y") if m.created_at else "",
@@ -58,7 +59,7 @@ class PlanAdmin(ModelView, model=Plan):
     form_args = {
         "name": {"label": "Tên gói cước"},
         "price": {"label": "Đơn giá (VND, nhập 0 nếu miễn phí)"},
-        "token_amount": {"label": "Số lượng Token cấp khi đăng ký"},
+        "token_amount": {"label": "Số lượng Tokens gốc (1 credit = 1.000 tokens)"},
         "duration_months": {"label": "Thời hạn sử dụng (tháng)"},
         "description": {"label": "Mô tả tính năng / quyền lợi (mỗi tính năng 1 dòng)"},
         "is_active": {"label": "Kích hoạt hiển thị trên Bảng giá"}
@@ -102,7 +103,7 @@ class SubscriptionAdmin(ModelView, model=Subscription):
 
     column_formatters = {
         Subscription.user: lambda m, a: Markup(f'<span class="fw-semibold text-dark">{m.user.name or m.user.email}</span><br><small class="text-muted">{m.user.email}</small>') if getattr(m, "user", None) else f"User #{m.user_id}",
-        Subscription.plan: lambda m, a: Markup(f'<span class="badge bg-primary-soft text-primary fw-bold">{m.plan.name}</span><br><small class="text-muted">{(m.plan.token_amount or 0):,} tokens</small>') if getattr(m, "plan", None) else f"Plan #{m.plan_id}",
+        Subscription.plan: lambda m, a: Markup(f'<span class="badge bg-primary-soft text-primary fw-bold">{m.plan.name}</span><br><small class="text-muted">{tokens_to_credits(m.plan.token_amount):,} credit</small>') if getattr(m, "plan", None) else f"Plan #{m.plan_id}",
         Subscription.status: lambda m, a: Markup(f'<span class="badge bg-{"success-soft text-success" if m.status == "active" else ("warning-soft text-warning" if m.status == "pending" else "danger-soft text-danger")} fw-bold">{"● Đang dùng" if m.status == "active" else m.status}</span>'),
         Subscription.starts_at: lambda m, a: m.starts_at.strftime("%d/%m/%Y") if m.starts_at else "",
         Subscription.ends_at: lambda m, a: m.ends_at.strftime("%d/%m/%Y") if m.ends_at else "",
@@ -244,8 +245,8 @@ class PaymentAdmin(ModelView, model=Payment):
 
 
 class TokenLogAdmin(ModelView, model=TokenLog):
-    name = "Nhật ký Token"
-    name_plural = "Nhật ký Token"
+    name = "Nhật ký Credit"
+    name_plural = "Nhật ký Credit"
     icon = "fa-solid fa-coins"
     category = "Gói cước & Thanh toán"
     list_template = "billing/token_logs_list.html"
@@ -273,8 +274,8 @@ class TokenLogAdmin(ModelView, model=TokenLog):
     column_formatters = {
         TokenLog.user: lambda m, a: Markup(f'<span class="fw-semibold text-dark">{m.user.name or m.user.email}</span><br><small class="text-muted">{m.user.email}</small>') if getattr(m, "user", None) else f"User #{m.user_id}",
         TokenLog.amount_changed: lambda m, a: Markup(
-            f'<span class="badge bg-{"success-soft text-success" if (m.amount_changed or 0) > 0 else "danger-soft text-danger"} fw-bold fs-7">'
-            f'{"<i class=\"fa-solid fa-arrow-up me-1\"></i>+" if (m.amount_changed or 0) > 0 else "<i class=\"fa-solid fa-arrow-down me-1\"></i>"}{(m.amount_changed or 0):,} Token'
+            f'<span class="badge bg-{"success-soft text-success" if (m.amount_changed or 0) > 0 else "danger-soft text-danger"} fw-bold fs-7" title="{(m.amount_changed or 0):,} tokens">'
+            f'{"<i class=\"fa-solid fa-arrow-up me-1\"></i>+" + f"{tokens_to_credits(m.amount_changed):,}" if (m.amount_changed or 0) > 0 else "<i class=\"fa-solid fa-arrow-down me-1\"></i>-" + f"{usage_credits(abs(m.amount_changed or 0)):,}"} Credit'
             f'</span>'
         ),
         TokenLog.type: lambda m, a: Markup(f'<span class="badge bg-primary-soft text-primary fw-medium">{m.type}</span>'),

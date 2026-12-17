@@ -5,9 +5,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="icon" type="image/svg+xml" href="{{ url_for('admin_static', path='logo-icon.svg') }}">
+<link rel="icon" type="image/svg+xml" href="{{ site_branding.favicon_url if site_branding else url_for('admin_static', path='logo-icon.svg') }}">
 
-<link rel="apple-touch-icon" href="{{ url_for('admin_static', path='logo-icon.svg') }}">
+<link rel="apple-touch-icon" href="{{ site_branding.favicon_url if site_branding else url_for('admin_static', path='logo-icon.svg') }}">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 <style>
   :root {
@@ -312,10 +312,10 @@
   <div class="login-card">
     <div class="login-header">
       <div class="brand-badge">
-        <img src="{{ url_for('admin_static', path='logo-icon.svg') }}" alt="Elquote">
+        <img src="{{ site_branding.admin_logo_url if site_branding else url_for('admin_static', path='logo-icon.svg') }}" alt="{{ site_branding.site_name if site_branding else 'Elquote' }}">
       </div>
-      <h1 class="brand-title"><span>Elquote</span> Admin</h1>
-      <p class="brand-subtitle">Hệ Thống Bóc Tách Bản Vẽ & Báo Giá Tủ Bảng Điện</p>
+      <h1 class="brand-title"><span>{{ site_branding.site_name if site_branding else 'Elquote' }}</span> Admin</h1>
+      <p class="brand-subtitle">{{ site_branding.site_subtitle if site_branding else 'Hệ Thống Bóc Tách Bản Vẽ & Báo Giá Tủ Bảng Điện' }}</p>
     </div>
 
     {% if error %}

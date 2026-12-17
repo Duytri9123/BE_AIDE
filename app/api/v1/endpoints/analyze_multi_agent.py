@@ -232,13 +232,13 @@ async def start_multi_agent_analysis(
     if AgentRole.VISION_EXTRACTOR not in result.completed_agents:
         raise HTTPException(status_code=502, detail="Agent đọc ảnh không hoàn thành. Kiểm tra kết nối và mô hình đọc ảnh.")
     
-    # 6. Deduct tokens
+    # 6. Deduct credits/tokens
+    from app.core.token_estimator import deduct_user_tokens, tokens_to_credits
     tokens_used = getattr(result, "total_tokens_used", None)
-    if tokens_used is not None and current_user.tokens >= tokens_used:
-        current_user.tokens -= tokens_used
+    if tokens_used is not None and int(tokens_used) > 0:
+        await deduct_user_tokens(db, current_user.id, int(tokens_used), 'analysis_usage', 'Phân tích Multi-Agent')
+        current_user.tokens = max(0, int(current_user.tokens or 0) - max(0, int(tokens_used)))
         await db.commit()
-    elif tokens_used is not None:
-        logger.warning(f"User {current_user.id} không đủ tokens ({current_user.tokens} < {tokens_used})")
     
     # 7. Save results to database (TODO: implement persistence)
     # - Save ConversationSession
@@ -279,7 +279,8 @@ async def start_multi_agent_analysis(
             "warnings": []
         },
         "tokens_used": tokens_used,
-        "user_tokens_remaining": current_user.tokens
+        "user_tokens_remaining": current_user.tokens,
+        "user_credits_remaining": tokens_to_credits(current_user.tokens)
     }
 
 

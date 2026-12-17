@@ -306,21 +306,26 @@ class ProjectValidator:
     @staticmethod
     def validate_user_tokens(user_tokens: int, required_tokens: int) -> bool:
         """
-        Validate user has enough tokens
+        Validate user has enough credits/tokens
         Raises TokenLimitExceededError if not enough
         """
         from app.core.exceptions import TokenLimitExceededError
-        
+        from app.core.token_estimator import tokens_to_credits, usage_credits
+
         if user_tokens < required_tokens:
+            avail_credits = tokens_to_credits(user_tokens)
+            req_credits = usage_credits(required_tokens)
             raise TokenLimitExceededError(
-                f"Không đủ token: có {user_tokens}, cần {required_tokens}",
+                f"Không đủ credit: hiện có {avail_credits:,} credit, cần {req_credits:,} credit",
                 {
                     "available": user_tokens,
                     "required": required_tokens,
-                    "deficit": required_tokens - user_tokens
+                    "deficit": required_tokens - user_tokens,
+                    "available_credits": avail_credits,
+                    "required_credits": req_credits,
                 }
             )
-        
+
         return True
 
 

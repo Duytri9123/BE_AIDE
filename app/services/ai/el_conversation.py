@@ -31,6 +31,17 @@ def replace_brand_requested(message):
     return bool(re.search(r'\b(?:doi|thay|chuyen)\b', normalized.replace('đ', 'd')))
 
 
+def is_takeoff_review(normalized):
+    if re.search(r'\b(?:roi|sau do|va)\s+(?:boc(?:\s+tach)?|sua|cap nhat|xoa|them|doi|lap bao gia)\b', normalized):
+        return False
+    return bool(re.match(
+        r'^(?:(?:hay|vui long|giup toi|ban)\s+)*(?:(?:kiem tra|doi chieu|ra soat|xem lai)\b'
+        r'.*\b(?:boc tach|bang bom|danh (?:sach|muc) thiet bi)\b'
+        r'|boc tach\s+(?:bi\s+)?(?:loi|sai)\s+(?:a|ha|khong)\s*[?.!]*$)',
+        normalized,
+    ))
+
+
 def conversation_history(context, message):
     messages = context.get('messages') or []
     history = [dict(role=m['role'], content=str(m.get('content') or '')[:8000])
@@ -75,6 +86,9 @@ async def resolve_request(db, message, context):
     # contextual resolution rather than accidentally changing every row.
     normalized = ''.join(c for c in unicodedata.normalize('NFD', message.lower().replace('đ', 'd'))
                          if not unicodedata.combining(c)).strip(' .!')
+
+    if is_takeoff_review(' '.join(normalized.split())):
+        return {'original': message, 'effective': message, 'intent': 'takeoff_review'}
 
     # Bóc tách mới / bóc tách lại / không sử dụng lại dữ liệu cũ: xóa bỏ iteration_id và observations cũ để bóc tách tươi mới hoàn toàn
     if re.search(r'\b(?:boc\s*tach\s*(?:moi|lai)|boc\s*(?:moi|lai)|lam\s*moi|chay\s*lai|quet\s*lai|doc\s*lai|fresh\s*takeoff|re[-_ ]?takeoff)\b', normalized) or \
@@ -148,6 +162,7 @@ QUY TẮC HIỂU NGỮ CẢNH VÀ ĐIỀU HƯỚNG Ý ĐỊNH (INTENT):
      BẮT BUỘC đặt intent là "takeoff_update". Giữ nguyên các thiết bị khác, chỉ áp dụng thay đổi được chỉ định.
 
 4. CÁC Ý ĐỊNH KHÁC:
+   - "takeoff_review": Khi người dùng muốn mở kết quả bóc tách hiện tại để kiểm tra, đối chiếu hoặc hỏi về một lỗi trong kết quả đó.
    - "takeoff": Khi người dùng yêu cầu lập danh mục cho tủ mới theo mô tả, bóc tách mới hoặc bóc lại từ bản vẽ.
    - "quotation": Khi người dùng yêu cầu lập bảng báo giá dự toán hoặc chỉnh sửa giá, thuế VAT, chiết khấu.
    - "catalog_update": Khi người dùng yêu cầu đổi hãng/chọn catalog cho thiết bị.
@@ -157,7 +172,7 @@ QUY TẮC HIỂU NGỮ CẢNH VÀ ĐIỀU HƯỚNG Ý ĐỊNH (INTENT):
 Chỉ trả JSON:
 {
   "effective_request": "yêu cầu đầy đủ bằng tiếng Việt, tối đa 10000 ký tự",
-  "intent": "conversation|takeoff|takeoff_display|takeoff_update|quotation|catalog_update|cad",
+  "intent": "conversation|takeoff|takeoff_display|takeoff_review|takeoff_update|quotation|catalog_update|cad",
   "new_quotation": false
 }
 DỮ LIỆU:
@@ -174,7 +189,7 @@ DỮ LIỆU:
         effective = block.get('effective_request') if isinstance(block, dict) else None
         intent = block.get('intent') if isinstance(block, dict) else None
         if (isinstance(effective, str) and 0 < len(effective.strip()) <= 10000
-                and intent in ('conversation', 'takeoff', 'takeoff_display', 'takeoff_update', 'quotation', 'catalog_update', 'cad')):
+                and intent in ('conversation', 'takeoff', 'takeoff_display', 'takeoff_review', 'takeoff_update', 'quotation', 'catalog_update', 'cad')):
             result = {'original': message, 'effective': effective.strip(), 'intent': intent}
             if intent == 'quotation' and block.get('new_quotation') is True:
                 result['new_quotation'] = True

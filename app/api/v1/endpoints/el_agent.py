@@ -22,6 +22,7 @@ from app.services.ai.response_parser import ResponseParserService
 from app.services.ai.el_progress import run_step, progress_events, progress_step
 from app.services.ai.el_tools import api_tools, execute_api_tool, permits_tool
 from app.services.ai.cabinet_proposal import cabinet_proposal, requests_cabinet_bom
+from app.services.ai.el_conversation import is_takeoff_review
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -1436,6 +1437,8 @@ def is_explicit_takeoff_request(message: str) -> bool:
     norm = unicodedata.normalize('NFD', message.lower())
     norm = ''.join(c for c in norm if unicodedata.category(c) != 'Mn')
     norm = norm.replace('đ', 'd')
+    if is_takeoff_review(' '.join(norm.split())):
+        return False
 
     # Nếu là yêu cầu bổ sung/đổi hãng hoặc tìm kiếm mã -> Đây là cập nhật thương hiệu, không phải tạo bóc tách mới
     # An explicit new extraction may also specify a preferred brand.
@@ -2408,6 +2411,27 @@ async def next_action(payload: ChatRequest, request: Request, db=Depends(get_db)
     fast_reply = None if has_conversation else detect_simple_conversational_response(payload.message)
     if fast_reply:
         return {'reply': fast_reply}
+
+    if resolution.get('intent') == 'takeoff_review':
+        from app.models.analysis_summary import AnalysisSummary
+        from app.models.conversation_session import ConversationSession
+
+        target = context.get('iteration_id')
+        query = select(AnalysisSummary).join(ConversationSession,
+            ConversationSession.id == AnalysisSummary.session_id).where(
+            ConversationSession.project_id == payload.project_id, AnalysisSummary.has_devices.is_(True))
+        if target is not None:
+            query = query.where(AnalysisSummary.id == target)
+        else:
+            query = query.order_by(AnalysisSummary.created_at.desc(), AnalysisSummary.id.desc()).limit(1)
+        result = (await db.execute(query)).scalar_one_or_none()
+        if result is None:
+            return {'reply': ('Kết quả đang xem không có danh mục bóc tách để mở.' if target is not None
+                              else 'Dự án chưa có kết quả bóc tách để kiểm tra lại.')}
+        rows = result.display_devices or result.devices
+        warning = ' Kết quả này đang ở trạng thái cần rà soát.' if result.status == 'needs_review' else ''
+        return {'reply': f'Mở lại kết quả bóc tách #{result.id} để kiểm tra, gồm {len(rows)} dòng.{warning}',
+                'action_type': 'view_takeoff', 'iteration_id': result.id, 'devices': rows}
 
     if resolution.get('intent') == 'catalog_update':
         from app.services.ai.el_conversation import requested_brand

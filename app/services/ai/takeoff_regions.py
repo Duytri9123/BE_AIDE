@@ -226,6 +226,7 @@ async def discover_panels(db, project_id, file_ids, user_message=None):
     gate = asyncio.Semaphore(max(1, min(takeoff_concurrency(), 6)))
 
     unresolved=[]
+    cad_analysis_paths={}
     async def analyze_page(file, image, number, viewport, cad_bounds, _retry=False, _missing_hint='', _rotation_deg=0):
         photo = Path(file.file_path).suffix.lower() in {'.png', '.jpg', '.jpeg', '.webp'}
         def _map_from_rotated(region, angle):
@@ -252,8 +253,12 @@ async def discover_panels(db, project_id, file_ids, user_message=None):
                 'QUÉT TOÀN BỘ TRANG từ trên xuống dưới, từ trái sang phải (cả nửa trên, nửa dưới, bên trái, bên phải) để tìm TẤT CẢ sơ đồ tủ điện độc lập. '
                 'Nếu có nhiều sơ đồ tủ trên cùng trang (ví dụ TĐ.1 ở trên và TĐ.2 ở dưới), BẮT BUỘC liệt kê ĐỦ TẤT CẢ các tủ vào mảng panels; tuyệt đối không chỉ trả về 1 tủ. '
                 'Mỗi tủ: mã đọc được, tên và source_region=[trái,trên,phải,dưới] chuẩn hóa 0..1 bao trọn sơ đồ tủ, gồm dòng tiêu đề tủ và át tổng (incomer) ở trên cùng, cột tên thiết bị/ký hiệu bên trái, trọn vẹn cột phụ tải/tên tải bên phải và hàng công suất/đo lường/ghi chú phía dưới (thà dư nhẹ mép ngoài còn hơn cắt hụt hàng đầu hoặc hàng cuối). '
+                'LƯU Ý BẮT BUỘC ĐỂ KHÔNG CẮT MẤT THÔNG TIN: '
+                '(1) Với sơ đồ phân nhánh dọc có tên tải, bảng PHA / CÔNG SUẤT và dòng * GHI CHÚ nằm ngay bên dưới đường kẻ ngang của hàng CB, BẮT BUỘC mở rộng mép dưới (dưới/ymax) xuống hết hàng CÔNG SUẤT và dòng * GHI CHÚ đó (không dừng ở đường kẻ giữa sơ đồ); nếu dòng * GHI CHÚ tràn sang trái hoặc phải hơn mép khung tủ thì mở rộng cả mép trái/phải để không mất chữ đầu/cuối. '
+                '(2) Với tủ CAD nằm trong khung chữ nhật (nét liền hoặc nét đứt) có thanh cái (THANH CÁI ĐỒNG) ở giữa, tên tủ/đồng hồ/cầu chì/ATS/MCCB tổng ở nửa trên và các lộ cáp/tải đi xuống ở nửa dưới: BẮT BUỘC bao trọn TỪ mép trên cùng của khung tủ + tiêu đề tủ xuống HẾT tên tải/mũi tên phía dưới; tuyệt đối không cắt ngang qua khung tủ hay thanh cái. '
+                '(3) Mép phải của bảng mạch ngang phải vượt qua hết toàn bộ chữ cột TÊN TẢI / PHẠM VI CẤP ĐIỆN cuối cùng; không cắt giữa chữ. '
                 'Tên tủ có thể nằm dưới, trên tiêu đề hoặc trong bảng "Thông tin tủ điện / NAME:". Tuyệt đối không khoanh riêng dải chữ tên tủ và không cắt hụt cột tải bên phải hay tiêu đề cột bên trái. '
-                'Không đưa khung tên bản vẽ (tên công ty, người vẽ, chủ đầu tư, mã bản vẽ ở góc phải/dưới) vào vùng tủ và không lấy tên người/công ty trong khung tên làm panel_code hay panel_name; nếu ảnh chụp bảng sơ đồ tủ điện có ký hiệu CB, dây nối hoặc cột pha/lộ/tải thì VẪN là sơ đồ tủ, hãy khoanh đủ. Nếu tên không đọc rõ dùng VUNG-1... và ghi chưa rõ. '
+                'Không đưa khung tên bản vẽ (NHÀ THẦU THI CÔNG, TƯ VẤN GIÁM SÁT, CHỦ ĐẦU TƯ, NGƯỜI VẼ, TỶ LỆ, MÃ BẢN VẼ, logo công ty ở mép/góc dưới bản vẽ) vào vùng tủ và không lấy tên người/công ty trong khung tên làm panel_code hay panel_name; nếu ảnh chụp bảng sơ đồ tủ điện có ký hiệu CB, dây nối hoặc cột pha/lộ/tải thì VẪN là sơ đồ tủ, hãy khoanh đủ. Nếu tên không đọc rõ dùng VUNG-1... và ghi chưa rõ. '
                 'Ảnh chụp giấy bị nghiêng, cong hoặc thiếu một phần tiêu đề vẫn được đọc. '
                 'Không gộp các sơ đồ tầng khác nhau. Trả JSON {"panels":[{"panel_code":"...","panel_name":"...","source_region":[0,0,1,1],"position":"vị trí trên trang"}]}.'
             )
@@ -287,6 +292,7 @@ async def discover_panels(db, project_id, file_ids, user_message=None):
                 )
         obj = next((v for v in ResponseParserService.extract_json_blocks(raw) if isinstance(v, dict) and isinstance(v.get('panels'), list)), {})
         found = []
+        raw_items = []
         proposed = obj.get('panels', [])[:64]
         for item in proposed:
             try:
@@ -299,15 +305,57 @@ async def discover_panels(db, project_id, file_ids, user_message=None):
                         # A single title strip does not contain the circuit. Keep the
                         # complete dedicated page visible for user confirmation.
                         local_region = [0, 0, 1, 1]
-                parent = viewport or [0, 0, 1, 1]
-                orig_local = _map_from_rotated(local_region, _rotation_deg)
-                region = [parent[0]+orig_local[0]*(parent[2]-parent[0]), parent[1]+orig_local[1]*(parent[3]-parent[1]),
-                          parent[0]+orig_local[2]*(parent[2]-parent[0]), parent[1]+orig_local[3]*(parent[3]-parent[1])]
                 code = str(item['panel_code']).strip()[:100]
                 if not code:
                     continue
             except (ValueError, KeyError, TypeError):
                 continue
+            raw_items.append((item, local_region, code))
+
+        # Apply conservative outer margin on PDF/photo panels so slightly tilted or tight
+        # text at panel edges (e.g. title or rightmost load text) is not shaved off,
+        # while avoiding collisions with neighboring sibling panels.
+        padded_locals = []
+        for idx_i, (_, lr, _) in enumerate(raw_items):
+            if cad_bounds:
+                padded_locals.append(lr)
+                continue
+            pad_x, pad_y = 0.02, 0.022
+            nx1, ny1, nx2, ny2 = max(0.0, lr[0] - pad_x), max(0.0, lr[1] - pad_y), min(1.0, lr[2] + pad_x), min(1.0, lr[3] + pad_y)
+            for idx_j, (_, other, _) in enumerate(raw_items):
+                if idx_j == idx_i:
+                    continue
+                y_overlaps = min(lr[3], other[3]) > max(lr[1], other[1])
+                x_overlaps = min(lr[2], other[2]) > max(lr[0], other[0])
+                if y_overlaps and other[2] <= lr[0]:
+                    nx1 = max(nx1, (lr[0] + other[2]) * 0.5)
+                if y_overlaps and other[0] >= lr[2]:
+                    nx2 = min(nx2, (lr[2] + other[0]) * 0.5)
+                if x_overlaps and other[3] <= lr[1]:
+                    ny1 = max(ny1, (lr[1] + other[3]) * 0.5)
+                if x_overlaps and other[1] >= lr[3]:
+                    ny2 = min(ny2, (lr[3] + other[1]) * 0.5)
+            padded_locals.append([round(nx1, 4), round(ny1, 4), round(nx2, 4), round(ny2, 4)])
+
+        for (item, _, code), local_region in zip(raw_items, padded_locals):
+            parent = viewport or [0, 0, 1, 1]
+            orig_local = _map_from_rotated(local_region, _rotation_deg)
+            region = [parent[0]+orig_local[0]*(parent[2]-parent[0]), parent[1]+orig_local[1]*(parent[3]-parent[1]),
+                      parent[0]+orig_local[2]*(parent[2]-parent[0]), parent[1]+orig_local[3]*(parent[3]-parent[1])]
+            if cad_bounds and file.id in cad_analysis_paths:
+                from app.services.ingestion.cad_source_evidence import refine_cad_panel_region
+                refined = await asyncio.to_thread(refine_cad_panel_region, cad_analysis_paths[file.id], region, viewport)
+                if refined:
+                    region = refined
+                    if viewport:
+                        local_region = [
+                            max(0.0, min(1.0, (region[0] - parent[0]) / max(parent[2] - parent[0], 1e-6))),
+                            max(0.0, min(1.0, (region[1] - parent[1]) / max(parent[3] - parent[1], 1e-6))),
+                            max(0.0, min(1.0, (region[2] - parent[0]) / max(parent[2] - parent[0], 1e-6))),
+                            max(0.0, min(1.0, (region[3] - parent[1]) / max(parent[3] - parent[1], 1e-6))),
+                        ]
+                    else:
+                        local_region = list(region)
             panel = dict(panel_code=code, panel_name=str(item.get('panel_name') or code)[:200],
                 source_file_id=file.id, file_name=file.filename, source_page=number,
                 source_region=region, local_region=local_region, position=str(item.get('position') or '')[:300])
@@ -333,12 +381,21 @@ async def discover_panels(db, project_id, file_ids, user_message=None):
                         panel['source_quad'] = quad
                 preview = original.convert('RGB'); preview.thumbnail((1400, 1400))
                 w, h = preview.size
-                draw = ImageDraw.Draw(preview)
                 if quad:
+                    import cv2
+                    import numpy as np
+
                     outline = [((left + x*(right-left))*w, (top + y*(bottom-top))*h) for x, y in quad]
-                    draw.line(outline + [outline[0]], fill='red', width=4)
+                    # Preserve fractional coordinates and antialias the four sloped edges.
+                    shift = 4
+                    corners = np.rint(np.asarray(outline) * (1 << shift)).astype(np.int32)
+                    pixels = np.array(preview)
+                    cv2.polylines(pixels, [corners], True, (255, 0, 0), 3, cv2.LINE_AA, shift)
+                    preview = Image.fromarray(pixels)
                 else:
-                    draw.rectangle((local_region[0]*w, local_region[1]*h, local_region[2]*w, local_region[3]*h), outline='red', width=4)
+                    ImageDraw.Draw(preview).rectangle(
+                        (local_region[0]*w, local_region[1]*h, local_region[2]*w, local_region[3]*h),
+                        outline='red', width=4)
                 import io
                 buf = io.BytesIO(); preview.save(buf, format='JPEG', quality=82)
                 panel['preview_image'] = 'data:image/jpeg;base64,' + base64.b64encode(buf.getvalue()).decode()
@@ -355,24 +412,38 @@ async def discover_panels(db, project_id, file_ids, user_message=None):
                 rot_found = await analyze_page(file, rot_path, number, viewport, cad_bounds, _retry=False, _rotation_deg=angle)
                 if rot_found:
                     return rot_found
-        # If a single partial-page panel leaves >=45% strip empty vertically or horizontally,
-        # scan once more for sibling panels on the same sheet (e.g. TĐ.1 above/beside TĐ.2).
+        # If a single partial-page panel leaves a large strip uncovered, scan once more
+        # for sibling panels OR uncaptured bottom rows (CÔNG SUẤT, * GHI CHÚ) on the same sheet.
         if not _retry and len(found) == 1:
             lr = found[0]['local_region']
-            if lr[1] >= 0.45 or lr[3] <= 0.55 or lr[0] >= 0.45 or lr[2] <= 0.55:
-                uncovered = (f"nửa trên (trên {found[0]['panel_code']})" if lr[1] >= 0.45
-                             else f"nửa dưới (dưới {found[0]['panel_code']})" if lr[3] <= 0.55
-                             else f"nửa trái (bên trái {found[0]['panel_code']})" if lr[0] >= 0.45
-                             else f"nửa phải (bên phải {found[0]['panel_code']})")
-                hint = (
-                    f"Lần đọc trước chỉ trả 1 tủ ({found[0]['panel_code']}), nhưng phần {uncovered} vẫn còn nhiều khoảng vẽ. "
-                    "Hãy kiểm tra kỹ cả trang xem còn sơ đồ tủ điện độc lập nào khác không và trả ĐỦ tất cả vào panels."
-                )
+            if lr[1] >= 0.45 or lr[3] <= 0.78 or lr[0] >= 0.45 or lr[2] <= 0.55:
+                if lr[3] > 0.55 and lr[3] <= 0.78 and lr[0] < 0.45 and lr[2] > 0.55 and not cad_bounds:
+                    hint = (
+                        f"Lần đọc trước khoanh tủ {found[0]['panel_code']} nhưng mép dưới đang dừng ở {lr[3]:.2f} "
+                        "(vẫn còn phần dưới của ảnh). Hãy kiểm tra ngay bên dưới xem có thêm tủ độc lập thứ hai "
+                        "HOẶC còn hàng TÊN TẢI / PHA / CÔNG SUẤT / dòng * GHI CHÚ (hãng thiết bị, dây dẫn) thuộc chính tủ này không; "
+                        "nếu thuộc tủ này hãy mở rộng source_region[3] xuống bao trọn hết các hàng và dòng * GHI CHÚ đó (và nới source_region[0]/source_region[2] nếu dòng * GHI CHÚ vươn rộng hơn khung, trừ khung tên góc bản vẽ)."
+                    )
+                else:
+                    uncovered = (f"nửa trên (trên {found[0]['panel_code']})" if lr[1] >= 0.45
+                                 else f"nửa dưới (dưới {found[0]['panel_code']})" if lr[3] <= 0.55
+                                 else f"nửa trái (bên trái {found[0]['panel_code']})" if lr[0] >= 0.45
+                                 else f"nửa phải (bên phải {found[0]['panel_code']})")
+                    hint = (
+                        f"Lần đọc trước chỉ trả 1 tủ ({found[0]['panel_code']}), nhưng phần {uncovered} vẫn còn nhiều khoảng vẽ. "
+                        "Hãy kiểm tra kỹ cả trang xem còn sơ đồ tủ điện độc lập nào khác không và trả ĐỦ tất cả vào panels."
+                    )
                 extra = await analyze_page(file, image, number, viewport, cad_bounds, _retry=True, _missing_hint=hint, _rotation_deg=_rotation_deg)
                 if extra:
                     merged = {p['panel_code'].casefold(): p for p in extra}
                     for p in found:
-                        merged.setdefault(p['panel_code'].casefold(), p)
+                        p_key = p['panel_code'].casefold()
+                        if p_key in merged:
+                            ex = merged[p_key]['source_region']
+                            cur = p['source_region']
+                            if len(extra) == 1 and ex[3] > cur[3]:
+                                continue
+                        merged.setdefault(p_key, p)
                     found = sorted(merged.values(), key=lambda p: (p['source_region'][1], p['source_region'][0]))
         for p in found:
             p.pop('local_region', None)
@@ -411,6 +482,7 @@ async def discover_panels(db, project_id, file_ids, user_message=None):
             elif path.suffix.lower() in ('.dwg', '.dxf'):
                 from app.services.ingestion.cad_source_evidence import cad_evidence, region_world
                 analysis = await asyncio.to_thread(CadParserService.prepare_analysis_path, str(path))
+                cad_analysis_paths[file.id] = analysis
                 native = await asyncio.to_thread(cad_evidence, analysis)
                 cad_bounds = native.get('bounds')
                 native_panels = native.get('panels') or []

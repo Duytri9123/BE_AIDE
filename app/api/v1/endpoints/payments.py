@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, desc
 from pydantic import BaseModel
 
+from app.core.token_estimator import tokens_to_credits
 from app.db.session import get_db
 from app.api.deps import get_current_active_user
 from app.core.config import settings
@@ -47,6 +48,7 @@ class PaymentStatusResponse(BaseModel):
     order_code: str
     status: str  # pending, completed, cancelled, failed
     tokens: int
+    credits: int = 0
     plan_name: Optional[str] = None
     amount: float
     updated_at: Optional[datetime] = None
@@ -172,12 +174,13 @@ async def create_payment_order(
         db.add(payment)
 
         current_user.tokens = (current_user.tokens or 0) + plan.token_amount
+        credits_added = tokens_to_credits(plan.token_amount)
 
         token_log = TokenLog(
             user_id=current_user.id,
             amount_changed=plan.token_amount,
             type="plan_subscription",
-            description=f"Kích hoạt miễn phí {plan.name} (+{plan.token_amount:,} tokens)"
+            description=f"Kích hoạt miễn phí {plan.name} (+{credits_added:,} credit)"
         )
         db.add(token_log)
 
@@ -197,7 +200,7 @@ async def create_payment_order(
             vietqr_url="",
             status="completed",
             expires_at=ends_at,
-            message=f"Đã kích hoạt thành công {plan.name}! Nhận ngay {plan.token_amount:,} tokens."
+            message=f"Đã kích hoạt thành công {plan.name}! Nhận ngay {credits_added:,} credit."
         )
 
     # Gói cước có phí: Tạo bản ghi Payment pending
@@ -278,6 +281,7 @@ async def check_payment_status(
         order_code=payment.transaction_reference or f"ELQUOTE{payment.id}",
         status=payment.status,
         tokens=current_user.tokens or 0,
+        credits=tokens_to_credits(current_user.tokens),
         plan_name=plan_name,
         amount=payment.amount,
         updated_at=payment.updated_at
@@ -374,8 +378,9 @@ async def handle_sepay_webhook(
     target_plan = res_plan.scalar_one_or_none()
 
     if target_user and target_plan:
-        # Cộng token cho user
+        # Cộng credit cho user
         target_user.tokens = (target_user.tokens or 0) + target_plan.token_amount
+        credits_added = tokens_to_credits(target_plan.token_amount)
 
         # Tạo / gia hạn Subscription
         duration_days = target_plan.duration_months * 30
@@ -394,7 +399,7 @@ async def handle_sepay_webhook(
             user_id=target_user.id,
             amount_changed=target_plan.token_amount,
             type="plan_subscription",
-            description=f"Thanh toán SePay thành công cho {target_plan.name} (+{target_plan.token_amount:,} tokens) - Mã GD: {payload.referenceCode or payload.id}"
+            description=f"Thanh toán SePay thành công cho {target_plan.name} (+{credits_added:,} credit) - Mã GD: {payload.referenceCode or payload.id}"
         )
         db.add(token_log)
 
@@ -402,13 +407,13 @@ async def handle_sepay_webhook(
         notification = Notification(
             user_id=target_user.id,
             title="Thanh toán thành công!",
-            body=f"Bạn đã thanh toán thành công {target_plan.name}. Tài khoản đã được cộng {target_plan.token_amount:,} tokens!",
+            body=f"Bạn đã thanh toán thành công {target_plan.name}. Tài khoản đã được cộng {credits_added:,} credit!",
             type="payment_success"
         )
         db.add(notification)
 
     await db.commit()
-    logger.info(f"SePay Webhook thành công: Đơn #{payment.id} đã hoàn tất, user #{payment.user_id} nhận {target_plan.token_amount if target_plan else 0} tokens")
+    logger.info(f"SePay Webhook thành công: Đơn #{payment.id} đã hoàn tất, user #{payment.user_id} nhận {tokens_to_credits(target_plan.token_amount) if target_plan else 0} credit")
 
     return {
         "success": True,

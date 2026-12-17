@@ -25,6 +25,43 @@ from app.services.ingestion.drawing_perspective import find_drawing_quad, rectif
 
 
 class Requirements(unittest.IsolatedAsyncioTestCase):
+    async def test_review_reopens_selected_takeoff_without_ai_or_revision(self):
+        from app.core.token_estimator import tracked_ai_usage
+        from app.models.analysis_summary import AnalysisSummary
+        from app.services.ai.el_conversation import resolve_request
+        from app.services.project_conversation import project_session
+
+        engine = create_async_engine('sqlite+aiosqlite:///:memory:')
+        self.addAsyncCleanup(engine.dispose)
+        async with engine.begin() as con:
+            await con.run_sync(Base.metadata.create_all)
+        async with async_sessionmaker(engine, expire_on_commit=False)() as db:
+            user = User(id=1, email='review@example.invalid', hashed_password='unused')
+            db.add_all([user, Project(id=1, name='Review', user_id=1),
+                        Project(id=2, name='Other', user_id=1)])
+            await db.flush()
+            session = await project_session(db, 1, 1)
+            other = await project_session(db, 2, 1)
+            for revision, session_id in ((10, session.id), (11, session.id), (12, other.id)):
+                db.add(AnalysisIteration(id=revision, session_id=session_id,
+                    iteration_number=revision, trigger_type='el',
+                    ai_parsed_devices=[{'name': f'MCB {revision}', 'quantity': 1}]))
+            await db.commit()
+            with patch('app.services.ai.el_conversation.ConnectionPoolService.get_ordered_connections',
+                       side_effect=AssertionError('Review must not call AI')), tracked_ai_usage() as usage:
+                for target, expected in ((10, 10), (12, None), (None, 11)):
+                    context = {'iteration_id': target, 'quotation_iteration_id': 11, 'file_ids': [135]}
+                    answer = await next_action(ChatRequest(project_id=1,
+                        message='Kiểm tra lại bóc tách', context=context), None, db, user)
+                    self.assertEqual(answer.get('iteration_id'), expected)
+                    if expected is not None:
+                        self.assertEqual(answer['action_type'], 'view_takeoff')
+                        self.assertEqual(answer['devices'][0]['name'], f'MCB {expected}')
+                fresh = await resolve_request(db, 'Bóc tách lại từ ảnh gốc', {'iteration_id': 10})
+                self.assertTrue(fresh['fresh_takeoff'])
+                self.assertEqual(usage['total_tokens'], 0)
+            self.assertIsNone(await db.get(AnalysisSummary, 13))
+
     async def test_first_turn_to_persisted_bom_and_quotation(self):
         engine = create_async_engine('sqlite+aiosqlite:///:memory:')
         self.addAsyncCleanup(engine.dispose)

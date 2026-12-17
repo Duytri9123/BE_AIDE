@@ -1,0 +1,347 @@
+{% extends "sqladmin/layout.html" %}
+
+{% block content %}
+<style>
+  .br-page {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .br-card {
+    background: var(--admin-card-bg);
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius);
+    padding: 18px 20px;
+    min-width: 0;
+  }
+  .br-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+  .br-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--admin-text-dark);
+    margin: 0;
+  }
+  .br-slots-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+    gap: 16px;
+  }
+  .br-slot-card {
+    background: var(--admin-card-bg);
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+  .br-slot-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--admin-text-dark);
+    margin: 0;
+  }
+  .br-preview-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .br-preview-box {
+    height: 82px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px;
+    overflow: hidden;
+    position: relative;
+  }
+  .br-preview-box.light {
+    background: #f8fafc;
+  }
+  .br-preview-box.dark {
+    background: #0f172a;
+  }
+  .br-preview-box img {
+    max-width: 100%;
+    max-height: 54px;
+    object-fit: contain;
+  }
+  .br-preview-tag {
+    position: absolute;
+    left: 6px;
+    top: 4px;
+    font-size: 10px;
+    font-weight: 700;
+    opacity: 0.65;
+  }
+  .br-preview-box.light .br-preview-tag { color: #475569; }
+  .br-preview-box.dark .br-preview-tag { color: #cbd5e1; }
+  .br-url-text {
+    background: transparent;
+    padding: 0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 11.5px;
+    color: var(--admin-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: block;
+  }
+  @media (max-width: 640px) {
+    .br-slots-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>
+
+<div class="br-page">
+  <!-- Brand Text & Identity -->
+  <div class="br-card">
+    <div class="br-header">
+      <div>
+        <h2 class="br-title">Thông Tin Thương Hiệu &amp; Logo Hệ Thống</h2>
+        <p class="text-muted small mb-0">Đồng bộ trực tiếp lên Trang quản trị (Sidebar, Đăng nhập, Favicon) và Giao diện Khách hàng (Client App)</p>
+      </div>
+      <button type="button" class="btn btn-sm btn-outline-danger fw-semibold" id="btn-reset-all-branding">
+        <i class="fa-solid fa-rotate-left me-1"></i> Khôi phục toàn bộ mặc định
+      </button>
+    </div>
+
+    <div class="row g-3 align-items-end">
+      <div class="col-md-4">
+        <label class="form-label fw-semibold small" for="br-site-name">Tên thương hiệu</label>
+        <input type="text" id="br-site-name" class="form-control form-control-sm" value="{{ branding.site_name }}">
+      </div>
+      <div class="col-md-6">
+        <label class="form-label fw-semibold small" for="br-site-subtitle">Mô tả ngắn (Subtitle)</label>
+        <input type="text" id="br-site-subtitle" class="form-control form-control-sm" value="{{ branding.site_subtitle }}">
+      </div>
+      <div class="col-md-2">
+        <button type="button" class="btn btn-sm btn-primary w-100 fw-semibold" id="btn-save-brand-text">
+          <i class="fa-solid fa-floppy-disk me-1"></i> Lưu tên
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3 Logo Slots -->
+  <div class="br-slots-grid">
+    <!-- Slot 1: Client Logo -->
+    <div class="br-slot-card">
+      <div class="d-flex align-items-center justify-content-between gap-2">
+        <h3 class="br-slot-title">Logo Chính (Client App)</h3>
+        <button type="button" class="btn btn-sm btn-link text-danger p-0 text-decoration-none small" onclick="resetSlot('client_logo')">Mặc định</button>
+      </div>
+      <p class="text-muted small mb-0">Hiển thị trên Trang chủ, Header, Footer, Đăng nhập &amp; Sidebar khách hàng.</p>
+      <div class="br-preview-pair">
+        <div class="br-preview-box light">
+          <span class="br-preview-tag">Nền sáng</span>
+          <img id="prev-client_logo-light" src="{{ branding.client_logo_url }}" alt="Client Logo Light">
+        </div>
+        <div class="br-preview-box dark">
+          <span class="br-preview-tag">Nền tối</span>
+          <img id="prev-client_logo-dark" src="{{ branding.client_logo_url }}" alt="Client Logo Dark">
+        </div>
+      </div>
+      <span class="br-url-text" id="url-client_logo" title="{{ branding.client_logo_url }}">{{ branding.client_logo_url }}</span>
+      <div class="d-flex gap-2 mt-auto">
+        <label class="btn btn-sm btn-primary flex-grow-1 mb-0 fw-semibold">
+          <i class="fa-solid fa-upload me-1"></i> Tải ảnh lên
+          <input type="file" class="d-none" accept=".png,.jpg,.jpeg,.webp,.svg" onchange="uploadLogoSlot('client_logo', this)">
+        </label>
+      </div>
+      <div class="input-group input-group-sm">
+        <input type="text" class="form-control" id="manual-client_logo" placeholder="Hoặc dán URL logo..." value="{{ branding.client_logo_url }}">
+        <button class="btn btn-outline-secondary" type="button" onclick="saveManualUrl('client_logo')">Áp dụng</button>
+      </div>
+    </div>
+
+    <!-- Slot 2: Admin Logo -->
+    <div class="br-slot-card">
+      <div class="d-flex align-items-center justify-content-between gap-2">
+        <h3 class="br-slot-title">Logo Quản Trị (Admin)</h3>
+        <button type="button" class="btn btn-sm btn-link text-danger p-0 text-decoration-none small" onclick="resetSlot('admin_logo')">Mặc định</button>
+      </div>
+      <p class="text-muted small mb-0">Hiển thị ở Sidebar Admin và các khối nhận diện quản trị.</p>
+      <div class="br-preview-pair">
+        <div class="br-preview-box light">
+          <span class="br-preview-tag">Nền sáng</span>
+          <img id="prev-admin_logo-light" src="{{ branding.admin_logo_url }}" alt="Admin Logo Light">
+        </div>
+        <div class="br-preview-box dark">
+          <span class="br-preview-tag">Sidebar tối</span>
+          <img id="prev-admin_logo-dark" src="{{ branding.admin_logo_url }}" alt="Admin Logo Dark">
+        </div>
+      </div>
+      <span class="br-url-text" id="url-admin_logo" title="{{ branding.admin_logo_url }}">{{ branding.admin_logo_url }}</span>
+      <div class="d-flex gap-2 mt-auto">
+        <label class="btn btn-sm btn-primary flex-grow-1 mb-0 fw-semibold">
+          <i class="fa-solid fa-upload me-1"></i> Tải ảnh lên
+          <input type="file" class="d-none" accept=".png,.jpg,.jpeg,.webp,.svg" onchange="uploadLogoSlot('admin_logo', this)">
+        </label>
+      </div>
+      <div class="input-group input-group-sm">
+        <input type="text" class="form-control" id="manual-admin_logo" placeholder="Hoặc dán URL logo..." value="{{ branding.admin_logo_url }}">
+        <button class="btn btn-outline-secondary" type="button" onclick="saveManualUrl('admin_logo')">Áp dụng</button>
+      </div>
+    </div>
+
+    <!-- Slot 3: Favicon / Compact Icon -->
+    <div class="br-slot-card">
+      <div class="d-flex align-items-center justify-content-between gap-2">
+        <h3 class="br-slot-title">Favicon &amp; Biểu Tượng Thu Gọn</h3>
+        <button type="button" class="btn btn-sm btn-link text-danger p-0 text-decoration-none small" onclick="resetSlot('favicon')">Mặc định</button>
+      </div>
+      <p class="text-muted small mb-0">Hiển thị trên tab trình duyệt, trang đăng nhập Admin &amp; sidebar thu gọn.</p>
+      <div class="br-preview-pair">
+        <div class="br-preview-box light">
+          <span class="br-preview-tag">Nền sáng</span>
+          <img id="prev-favicon-light" src="{{ branding.favicon_url }}" alt="Favicon Light">
+        </div>
+        <div class="br-preview-box dark">
+          <span class="br-preview-tag">Nền tối</span>
+          <img id="prev-favicon-dark" src="{{ branding.favicon_url }}" alt="Favicon Dark">
+        </div>
+      </div>
+      <span class="br-url-text" id="url-favicon" title="{{ branding.favicon_url }}">{{ branding.favicon_url }}</span>
+      <div class="d-flex gap-2 mt-auto">
+        <label class="btn btn-sm btn-primary flex-grow-1 mb-0 fw-semibold">
+          <i class="fa-solid fa-upload me-1"></i> Tải icon lên
+          <input type="file" class="d-none" accept=".png,.jpg,.jpeg,.webp,.svg,.ico" onchange="uploadLogoSlot('favicon', this)">
+        </label>
+      </div>
+      <div class="input-group input-group-sm">
+        <input type="text" class="form-control" id="manual-favicon" placeholder="Hoặc dán URL icon..." value="{{ branding.favicon_url }}">
+        <button class="btn btn-outline-secondary" type="button" onclick="saveManualUrl('favicon')">Áp dụng</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  function applyBrandingState(b) {
+    if (!b) return;
+    const map = {
+      client_logo: b.client_logo_url,
+      admin_logo: b.admin_logo_url,
+      favicon: b.favicon_url,
+    };
+    Object.entries(map).forEach(([slot, url]) => {
+      const l = document.getElementById(`prev-${slot}-light`);
+      const d = document.getElementById(`prev-${slot}-dark`);
+      const u = document.getElementById(`url-${slot}`);
+      const m = document.getElementById(`manual-${slot}`);
+      if (l) l.src = url;
+      if (d) d.src = url;
+      if (u) { u.textContent = url; u.title = url; }
+      if (m) m.value = url;
+    });
+    const sidebarLogo = document.querySelector('.brand-icon-box img');
+    if (sidebarLogo && b.admin_logo_url) sidebarLogo.src = b.admin_logo_url;
+    const drawerAdminPrev = document.getElementById('drawer-admin-logo-prev');
+    if (drawerAdminPrev && b.admin_logo_url) drawerAdminPrev.src = b.admin_logo_url;
+    const drawerClientPrev = document.getElementById('drawer-client-logo-prev');
+    if (drawerClientPrev && b.client_logo_url) drawerClientPrev.src = b.client_logo_url;
+  }
+
+  window.uploadLogoSlot = async function(slot, inputEl) {
+    const file = inputEl.files && inputEl.files[0];
+    if (!file) return;
+    const fd = new FormData();
+    fd.append('slot', slot);
+    fd.append('file', file);
+    try {
+      const res = await fetch('/admin/api/branding/upload', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Tải lên thất bại');
+      applyBrandingState(data.branding);
+      if (window.showAdminToast) window.showAdminToast('Đã cập nhật Logo', 'Logo mới đã được áp dụng cho hệ thống.', 'info');
+    } catch (e) {
+      alert(e.message || 'Lỗi tải logo lên');
+    } finally {
+      inputEl.value = '';
+    }
+  };
+
+  window.saveManualUrl = async function(slot) {
+    const fieldMap = {
+      client_logo: 'client_logo_url',
+      admin_logo: 'admin_logo_url',
+      favicon: 'favicon_url',
+    };
+    const input = document.getElementById(`manual-${slot}`);
+    if (!input) return;
+    const payload = { [fieldMap[slot]]: input.value.trim() };
+    if (slot === 'favicon') payload.client_favicon_url = input.value.trim();
+    const res = await fetch('/admin/api/branding', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (res.ok) {
+      applyBrandingState(data.branding);
+      if (window.showAdminToast) window.showAdminToast('Đã cập nhật URL Logo', 'Thay đổi đã được lưu.', 'info');
+    } else {
+      alert(data.detail || 'Không thể lưu URL');
+    }
+  };
+
+  window.resetSlot = async function(slot) {
+    const res = await fetch('/admin/api/branding/reset', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ slot }),
+    });
+    const data = await res.json();
+    if (res.ok) {
+      applyBrandingState(data.branding);
+      if (window.showAdminToast) window.showAdminToast('Đã khôi phục mặc định', 'Logo đã trở về bản gốc.', 'info');
+    }
+  };
+
+  const saveTextBtn = document.getElementById('btn-save-brand-text');
+  if (saveTextBtn) {
+    saveTextBtn.addEventListener('click', async function() {
+      const site_name = document.getElementById('br-site-name').value.trim();
+      const site_subtitle = document.getElementById('br-site-subtitle').value.trim();
+      const res = await fetch('/admin/api/branding', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ site_name, site_subtitle }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        applyBrandingState(data.branding);
+        if (window.showAdminToast) window.showAdminToast('Đã lưu thương hiệu', 'Tên và mô tả hệ thống đã cập nhật.', 'info');
+      }
+    });
+  }
+
+  const resetAllBtn = document.getElementById('btn-reset-all-branding');
+  if (resetAllBtn) {
+    resetAllBtn.addEventListener('click', async function() {
+      if (!confirm('Khôi phục toàn bộ logo và tên thương hiệu về mặc định?')) return;
+      const res = await fetch('/admin/api/branding/reset', { method: 'POST' });
+      const data = await res.json();
+      if (res.ok) {
+        document.getElementById('br-site-name').value = data.branding.site_name;
+        document.getElementById('br-site-subtitle').value = data.branding.site_subtitle;
+        applyBrandingState(data.branding);
+        if (window.showAdminToast) window.showAdminToast('Đã khôi phục mặc định', 'Toàn bộ cấu hình thương hiệu đã về mặc định.', 'info');
+      }
+    });
+  }
+})();
+</script>
+{% endblock %}

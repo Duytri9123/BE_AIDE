@@ -104,5 +104,26 @@ def schematic_sheet_windows(doc, labels, world_bounds):
                 outer.append(w)
         outer.sort(key=lambda w:(-w[3],w[0]))
         if 2 <= len(outer) <= 6:
-            return [region_normalized(world_bounds,w) for w in outer]
+            tightened = []
+            for w in outer:
+                # Trim oversized empty sky/bottom strips inside a zone frame so
+                # multi-cabinet sheets render clearly instead of shrinking to the bottom.
+                zone_h = max(w[3] - w[1], 1.0)
+                in_w = [r for r in labels if w[0] <= r['x'] <= w[2] and w[1] <= r['y'] <= w[3]]
+                elec_w = [r for r in electrical if w[0] <= r['x'] <= w[2] and w[1] <= r['y'] <= w[3]]
+                if in_w and elec_w:
+                    median_h = sorted(r.get('height') or 0 for r in in_w)[len(in_w) // 2] or 1.0
+                    core = [r for r in in_w if (r.get('height') or 0) <= median_h * 4.5] or elec_w
+                    cy_min = min((r.get('bounds') or [r['x'], r['y'], r['x'], r['y']])[1] for r in core)
+                    cy_max = max((r.get('bounds') or [r['x'], r['y'], r['x'], r['y']])[3] for r in core)
+                    core_span = max(cy_max - cy_min, median_h * 10)
+                    wy1, wy2 = w[1], w[3]
+                    if (w[3] - cy_max) > zone_h * 0.30:
+                        wy2 = min(w[3], cy_max + core_span * 0.18)
+                    if (cy_min - w[1]) > zone_h * 0.30:
+                        wy1 = max(w[1], cy_min - core_span * 0.14)
+                    if wy2 > wy1:
+                        w = [w[0], wy1, w[2], wy2]
+                tightened.append(region_normalized(world_bounds, w))
+            return tightened
     return []

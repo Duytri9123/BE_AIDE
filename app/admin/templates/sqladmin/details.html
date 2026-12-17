@@ -16,7 +16,7 @@
   <div class="detail-heading d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
     <div>
       <div class="detail-eyebrow">{{ model_view.name_plural }} · #{{ get_object_identifier(model) }}</div>
-      <h1 class="detail-title">{{ model.title if model_view.identity == 'article' else model_view.name }}</h1>
+      <h1 class="detail-title">{{ model.title if model_view.identity in ['article', 'notification'] else model_view.name }}</h1>
     </div>
     <div class="d-flex flex-wrap gap-2">
       <a href="{{ url_for('admin:list', identity=model_view.identity) }}" class="btn btn-outline-secondary btn-sm">← Danh sách</a>
@@ -33,18 +33,38 @@
   </div>
   {% block detail_extra %}{% endblock %}
 
-  {% if model_view.identity == 'article' %}
+  {% if model_view.identity in ['article', 'notification'] %}
   <div class="detail-card article-preview">
-    <div class="article-meta-line"><span class="badge bg-primary-soft text-primary">{{ model.category or 'Bài viết' }}</span><span class="badge {{ 'bg-success-soft text-success' if model.published else 'bg-warning-soft text-warning' }}">{{ 'Đã xuất bản' if model.published else 'Bản nháp' }}</span></div>
+    <div class="article-meta-line">
+      <span class="badge bg-primary-soft text-primary">{{ model.category or ('Bài viết' if model_view.identity == 'article' else 'Thông báo hệ thống') }}</span>
+      {% if model_view.identity == 'article' %}
+        <span class="badge {{ 'bg-success-soft text-success' if model.published else 'bg-warning-soft text-warning' }}">{{ 'Đã xuất bản' if model.published else 'Bản nháp' }}</span>
+      {% else %}
+        <span class="badge {{ 'bg-success-soft text-success' if model.is_read else 'bg-warning-soft text-warning' }}">{{ 'Đã đọc' if model.is_read else 'Chưa đọc' }}</span>
+      {% endif %}
+    </div>
+    {% if model.cover_image_url %}
+    <div class="mb-3">
+      <img class="detail-cover" src="{{ model.cover_image_url }}" alt="Ảnh bìa" loading="lazy" style="max-height:320px;width:100%;object-fit:cover;border-radius:10px;">
+    </div>
+    {% endif %}
     {% if model.summary %}<p class="article-lead">{{ model.summary }}</p>{% endif %}
     <div class="article-preview-content">
-      {% set value, formatted_value = model_view.get_detail_value(model, 'content_html', request) %}
-      {{ formatted_value }}
+      {% if model.content_html %}
+        {% set value, formatted_value = model_view.get_detail_value(model, 'content_html', request) %}
+        {{ formatted_value }}
+      {% elif model_view.identity == 'notification' and model.body %}
+        <p>{{ model.body }}</p>
+      {% endif %}
     </div>
-    {% if not model.content_html %}<p class="text-muted">Bài viết chưa có nội dung.</p>{% endif %}
+    {% if not model.content_html and not (model_view.identity == 'notification' and model.body) %}<p class="text-muted">Chưa có nội dung.</p>{% endif %}
     <div class="article-preview-footer">
-      <span><strong>Đường dẫn:</strong> /articles/{{ model.slug }}</span>
-      {% if model.source_url %}<a href="{{ model.source_url }}" target="_blank" rel="noopener noreferrer">Xem nguồn bài viết ↗</a>{% endif %}
+      {% if model_view.identity == 'article' %}
+        <span><strong>Đường dẫn:</strong> /articles/{{ model.slug }}</span>
+        {% if model.source_url %}<a href="{{ model.source_url }}" target="_blank" rel="noopener noreferrer">Xem nguồn bài viết ↗</a>{% endif %}
+      {% else %}
+        <span><strong>Đường dẫn điều hướng (Client App):</strong> {{ model.link or 'Không có' }}</span>
+      {% endif %}
     </div>
   </div>
   {% endif %}
@@ -52,7 +72,7 @@
   {% for relation_pass in [false, true] %}
   {% set visible = namespace(count=0) %}
   {% for name in model_view._details_prop_names %}
-    {% if (name in model_view._relation_names) == relation_pass and (model_view.identity != 'article' or name != 'content_html') and not (name.endswith('_id') and name[:-3] in model_view._relation_names) and not (name == 'device_series_id' and 'series' in model_view._relation_names) and not ('password' in name or 'secret' in name or 'api_key' in name or name in ['access_token', 'refresh_token', 'refresh_tokens', 'private_key']) %}
+    {% if (name in model_view._relation_names) == relation_pass and (model_view.identity not in ['article', 'notification'] or name != 'content_html') and not (name.endswith('_id') and name[:-3] in model_view._relation_names) and not (name == 'device_series_id' and 'series' in model_view._relation_names) and not ('password' in name or 'secret' in name or 'api_key' in name or name in ['access_token', 'refresh_token', 'refresh_tokens', 'private_key']) %}
       {% set value, formatted_value = model_view.get_detail_value(model, name, request) %}
       {% if value is not none and (not is_list(value) or value|length > 0) and value != '' %}{% set visible.count = visible.count + 1 %}{% endif %}
     {% endif %}
@@ -62,7 +82,7 @@
     <h2 class="detail-section-title">{% if relation_pass %}Dữ liệu liên quan{% elif model_view.identity == 'article' %}Thông tin bài viết{% else %}Thông tin chi tiết{% endif %}</h2>
     <dl class="detail-fields">
       {% for name in model_view._details_prop_names %}
-        {% if (name in model_view._relation_names) == relation_pass and (model_view.identity != 'article' or name != 'content_html') and not (name.endswith('_id') and name[:-3] in model_view._relation_names) and not (name == 'device_series_id' and 'series' in model_view._relation_names) and not ('password' in name or 'secret' in name or 'api_key' in name or name in ['access_token', 'refresh_token', 'refresh_tokens', 'private_key']) %}
+        {% if (name in model_view._relation_names) == relation_pass and (model_view.identity not in ['article', 'notification'] or name != 'content_html') and not (name.endswith('_id') and name[:-3] in model_view._relation_names) and not (name == 'device_series_id' and 'series' in model_view._relation_names) and not ('password' in name or 'secret' in name or 'api_key' in name or name in ['access_token', 'refresh_token', 'refresh_tokens', 'private_key']) %}
           {% set label = model_view._column_labels.get(name, name|replace('_', ' ')|title) %}
           {% set value, formatted_value = model_view.get_detail_value(model, name, request) %}
           {% if value is not none and (not is_list(value) or value|length > 0) and (value != '' or relation_pass) %}

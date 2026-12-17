@@ -20,7 +20,7 @@ def render_schematic_source(file_path, region=None):
     evidence=cad_evidence(source,region)
     bounds=evidence.get('view_bounds')
     if not bounds:return None
-    key=hashlib.sha256(json.dumps(region).encode()).hexdigest()[:12]
+    key=hashlib.sha256(json.dumps([region, [round(float(v), 2) for v in bounds]]).encode()).hexdigest()[:12]
     output=source.parent/'.cad-analysis'/(source.stem+'-sld-v8-'+key+'.png')
     if output.is_file() and output.stat().st_mtime_ns>=source.stat().st_mtime_ns:return str(output)
     left,bottom,right,top=bounds
@@ -56,7 +56,7 @@ def render_discovery_schematic(file_path, region=None, long_side=2400, max_shape
     bounds = evidence.get('view_bounds')
     if not bounds:
         return None
-    key = hashlib.sha256(json.dumps(region).encode()).hexdigest()[:12]
+    key = hashlib.sha256(json.dumps([region, [round(float(v), 2) for v in bounds]]).encode()).hexdigest()[:12]
     cache_dir = source.parent if source.parent.name == '.cad-analysis' else source.parent / '.cad-analysis'
     output = cache_dir / f'{source.stem}-discovery-v1-{key}.png'
     if output.is_file() and output.stat().st_mtime_ns >= source.stat().st_mtime_ns:

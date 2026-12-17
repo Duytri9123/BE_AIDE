@@ -1,0 +1,552 @@
+{% extends "sqladmin/layout.html" %}
+
+{% block content %}
+<style>
+  .au-page {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .au-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 12px;
+  }
+  .au-kpi-card {
+    background: var(--admin-card-bg);
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius);
+    padding: 14px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-width: 0;
+  }
+  .au-kpi-label {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--admin-text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+  .au-kpi-value {
+    font-size: 24px;
+    font-weight: 800;
+    color: var(--admin-text-dark);
+    line-height: 1.2;
+    margin-top: 2px;
+  }
+  .au-kpi-sub {
+    font-size: 11.5px;
+    color: var(--admin-text-muted);
+    margin-top: 2px;
+  }
+  .au-kpi-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    font-size: 15px;
+  }
+  .au-main-card {
+    background: var(--admin-card-bg);
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius);
+    min-width: 0;
+    overflow: hidden;
+  }
+  .au-header {
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--admin-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .au-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--admin-text-dark);
+    margin: 0;
+  }
+  .au-toolbar {
+    padding: 10px 18px;
+    background: #f8fafc;
+    border-bottom: 1px solid var(--admin-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  [data-bs-theme="dark"] .au-toolbar {
+    background: rgba(255, 255, 255, 0.03);
+  }
+  .au-filter-tabs {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    background: #eef2f6;
+    padding: 3px;
+    border-radius: 8px;
+  }
+  [data-bs-theme="dark"] .au-filter-tabs {
+    background: rgba(255, 255, 255, 0.06);
+  }
+  .au-filter-tab {
+    border: 0;
+    background: transparent;
+    color: var(--admin-text-muted);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .au-filter-tab.active {
+    background: var(--admin-card-bg);
+    color: var(--admin-primary);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+  }
+  .au-search-wrap {
+    flex: 1 1 220px;
+    max-width: 300px;
+    min-width: 0;
+  }
+  .au-table {
+    width: 100%;
+    margin: 0;
+  }
+  .au-table th {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--admin-text-muted);
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--admin-border);
+    white-space: nowrap;
+  }
+  .au-table td {
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--admin-border);
+    vertical-align: middle;
+    font-size: 13px;
+  }
+  .au-user-cell {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .au-avatar {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    background: rgba(var(--admin-primary-rgb), 0.12);
+    color: var(--admin-primary);
+    font-weight: 700;
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    position: relative;
+  }
+  .au-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    border: 2px solid var(--admin-card-bg);
+  }
+  .au-dot.online {
+    background: #16a34a;
+    box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.22);
+  }
+  .au-dot.recent {
+    background: #d97706;
+  }
+  .au-dot.offline {
+    background: #94a3b8;
+  }
+  .au-user-name {
+    font-weight: 700;
+    color: var(--admin-text-dark);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 220px;
+  }
+  .au-meta-line {
+    font-size: 11.5px;
+    color: var(--admin-text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 240px;
+  }
+  .au-code-inline {
+    background: transparent;
+    padding: 0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 12px;
+    color: var(--admin-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: inline-block;
+    max-width: 170px;
+    vertical-align: bottom;
+  }
+  .au-status-text {
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .au-status-text.online { color: #15803d; }
+  .au-status-text.recent { color: #b45309; }
+  .au-status-text.offline { color: #64748b; }
+  .au-status-text.locked { color: #dc2626; }
+  .au-icon-btn {
+    background: transparent;
+    border: 0;
+    color: #64748b;
+    width: 30px;
+    height: 30px;
+    border-radius: 7px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+    text-decoration: none;
+  }
+  .au-icon-btn:hover {
+    background: #f1f5f9;
+    color: var(--admin-primary);
+  }
+  .au-icon-btn.danger:hover {
+    background: rgba(220, 38, 38, 0.1);
+    color: #dc2626;
+  }
+  .au-icon-btn.success:hover {
+    background: rgba(21, 128, 61, 0.1);
+    color: #15803d;
+  }
+  @media (max-width: 640px) {
+    .au-kpi-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .au-search-wrap {
+      max-width: 100%;
+    }
+  }
+</style>
+
+<div class="au-page">
+  <!-- KPI Summary -->
+  <div class="au-kpi-grid">
+    <div class="au-kpi-card">
+      <div class="min-w-0">
+        <div class="au-kpi-label">Đang Online</div>
+        <div class="au-kpi-value text-success" id="kpi-online-now">{{ summary.online_now }}</div>
+        <div class="au-kpi-sub">Hoạt động trong {{ summary.window_minutes }} phút qua</div>
+      </div>
+      <div class="au-kpi-icon bg-success-soft text-success"><i class="fa-solid fa-signal"></i></div>
+    </div>
+
+    <div class="au-kpi-card">
+      <div class="min-w-0">
+        <div class="au-kpi-label">Gần Đây (30p)</div>
+        <div class="au-kpi-value text-primary" id="kpi-recent-30m">{{ summary.recent_30m }}</div>
+        <div class="au-kpi-sub">Phiên vừa tương tác</div>
+      </div>
+      <div class="au-kpi-icon bg-primary-soft text-primary"><i class="fa-solid fa-bolt"></i></div>
+    </div>
+
+    <div class="au-kpi-card">
+      <div class="min-w-0">
+        <div class="au-kpi-label">Hoạt Động Hôm Nay</div>
+        <div class="au-kpi-value" id="kpi-active-today">{{ summary.active_today }}</div>
+        <div class="au-kpi-sub">Trên tổng {{ summary.total_users }} tài khoản</div>
+      </div>
+      <div class="au-kpi-icon bg-info-soft text-info"><i class="fa-solid fa-calendar-day"></i></div>
+    </div>
+
+    <div class="au-kpi-card">
+      <div class="min-w-0">
+        <div class="au-kpi-label">Tài Khoản Khóa</div>
+        <div class="au-kpi-value text-danger" id="kpi-locked-count">{{ summary.locked_count }}</div>
+        <div class="au-kpi-sub" id="kpi-total-active">{{ summary.total_active }} đang mở</div>
+      </div>
+      <div class="au-kpi-icon bg-danger-soft text-danger"><i class="fa-solid fa-user-lock"></i></div>
+    </div>
+  </div>
+
+  <!-- Main Table Card -->
+  <div class="au-main-card">
+    <div class="au-header">
+      <div class="d-flex align-items-center gap-2 min-w-0">
+        <h2 class="au-title text-truncate">Giám Sát &amp; Quản Lý User Đang Hoạt Động</h2>
+        <span class="text-muted small" id="au-last-refresh">Tự động cập nhật 15s</span>
+      </div>
+      <div class="d-flex align-items-center gap-2">
+        <button type="button" class="btn btn-sm btn-primary fw-semibold" id="btn-refresh-active-users">
+          <i class="fa-solid fa-rotate me-1"></i> Làm mới
+        </button>
+        <a href="/admin/user/list" class="btn btn-sm btn-light border fw-semibold">
+          <i class="fa-solid fa-users me-1"></i> Danh sách đầy đủ
+        </a>
+      </div>
+    </div>
+
+    <div class="au-toolbar">
+      <div class="au-filter-tabs" role="tablist" aria-label="Lọc trạng thái user">
+        <button type="button" class="au-filter-tab active" data-filter="all">Tất cả</button>
+        <button type="button" class="au-filter-tab" data-filter="online">Đang Online</button>
+        <button type="button" class="au-filter-tab" data-filter="recent">30 phút qua</button>
+        <button type="button" class="au-filter-tab" data-filter="today">Hôm nay</button>
+        <button type="button" class="au-filter-tab" data-filter="locked">Đã khóa</button>
+      </div>
+
+      <div class="au-search-wrap">
+        <div class="input-group input-group-sm">
+          <span class="input-group-text bg-white border-end-0 text-muted"><i class="fa-solid fa-magnifying-glass"></i></span>
+          <input type="text" id="au-search-input" class="form-control border-start-0" placeholder="Tìm tên, email hoặc IP...">
+        </div>
+      </div>
+    </div>
+
+    <div class="table-responsive">
+      <table class="au-table">
+        <thead>
+          <tr>
+            <th>Người dùng</th>
+            <th>Trạng thái phiên</th>
+            <th>Hoạt động cuối</th>
+            <th>IP / Khu vực thao tác</th>
+            <th>Gói &amp; Dự án</th>
+            <th class="text-end">Quản lý</th>
+          </tr>
+        </thead>
+        <tbody id="au-table-body">
+          {% for u in initial_users %}
+          <tr>
+            <td>
+              <div class="au-user-cell">
+                <div class="au-avatar">
+                  {{ u.initials }}
+                  <span class="au-dot {{ u.online_state }}" title="{{ u.online_state }}"></span>
+                </div>
+                <div class="min-w-0">
+                  <div class="au-user-name" title="{{ u.name }}">{{ u.name }}</div>
+                  <div class="au-meta-line" title="{{ u.email }}">{{ u.email }} · {{ "Quản trị" if u.role == "admin" else "Người dùng" }}</div>
+                </div>
+              </div>
+            </td>
+            <td>
+              {% if u.status != "active" %}
+                <span class="au-status-text locked">● Đã khóa ({{ u.status }})</span>
+              {% elif u.online_state == "online" %}
+                <span class="au-status-text online">● Đang Online</span>
+              {% elif u.online_state == "recent" %}
+                <span class="au-status-text recent">● Vừa hoạt động</span>
+              {% else %}
+                <span class="au-status-text offline">○ Ngoại tuyến</span>
+              {% endif %}
+            </td>
+            <td>
+              <div class="fw-semibold" title="{{ u.last_active_exact }}">{{ u.last_active_text }}</div>
+              <div class="au-meta-line">Đăng nhập: {{ u.last_login_text }}</div>
+            </td>
+            <td>
+              <span class="au-code-inline" title="{{ u.last_ip }}">{{ u.last_ip }}</span>
+              <div class="au-meta-line" title="{{ u.current_page }}">{{ u.current_page }}</div>
+            </td>
+            <td>
+              <div class="fw-semibold">{{ u.plan_name }}</div>
+              <div class="au-meta-line">{{ "{:,}".format(u.credits) }} credit · {{ u.projects_count }} dự án</div>
+            </td>
+            <td class="text-end text-nowrap">
+              {% if u.id != current_admin_id %}
+              <button type="button" class="au-icon-btn" title="Đăng xuất cưỡng bức (ngắt phiên hiện tại)" onclick="forceLogoutUser({{ u.id }}, '{{ u.name|e }}')">
+                <i class="fa-solid fa-right-from-bracket"></i>
+              </button>
+              <button type="button" class="au-icon-btn {{ 'success' if u.status != 'active' else 'danger' }}" title="{{ 'Mở khóa tài khoản' if u.status != 'active' else 'Khóa tài khoản ngay' }}" onclick="toggleUserStatus({{ u.id }}, '{{ u.status }}', '{{ u.name|e }}')">
+                <i class="fa-solid {{ 'fa-lock-open' if u.status != 'active' else 'fa-user-slash' }}"></i>
+              </button>
+              {% endif %}
+              <a href="/admin/user/edit/{{ u.id }}" class="au-icon-btn" title="Chỉnh sửa người dùng">
+                <i class="fa-solid fa-pen-to-square"></i>
+              </a>
+            </td>
+          </tr>
+          {% else %}
+          <tr>
+            <td colspan="6" class="text-center text-muted py-4">Chưa có dữ liệu người dùng.</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  const CURRENT_ADMIN_ID = {{ current_admin_id|tojson }};
+  let currentFilter = 'all';
+  let searchQuery = '';
+  let searchTimer = null;
+
+  function escapeHtml(val) {
+    return String(val ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function renderStatusCell(u) {
+    if (u.status !== 'active') {
+      return `<span class="au-status-text locked">● Đã khóa (${escapeHtml(u.status)})</span>`;
+    }
+    if (u.online_state === 'online') return '<span class="au-status-text online">● Đang Online</span>';
+    if (u.online_state === 'recent') return '<span class="au-status-text recent">● Vừa hoạt động</span>';
+    return '<span class="au-status-text offline">○ Ngoại tuyến</span>';
+  }
+
+  function renderTable(users) {
+    const tbody = document.getElementById('au-table-body');
+    if (!tbody) return;
+    if (!users || users.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">Không tìm thấy người dùng phù hợp bộ lọc.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = users.map(u => {
+      const roleLabel = u.role === 'admin' ? 'Quản trị' : 'Người dùng';
+      const isSelf = CURRENT_ADMIN_ID && Number(u.id) === Number(CURRENT_ADMIN_ID);
+      const toggleIcon = u.status !== 'active' ? 'fa-lock-open' : 'fa-user-slash';
+      const toggleTitle = u.status !== 'active' ? 'Mở khóa tài khoản' : 'Khóa tài khoản ngay';
+      const toggleCls = u.status !== 'active' ? 'success' : 'danger';
+      const actionBtns = isSelf ? '' : `
+        <button type="button" class="au-icon-btn" title="Đăng xuất cưỡng bức (ngắt phiên hiện tại)" onclick="forceLogoutUser(${u.id}, '${escapeHtml(u.name).replace(/'/g, "\\'")}')">
+          <i class="fa-solid fa-right-from-bracket"></i>
+        </button>
+        <button type="button" class="au-icon-btn ${toggleCls}" title="${toggleTitle}" onclick="toggleUserStatus(${u.id}, '${escapeHtml(u.status)}', '${escapeHtml(u.name).replace(/'/g, "\\'")}')">
+          <i class="fa-solid ${toggleIcon}"></i>
+        </button>
+      `;
+      return `
+        <tr>
+          <td>
+            <div class="au-user-cell">
+              <div class="au-avatar">
+                ${escapeHtml(u.initials)}
+                <span class="au-dot ${escapeHtml(u.online_state)}"></span>
+              </div>
+              <div class="min-w-0">
+                <div class="au-user-name" title="${escapeHtml(u.name)}">${escapeHtml(u.name)}</div>
+                <div class="au-meta-line" title="${escapeHtml(u.email)}">${escapeHtml(u.email)} · ${roleLabel}</div>
+              </div>
+            </div>
+          </td>
+          <td>${renderStatusCell(u)}</td>
+          <td>
+            <div class="fw-semibold" title="${escapeHtml(u.last_active_exact)}">${escapeHtml(u.last_active_text)}</div>
+            <div class="au-meta-line">Đăng nhập: ${escapeHtml(u.last_login_text)}</div>
+          </td>
+          <td>
+            <span class="au-code-inline" title="${escapeHtml(u.last_ip)}">${escapeHtml(u.last_ip)}</span>
+            <div class="au-meta-line" title="${escapeHtml(u.current_page)}">${escapeHtml(u.current_page)}</div>
+          </td>
+          <td>
+            <div class="fw-semibold">${escapeHtml(u.plan_name)}</div>
+            <div class="au-meta-line">${Number(u.credits || 0).toLocaleString()} credit · ${u.projects_count} dự án</div>
+          </td>
+          <td class="text-end text-nowrap">
+            ${actionBtns}
+            <a href="/admin/user/edit/${u.id}" class="au-icon-btn" title="Chỉnh sửa người dùng">
+              <i class="fa-solid fa-pen-to-square"></i>
+            </a>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  async function fetchActiveUsers() {
+    try {
+      const params = new URLSearchParams({ filter: currentFilter, q: searchQuery });
+      const res = await fetch('/admin/api/active-users?' + params.toString());
+      if (!res.ok) return;
+      const data = await res.json();
+      const s = data.summary || {};
+      const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+      setTxt('kpi-online-now', s.online_now ?? 0);
+      setTxt('kpi-recent-30m', s.recent_30m ?? 0);
+      setTxt('kpi-active-today', s.active_today ?? 0);
+      setTxt('kpi-locked-count', s.locked_count ?? 0);
+      setTxt('kpi-total-active', `${s.total_active ?? 0} đang mở`);
+      renderTable(data.users || []);
+      const tsEl = document.getElementById('au-last-refresh');
+      if (tsEl) tsEl.textContent = 'Cập nhật lúc ' + new Date().toLocaleTimeString('vi-VN');
+    } catch (e) {
+      console.warn('Refresh active users error:', e);
+    }
+  }
+
+  window.forceLogoutUser = async function(userId, name) {
+    if (!confirm(`Đăng xuất cưỡng bức phiên làm việc của "${name}"?`)) return;
+    const res = await fetch(`/admin/api/active-users/${userId}/force-logout`, { method: 'POST' });
+    const data = await res.json();
+    if (window.showAdminToast) {
+      window.showAdminToast(res.ok ? 'Đã thu hồi phiên' : 'Thao tác thất bại', data.message || data.detail || '', res.ok ? 'info' : 'system-alert');
+    }
+    fetchActiveUsers();
+  };
+
+  window.toggleUserStatus = async function(userId, currentStatus, name) {
+    const verb = currentStatus === 'active' ? 'Khóa tài khoản' : 'Mở khóa tài khoản';
+    if (!confirm(`${verb} "${name}"?`)) return;
+    const res = await fetch(`/admin/api/active-users/${userId}/toggle-status`, { method: 'POST' });
+    const data = await res.json();
+    if (window.showAdminToast) {
+      window.showAdminToast(res.ok ? 'Cập nhật trạng thái' : 'Thao tác thất bại', data.message || data.detail || '', res.ok ? 'info' : 'system-alert');
+    }
+    fetchActiveUsers();
+  };
+
+  document.querySelectorAll('.au-filter-tab').forEach(btn => {
+    btn.addEventListener('click', function() {
+      document.querySelectorAll('.au-filter-tab').forEach(b => b.classList.remove('active'));
+      this.classList.add('active');
+      currentFilter = this.getAttribute('data-filter') || 'all';
+      fetchActiveUsers();
+    });
+  });
+
+  const searchInput = document.getElementById('au-search-input');
+  if (searchInput) {
+    searchInput.addEventListener('input', function() {
+      clearTimeout(searchTimer);
+      searchQuery = this.value;
+      searchTimer = setTimeout(fetchActiveUsers, 250);
+    });
+  }
+
+  const refreshBtn = document.getElementById('btn-refresh-active-users');
+  if (refreshBtn) refreshBtn.addEventListener('click', fetchActiveUsers);
+
+  setInterval(fetchActiveUsers, 15000);
+})();
+</script>
+{% endblock %}

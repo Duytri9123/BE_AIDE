@@ -3,8 +3,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, desc
 from datetime import datetime, timezone, timedelta
 from typing import List, Optional
-from pydantic import BaseModel
+from pydantic import BaseModel, computed_field
 
+from app.core.token_estimator import tokens_to_credits
 from app.db.session import get_db
 from app.api.deps import get_current_active_user
 from app.models.user import User
@@ -25,6 +26,11 @@ class PlanOut(BaseModel):
     description: Optional[str] = None
     is_active: bool
 
+    @computed_field
+    @property
+    def credits(self) -> int:
+        return tokens_to_credits(self.token_amount)
+
     class Config:
         from_attributes = True
 
@@ -32,6 +38,7 @@ class SubscribeResponse(BaseModel):
     success: bool
     message: str
     tokens: int
+    credits: int
     plan_name: str
     expires_at: datetime
 
@@ -47,6 +54,7 @@ class TokenLogOut(BaseModel):
 
 class MySubscriptionOut(BaseModel):
     current_tokens: int
+    current_credits: int
     current_plan_id: Optional[int] = None
     active_subscription: Optional[dict] = None
     recent_token_logs: List[TokenLogOut] = []
@@ -115,15 +123,16 @@ async def subscribe_plan(
     )
     db.add(payment)
 
-    # 3. Cộng token vào tài khoản người dùng
+    # 3. Cộng credit vào tài khoản người dùng
     current_user.tokens = (current_user.tokens or 0) + plan.token_amount
+    credits_added = tokens_to_credits(plan.token_amount)
 
     # 4. Ghi nhận TokenLog
     token_log = TokenLog(
         user_id=current_user.id,
         amount_changed=plan.token_amount,
         type="plan_subscription",
-        description=f"Đăng ký thành công {plan.name} (+{plan.token_amount:,} tokens)"
+        description=f"Đăng ký thành công {plan.name} (+{credits_added:,} credit)"
     )
     db.add(token_log)
 
@@ -132,8 +141,9 @@ async def subscribe_plan(
 
     return SubscribeResponse(
         success=True,
-        message=f"Đăng ký thành công {plan.name}! Bạn đã nhận được {plan.token_amount:,} tokens.",
+        message=f"Đăng ký thành công {plan.name}! Bạn đã nhận được {credits_added:,} credit.",
         tokens=current_user.tokens,
+        credits=tokens_to_credits(current_user.tokens),
         plan_name=plan.name,
         expires_at=ends_at
     )
@@ -188,6 +198,7 @@ async def get_my_subscription(
 
     return MySubscriptionOut(
         current_tokens=current_user.tokens or 0,
+        current_credits=tokens_to_credits(current_user.tokens),
         current_plan_id=current_plan_id,
         active_subscription=sub_data,
         recent_token_logs=list(token_logs)

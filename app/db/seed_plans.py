@@ -31,7 +31,7 @@ DEFAULT_PLANS = [
         "price": 1499000.0,
         "token_amount": 5000000,
         "duration_months": 1,
-        "description": "Toàn bộ tính năng Chuyên nghiệp\nCấp 5,000,000 Tokens/tháng\nQuản lý nhóm và phân quyền thành viên\nTùy chỉnh template báo giá doanh nghiệp\nAPI tích hợp hệ thống nội bộ\nHỗ trợ kỹ thuật 24/7",
+        "description": "Toàn bộ tính năng Chuyên nghiệp\nCấp 5,000 Credit/tháng\nQuản lý nhóm và phân quyền thành viên\nTùy chỉnh template báo giá doanh nghiệp\nAPI tích hợp hệ thống nội bộ\nHỗ trợ kỹ thuật 24/7",
         "is_active": True,
     },
 ]

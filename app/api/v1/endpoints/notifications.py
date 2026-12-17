@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_current_active_user
 from app.db.session import get_db
 from app.models.notification import Notification
-from app.services.notification_realtime import subscribe, unsubscribe
+from app.services.notification_realtime import serialize_notification, subscribe, unsubscribe
 
 router=APIRouter()
 
@@ -36,12 +36,45 @@ async def stream(request:Request,user=Depends(get_current_active_user)):
 
 
 @router.get('')
-async def inbox(limit:int=Query(20,ge=1,le=50),db:AsyncSession=Depends(get_db),user=Depends(get_current_active_user)):
-    owner=Notification.user_id==user.id
-    unread=(await db.execute(select(func.count(Notification.id)).where(owner,Notification.is_read.is_(False)))).scalar_one()
-    rows=(await db.execute(select(Notification).where(owner).order_by(Notification.created_at.desc(),Notification.id.desc()).limit(limit))).scalars().all()
-    return {'unread_count':unread,'items':[{'id':n.id,'title':n.title,'body':n.body,'type':n.type,'link':n.link,
-        'is_read':n.is_read,'created_at':n.created_at.replace(tzinfo=timezone.utc).isoformat() if n.created_at.tzinfo is None else n.created_at.isoformat()} for n in rows]}
+async def inbox(
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    unread_only: bool = Query(False),
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_active_user),
+):
+    owner = Notification.user_id == user.id
+    unread = (await db.execute(select(func.count(Notification.id)).where(owner, Notification.is_read.is_(False)))).scalar_one()
+    filters = [owner]
+    if unread_only:
+        filters.append(Notification.is_read.is_(False))
+    total = (await db.execute(select(func.count(Notification.id)).where(*filters))).scalar_one()
+    rows = (
+        await db.execute(
+            select(Notification)
+            .where(*filters)
+            .order_by(Notification.created_at.desc(), Notification.id.desc())
+            .offset(offset)
+            .limit(limit)
+        )
+    ).scalars().all()
+    return {
+        'unread_count': unread,
+        'total': total,
+        'items': [serialize_notification(n) for n in rows],
+    }
+
+
+@router.get('/{notification_id}')
+async def get_one(notification_id: int, db: AsyncSession = Depends(get_db), user=Depends(get_current_active_user)):
+    row = (
+        await db.execute(
+            select(Notification).where(Notification.id == notification_id, Notification.user_id == user.id)
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        raise HTTPException(404, 'Không tìm thấy thông báo.')
+    return serialize_notification(row)
 
 
 @router.post('/read-all')

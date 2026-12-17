@@ -50,10 +50,11 @@ router.include_router(workspace_library_router)
 
 
 async def _enqueue_request(kind, payload, db, current_user):
+    from app.core.token_estimator import INSUFFICIENT_CREDIT_MESSAGE, has_enough_credits
     from app.services import job_queue
     user_id = current_user.id
-    if kind == 'analysis' and current_user.tokens <= 0:
-        raise HTTPException(402,'Tài khoản không còn token phân tích.')
+    if kind == 'analysis' and not has_enough_credits(current_user.tokens):
+        raise HTTPException(402, INSUFFICIENT_CREDIT_MESSAGE)
     project = (await db.execute(select(Project).where(Project.id==payload.project_id,
                 Project.user_id==user_id,Project.deleted_at.is_(None)))).scalar_one_or_none()
     if project is None:
@@ -170,9 +171,10 @@ async def start_analysis(
         used_model_name = getattr(active_ai, 'actual_model', None) or active_ai.selected_model
         warnings.append(f"Cấu hình AI: {active_ai.provider.upper()} (Model: {used_model_name})")
 
-    # 4. Trừ token người dùng
-    if current_user.tokens >= tokens_consumed:
-        current_user.tokens -= tokens_consumed
+    # 4. Trừ credit/token người dùng và ghi nhật ký
+    from app.core.token_estimator import deduct_user_tokens
+    await deduct_user_tokens(db, current_user.id, tokens_consumed, 'analysis_usage', 'Bóc tách bản vẽ AI')
+    current_user.tokens = max(0, int(current_user.tokens or 0) - max(0, int(tokens_consumed or 0)))
 
     # 5. Lưu phiên ConversationSession & AnalysisIteration vào cơ sở dữ liệu
     from app.services.project_conversation import project_session
@@ -314,8 +316,9 @@ async def stream_analysis(
                     used_model_name = getattr(active_ai, 'actual_model', None) or active_ai.selected_model
                     warnings.append(f"Cấu hình AI: {active_ai.provider.upper()} (Model: {used_model_name})")
 
-                if current_user.tokens >= tokens_consumed:
-                    current_user.tokens -= tokens_consumed
+                from app.core.token_estimator import deduct_user_tokens
+                await deduct_user_tokens(db, current_user.id, tokens_consumed, 'analysis_usage', 'Bóc tách bản vẽ AI')
+                current_user.tokens = max(0, int(current_user.tokens or 0) - max(0, int(tokens_consumed or 0)))
 
                 from app.services.project_conversation import project_session
                 active_session = await project_session(db, request.project_id, current_user.id,

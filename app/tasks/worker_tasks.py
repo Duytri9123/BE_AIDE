@@ -69,9 +69,10 @@ async def run_analysis(project_id, user_id, payload, progress):
     """Also callable with an isolated DB/pipeline in integration tests."""
     started = time.perf_counter()
     async with AsyncSessionLocal() as db:
+        from app.core.token_estimator import INSUFFICIENT_CREDIT_MESSAGE, deduct_user_tokens, has_enough_credits
         project,user = await _project_user(db,project_id,user_id)
-        if user.tokens <= 0:
-            raise ValueError('Tài khoản không còn token phân tích.')
+        if not has_enough_credits(user.tokens):
+            raise ValueError(INSUFFICIENT_CREDIT_MESSAGE)
         files = (await db.execute(select(ProjectFile).where(ProjectFile.project_id==project_id))).scalars().all()
         fid = payload.get('file_id')
         if fid:
@@ -104,10 +105,7 @@ async def run_analysis(project_id, user_id, payload, progress):
         history({'type':'log','stage':'saving','title':'Đang lưu kết quả phân tích','status':'success'})
         result['execution_logs'] = completed_history + history.snapshot()[-1:]
         result['log_version'] = 3
-        charged = await db.execute(update(User).where(User.id==user_id,User.tokens>=consumed)
-                       .values(tokens=User.tokens-consumed).execution_options(synchronize_session=False))
-        if charged.rowcount != 1:
-            raise ValueError('Không đủ token để lưu kết quả phân tích.')
+        await deduct_user_tokens(db, user_id, consumed, 'analysis_usage', 'Bóc tách bản vẽ AI')
         from app.services.project_conversation import project_session
         session = await project_session(db, project_id, user_id, ai.provider, ai.selected_model)
         session.total_iterations += 1

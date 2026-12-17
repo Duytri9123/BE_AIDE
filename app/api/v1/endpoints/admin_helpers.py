@@ -1492,14 +1492,16 @@ async def assign_user_plan_endpoint(
     )
     db.add(sub)
 
-    # 3. Cộng token nếu chọn
+    # 3. Cộng credit nếu chọn
+    from app.core.token_estimator import tokens_to_credits
     if payload.add_tokens and plan.token_amount:
+        credits_added = tokens_to_credits(plan.token_amount)
         user.tokens = (user.tokens or 0) + plan.token_amount
         token_log = TokenLog(
             user_id=user_id,
             amount_changed=plan.token_amount,
             type="admin_grant",
-            description=f"Admin cấp gói {plan.name} (+{plan.token_amount:,} tokens)"
+            description=f"Admin cấp gói {plan.name} (+{credits_added:,} credit)"
         )
         db.add(token_log)
 
@@ -1521,7 +1523,8 @@ async def assign_user_plan_endpoint(
         "message": f"Đã cấp thành công gói '{plan.name}' ({months} tháng) cho người dùng {user.name or user.email}!",
         "plan_name": plan.name,
         "ends_at": ends_at.strftime("%d/%m/%Y"),
-        "user_tokens": user.tokens
+        "user_tokens": user.tokens,
+        "user_credits": tokens_to_credits(user.tokens),
     }
 
 
@@ -1580,7 +1583,11 @@ class SendSystemNotificationRequest(BaseModel):
     target: str = "all"  # 'all' | 'selected'
     user_ids: List[int] = []
     title: str
-    body: str
+    body: Optional[str] = None
+    category: Optional[str] = None
+    summary: Optional[str] = None
+    content_html: Optional[str] = None
+    cover_image_url: Optional[str] = None
     link: Optional[str] = None
 
 
@@ -1591,11 +1598,20 @@ async def send_system_notification(
 ):
     """Gửi thông báo hệ thống cho toàn bộ người dùng hoặc danh sách user chỉ định."""
     from app.models.notification import Notification
+    from app.services.article_content import extract_plain_excerpt, normalize_notification_html
 
     title = req.title.strip()
-    body = req.body.strip()
+    raw_html = (req.content_html or "").strip()
+    clean_html = normalize_notification_html(raw_html) if raw_html else None
+    summary = (req.summary or "").strip() or None
+    category = (req.category or "").strip() or "Thông báo hệ thống"
+    cover_image_url = (req.cover_image_url or "").strip() or None
+    body_input = (req.body or "").strip()
+    body = body_input or summary or extract_plain_excerpt(clean_html, max_len=280)
+    if len(body) > 1000:
+        body = body[:999] + "…"
     link = (req.link or "").strip() or None
-    if not title or not body:
+    if not title or (not body and not clean_html):
         raise HTTPException(status_code=400, detail="Vui lòng nhập đầy đủ tiêu đề và nội dung thông báo.")
 
     if req.target == "all":
@@ -1617,6 +1633,10 @@ async def send_system_notification(
             title=title,
             body=body,
             type="system",
+            category=category,
+            summary=summary or extract_plain_excerpt(clean_html, max_len=320) or None,
+            content_html=clean_html,
+            cover_image_url=cover_image_url,
             link=link,
             is_read=False
         )

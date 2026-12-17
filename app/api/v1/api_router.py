@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends
 from app.api.library_access import require_library_access, library_entitlement
-from .endpoints import analyze, analyze_multi_agent, bom, export, chat, user_library, auth, users, projects, devices, providers, admin_helpers, plans, payments
+from .endpoints import analyze, analyze_multi_agent, bom, export, chat, user_library, auth, users, projects, devices, providers, admin_helpers, plans, payments, branding
 from .endpoints import articles
 
 api_router = APIRouter()
@@ -30,6 +30,7 @@ from .endpoints import ads
 api_router.include_router(ads.router, prefix="/ads", tags=["Ads"])
 
 api_router.include_router(auth.router, prefix="/auth", tags=["Auth"])
+api_router.include_router(branding.router, prefix="/branding", tags=["Branding"])
 api_router.include_router(users.router, prefix="/users", tags=["Users"])
 api_router.include_router(plans.router, prefix="/plans", tags=["Plans"])
 api_router.include_router(payments.router, prefix="/payments", tags=["Payments"])

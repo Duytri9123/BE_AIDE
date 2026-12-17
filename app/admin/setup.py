@@ -8,9 +8,12 @@ from app.admin.views.billing_admin import PlanAdmin, SubscriptionAdmin, PaymentA
 from app.admin.views.system_admin import SystemSettingAdmin, NotificationAdmin, PageContentAdmin, ActivityLogAdmin
 from app.admin.views.session_admin import ConversationSessionAdmin, AnalysisIterationAdmin
 from app.admin.views.analytics_view import AnalyticsView
+from app.admin.views.active_users_view import ActiveUsersView
+from app.admin.views.branding_view import BrandingView
 from app.admin.views.gemini_management import GeminiManagementView
 from app.admin.views.agent_management import AgentManagementView
 from app.admin.views.article_admin import ArticleAdmin
+from app.services.branding_service import BRANDING_CACHE
 from starlette.staticfiles import StaticFiles
 from pathlib import Path
 
@@ -31,10 +34,12 @@ def create_admin(app, engine):
         base_url="/admin",
         templates_dir=str(templates_dir),
     )
+    admin.templates.env.globals["site_branding"] = BRANDING_CACHE
 
     # Register views
     admin.add_view(ArticleAdmin)
     admin.add_view(UserAdmin)
+    admin.add_view(ActiveUsersView)
     admin.add_view(ProjectAdmin)
     admin.add_view(ProjectVersionAdmin)
     admin.add_view(ProjectFileAdmin)
@@ -57,6 +62,7 @@ def create_admin(app, engine):
     admin.add_view(TokenLogAdmin)
 
     admin.add_view(SystemSettingAdmin)
+    admin.add_view(BrandingView)
     admin.add_view(NotificationAdmin)
     admin.add_view(PageContentAdmin)
     admin.add_view(ActivityLogAdmin)

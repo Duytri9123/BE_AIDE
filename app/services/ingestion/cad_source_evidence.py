@@ -52,15 +52,33 @@ def _metadata(path, mtime, size):
     if labels:
         focus = labels
         h = max(r['height'] for r in focus)
-        left = min(r['x'] for r in focus); right = max(r['x'] + min(len(r['text']), 100)*r['height']*.55 for r in focus)
-        bottom = min(r['y'] for r in focus)-h*5; top = max(r['y'] for r in focus)+h*3
+        left = min(
+            min(r['x'], (r.get('bounds') or [r['x'], r['y'], r['x'], r['y']])[0])
+            for r in focus
+        )
+        right = max(
+            max(
+                (r.get('bounds') or [r['x'], r['y'], r['x'], r['y']])[2],
+                r['x'] + min(len(r['text']), 120) * r['height'] * 0.85,
+            )
+            for r in focus
+        )
+        bottom = min(
+            min(r['y'], (r.get('bounds') or [r['x'], r['y'], r['x'], r['y']])[1])
+            for r in focus
+        ) - h * 5
+        top = max(
+            max(r['y'], (r.get('bounds') or [r['x'], r['y'], r['x'], r['y']])[3])
+            for r in focus
+        ) + h * 3
     else:
         extent = bbox.extents(doc.modelspace(), fast=True)
         if not extent.has_data:
             return {'bounds': None, 'labels': labels, 'rows': [], 'panels': []}
         left, bottom, right, top = extent.extmin.x, extent.extmin.y, extent.extmax.x, extent.extmax.y
-    pad = max(right-left, top-bottom, 1)*.015
-    bounds = [left-pad, bottom-pad, right+pad, top+pad]
+    pad_x = max(right - left, 1) * 0.03
+    pad_y = max(top - bottom, 1) * 0.02
+    bounds = [left - pad_x, bottom - pad_y, right + pad_x, top + pad_y]
     titles = [r for r in labels if 'SO DO NGUYEN LY' in plain(r['text']) or 'SINGLE LINE' in plain(r['text'])]
     panels = []
     for t in titles:
@@ -158,3 +176,137 @@ def audit_cad_ratings(evidence, devices):
             if unit in expected and not values.issubset(expected[unit]):
                 issues.append(f"{d.get('panel_code','')} / {row['tag']}: nhãn {row['rating_id']} ghi nguyên văn {row['rating']}; không được đổi thành {d.get('spec','')}.")
     return {'passed':not issues,'issues':issues,'checked':checked}
+
+
+@lru_cache(maxsize=8)
+def _cad_rect_frames(path, mtime, size):
+    """Extract axis-aligned rectangular LWPOLYLINE cabinet frames (including unclosed 4-pt boxes)."""
+    import ezdxf
+    doc = ezdxf.readfile(path)
+    frames = []
+    for poly in doc.modelspace().query('LWPOLYLINE'):
+        try:
+            if any(p[0] for p in poly.get_points('b')):
+                continue
+            pts = list(poly.get_points('xy'))
+            if len(pts) not in (4, 5):
+                continue
+            if not poly.closed and len(pts) == 4:
+                # 4-vertex closed-looking box or U-frame; verify all segments are axis-aligned
+                xs = sorted({round(float(p[0]), 2) for p in pts})
+                ys = sorted({round(float(p[1]), 2) for p in pts})
+            else:
+                xs = sorted({round(float(p[0]), 2) for p in pts})
+                ys = sorted({round(float(p[1]), 2) for p in pts})
+            if len(xs) != 2 or len(ys) != 2 or xs[1] <= xs[0] or ys[1] <= ys[0]:
+                continue
+            frames.append((float(xs[0]), float(ys[0]), float(xs[1]), float(ys[1])))
+        except (ValueError, TypeError):
+            continue
+    return frames
+
+
+def refine_cad_panel_region(cad_path, region, viewport=None):
+    """Expand a CAD panel crop to enclose full cabinet boxes & partially clipped CAD labels, and trim empty sky."""
+    path = Path(cad_path).resolve()
+    stat = path.stat()
+    meta = _metadata(str(path), stat.st_mtime_ns, stat.st_size)
+    bounds = meta.get('bounds')
+    if not bounds:
+        return validate_region(region)
+    reg = validate_region(region)
+    if not reg:
+        return None
+    wx1, wy1, wx2, wy2 = region_world(bounds, reg)
+    vp_world = region_world(bounds, viewport) if viewport else bounds
+    vw = max(vp_world[2] - vp_world[0], 1.0)
+    vh = max(vp_world[3] - vp_world[1], 1.0)
+    rw = max(wx2 - wx1, 1.0)
+
+    # 1. If the proposed box hits a rectangular cabinet frame (width < 55% sheet),
+    # enclose the entire cabinet frame (including upper ATS/Fuse/0-500V & incoming label)
+    # without swallowing neighboring cabinets.
+    frames = _cad_rect_frames(str(path), stat.st_mtime_ns, stat.st_size)
+    matched_frames = []
+    for bx1, by1, bx2, by2 in frames:
+        bw, bh = bx2 - bx1, by2 - by1
+        if bw <= 0 or bh <= 0 or bw >= vw * 0.55 or bh >= vh * 0.85:
+            continue
+        if bw < vw * 0.03 and bh < vh * 0.03:
+            continue
+        overlap_x = max(0.0, min(wx2, bx2) - max(wx1, bx1))
+        overlap_y = max(0.0, min(wy2, by2) - max(wy1, by1))
+        # Match either intersecting frames or a frame sitting directly above the clipped feeders
+        directly_above = overlap_x >= min(bw, rw) * 0.55 and by1 >= wy2 - bh * 0.25 and by1 <= wy2 + bh * 0.85
+        if (overlap_x >= min(bw, rw) * 0.55 and overlap_y > 0) or directly_above:
+            matched_frames.append((bx1, by1, bx2, by2))
+    # Keep outermost cabinet frames (drop nested title/ATS boxes inside a cabinet).
+    outer_matched = [
+        f for f in matched_frames
+        if not any(
+            o != f and o[0] <= f[0] and o[1] <= f[1] and o[2] >= f[2] and o[3] >= f[3]
+            for o in matched_frames
+        )
+    ]
+    matched_frames = outer_matched
+    if len(matched_frames) == 1:
+        bx1, by1, bx2, by2 = matched_frames[0]
+        bw, bh = bx2 - bx1, by2 - by1
+        pad_f = max(bw * 0.04, bh * 0.06)
+        # Snap horizontally around the cabinet box (do not keep huge empty space outside it)
+        wx1 = min(wx1, bx1 - pad_f)
+        if (bx1 - wx1) > bw * 0.45:
+            wx1 = bx1 - pad_f
+        wx2 = max(wx2, bx2 + pad_f)
+        if (wx2 - bx2) > bw * 0.45:
+            wx2 = bx2 + pad_f
+        wy1 = min(wy1, by1 - pad_f)
+        wy2 = max(wy2, by2 + bh * 0.35)
+        # Do not spill horizontally into neighboring separated cabinet frames
+        for ox1, oy1, ox2, oy2 in frames:
+            obw, obh = ox2 - ox1, oy2 - oy1
+            if (ox1, oy1, ox2, oy2) == matched_frames[0] or obw >= vw * 0.55 or obh < vh * 0.03:
+                continue
+            if ox1 >= bx2 and ox1 < wx2:
+                wx2 = max(bx2 + pad_f * 0.5, min(wx2, (bx2 + ox1) * 0.5))
+            elif ox2 <= bx1 and ox2 > wx1:
+                wx1 = min(bx1 - pad_f * 0.5, max(wx1, (bx1 + ox2) * 0.5))
+
+    # 2. Enclose any CAD label that partially crosses the crop border so text is never sliced.
+    for lbl in meta.get('labels') or []:
+        b = lbl.get('bounds') or [lbl['x'], lbl['y'], lbl['x'] + len(lbl['text']) * lbl['height'] * 0.8, lbl['y'] + lbl['height']]
+        lx1, ly1, lx2, ly2 = float(b[0]), float(b[1]), float(b[2]), float(b[3])
+        lh = max(float(lbl.get('height') or 0), ly2 - ly1, 1.0)
+        if lx1 < wx2 and lx2 > wx1 and ly1 < wy2 and ly2 > wy1:
+            # Skip oversized zone titles far away vertically unless clearly part of the panel
+            if matched_frames and lh > (matched_frames[0][3] - matched_frames[0][1]) * 0.28:
+                continue
+            wx1 = min(wx1, lx1 - lh * 0.8)
+            wx2 = max(wx2, lx2 + lh * 0.8)
+            wy1 = min(wy1, ly1 - lh * 0.8)
+            wy2 = max(wy2, ly2 + lh * 0.8)
+
+    # 3. Trim dead whitespace inside [wy1..wy2] if all inside labels end well above/below edge.
+    inside_lbls = [
+        lbl for lbl in (meta.get('labels') or [])
+        if wx1 <= lbl['x'] <= wx2 and wy1 <= lbl['y'] <= wy2
+    ]
+    if inside_lbls:
+        ly_min = min((lbl.get('bounds') or [0, lbl['y'], 0, lbl['y']])[1] for lbl in inside_lbls)
+        ly_max = max((lbl.get('bounds') or [0, lbl['y'], 0, lbl['y']])[3] for lbl in inside_lbls)
+        if matched_frames:
+            ly_min = min(ly_min, min(f[1] for f in matched_frames))
+            ly_max = max(ly_max, max(f[3] for f in matched_frames))
+        l_span = max(ly_max - ly_min, 1.0)
+        if (ly_min - wy1) > (wy2 - wy1) * 0.25:
+            wy1 = ly_min - l_span * 0.06
+        if (wy2 - ly_max) > (wy2 - wy1) * 0.25:
+            wy2 = ly_max + l_span * 0.08
+
+    wx1 = max(vp_world[0], wx1)
+    wy1 = max(vp_world[1], wy1)
+    wx2 = min(vp_world[2], wx2)
+    wy2 = min(vp_world[3], wy2)
+    if wx2 <= wx1 or wy2 <= wy1:
+        return reg
+    return validate_region(region_normalized(bounds, [wx1, wy1, wx2, wy2]))

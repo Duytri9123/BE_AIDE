@@ -4,8 +4,26 @@ from markupsafe import Markup
 from typing import Any
 from starlette.requests import Request
 
+from app.core.token_estimator import tokens_to_credits
 from app.models.user import User
 from app.core.security import get_password_hash
+from app.services.user_presence import get_presence_snapshot
+
+
+def _format_user_presence(m: User) -> Markup:
+    snap = get_presence_snapshot(m)
+    dt = snap["last_active_dt"]
+    state = snap["online_state"]
+    if state == "online":
+        return Markup('<span class="text-success fw-bold" style="font-size:12px;">● Đang Online</span>')
+    if state == "recent":
+        mins = max(1, int((snap["diff_seconds"] or 60) // 60))
+        return Markup(f'<span class="text-warning fw-semibold" style="font-size:12px;">● {mins} phút trước</span>')
+    if dt:
+        from datetime import timedelta, timezone
+        vn = timezone(timedelta(hours=7))
+        return Markup(f'<span class="text-muted" style="font-size:12px;">{dt.astimezone(vn).strftime("%d/%m/%Y %H:%M")}</span>')
+    return Markup('<span class="text-muted opacity-75" style="font-size:12px;">Chưa ghi nhận</span>')
 
 
 def format_user_subscription(m: User, a: Any) -> Markup:
@@ -69,10 +87,11 @@ class UserAdmin(ModelView, model=User):
         User.role, 
         User.subscriptions, 
         User.tokens, 
+        User.last_active_at,
         User.created_at
     ]
     column_searchable_list = [User.email, User.name]
-    column_sortable_list = [User.id, User.email, User.tokens, User.created_at]
+    column_sortable_list = [User.id, User.email, User.tokens, User.last_active_at, User.created_at]
     column_default_sort = [(User.created_at, True)]
     
     column_labels = {
@@ -83,7 +102,8 @@ class UserAdmin(ModelView, model=User):
         User.status: "Trạng thái",
         User.role: "Vai trò",
         User.subscriptions: "Gói cước / Dịch vụ",
-        User.tokens: "Tokens",
+        User.tokens: "Credit",
+        User.last_active_at: "Hoạt động gần nhất",
         User.created_at: "Ngày tạo",
         User.updated_at: "Cập nhật"
     }
@@ -100,7 +120,8 @@ class UserAdmin(ModelView, model=User):
             f'</span>'
         ),
         User.subscriptions: format_user_subscription,
-        User.tokens: lambda m, a: Markup(f'<span class="text-primary fw-bold"><i class="fa-solid fa-coins text-warning me-1"></i>{(m.tokens or 0):,}</span>'),
+        User.tokens: lambda m, a: Markup(f'<span class="text-primary fw-bold" title="{(m.tokens or 0):,} tokens"><i class="fa-solid fa-coins text-warning me-1"></i>{tokens_to_credits(m.tokens):,} credit</span>'),
+        User.last_active_at: lambda m, a: _format_user_presence(m),
         User.created_at: lambda m, a: m.created_at.strftime("%d/%m/%Y %H:%M") if m.created_at else "",
     }
     
@@ -141,7 +162,7 @@ class UserAdmin(ModelView, model=User):
             ],
             "default": "user"
         },
-        "tokens": {"label": "Số lượng Tokens"},
+        "tokens": {"label": "Số dư Tokens gốc (1 credit = 1.000 tokens)"},
         "hashed_password": {
             "label": "Mật khẩu (để trống nếu giữ nguyên)",
             "validators": [validators.Optional()]
@@ -282,14 +303,15 @@ class UserAdmin(ModelView, model=User):
             )
             session.add(new_sub)
 
-            # Cộng tokens nếu được chọn
+            # Cộng credit nếu được chọn
             if add_tokens and plan_tokens:
+                credits_added = tokens_to_credits(plan_tokens)
                 user.tokens = (user.tokens or 0) + plan_tokens
                 token_log = TokenLog(
                     user_id=user_id,
                     amount_changed=plan_tokens,
                     type="admin_grant",
-                    description=f"Admin cấp {plan_name} (+{plan_tokens:,} tokens)"
+                    description=f"Admin cấp {plan_name} (+{credits_added:,} credit)"
                 )
                 session.add(token_log)
 

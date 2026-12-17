@@ -20,7 +20,7 @@
                         <span class="stat-label">Tổng Người Dùng</span>
                         <div class="stat-number" id="stat-val-users">{{ stats.total_users|default(0) }}</div>
                         <div class="stat-subtext text-muted small mt-1">
-                            <span class="text-success fw-bold text-truncate d-inline-block"><i class="fa-solid fa-arrow-trend-up me-1"></i>Hoạt động</span>
+                            <span class="text-success fw-bold text-truncate d-inline-block"><i class="fa-solid fa-signal me-1"></i>{{ stats.online_users|default(0) }} online · {{ stats.active_accounts|default(0) }} hoạt động</span>
                         </div>
                     </div>
                     <div class="stat-icon-wrapper stat-icon-blue">
@@ -36,7 +36,7 @@
                         <span class="stat-label">Tổng Dự Án</span>
                         <div class="stat-number" id="stat-val-projects">{{ stats.total_projects|default(0) }}</div>
                         <div class="stat-subtext text-muted small mt-1">
-                            <span class="text-primary fw-bold text-truncate d-inline-block"><i class="fa-solid fa-folder-tree me-1"></i>Đang xử lý</span>
+                            <span class="text-primary fw-bold text-truncate d-inline-block"><i class="fa-solid fa-folder-tree me-1"></i>+{{ stats.projects_today|default(0) }} hôm nay · {{ stats.projects_week|default(0) }} tuần này</span>
                         </div>
                     </div>
                     <div class="stat-icon-wrapper stat-icon-green">
@@ -65,7 +65,7 @@
             <div class="stat-card-modern" id="card-tokens">
                 <div class="d-flex align-items-center justify-content-between">
                     <div class="min-w-0 flex-grow-1 me-2">
-                        <span class="stat-label">AI Tokens Đã Dùng</span>
+                        <span class="stat-label">AI Credit Đã Dùng</span>
                         <div class="stat-number" id="stat-val-tokens">{{ stats.tokens_used|default("0") }}</div>
                         <div class="stat-subtext text-muted small mt-1">
                             <span class="text-purple fw-bold text-truncate d-inline-block"><i class="fa-solid fa-microchip me-1"></i>{{ stats.total_models|default(0) }} Models</span>
@@ -88,7 +88,7 @@
                     <h5 class="card-title mb-0 fs-6 fw-bold">
                         <i class="fa-solid fa-chart-line text-primary me-2"></i> Xu Hướng Hoạt Động 7 Ngày Qua
                     </h5>
-                    <span class="badge bg-primary-soft text-primary">Tự động cập nhật</span>
+                    <span class="badge bg-primary-soft text-primary">{{ stats.projects_week|default(0) }} dự án · {{ trend_files|sum }} bản vẽ</span>
                 </div>
                 <div class="card-body">
                     <canvas id="activityChart" height="130"></canvas>
@@ -169,26 +169,33 @@
         <!-- Live Activity Log -->
         <div class="col-lg-7">
             <div class="card border-0 shadow-sm h-100">
-                <div class="card-header border-bottom py-3 d-flex align-items-center justify-content-between bg-transparent">
+                <div class="card-header border-bottom py-3 d-flex align-items-center justify-content-between flex-wrap gap-2 bg-transparent">
                     <h5 class="card-title mb-0 fs-6 fw-bold">
                         <i class="fa-solid fa-clock-rotate-left text-info me-2"></i> Nhật Ký Hoạt Động Thời Gian Thực
                     </h5>
-                    <span class="badge bg-info-soft text-info" id="activity-live-badge"><i class="fa-solid fa-bolt me-1"></i>Live Feed</span>
+                    <div class="d-flex align-items-center gap-2">
+                        <div class="btn-group btn-group-sm" role="group" aria-label="Lọc nhật ký">
+                            <button type="button" class="btn btn-outline-secondary active py-0 px-2 fs-8" data-act-scope="all">Tất cả</button>
+                            <button type="button" class="btn btn-outline-secondary py-0 px-2 fs-8" data-act-scope="users">Người dùng</button>
+                            <button type="button" class="btn btn-outline-secondary py-0 px-2 fs-8" data-act-scope="playground">AI</button>
+                        </div>
+                        <span class="badge bg-info-soft text-info" id="activity-live-badge"><i class="fa-solid fa-bolt me-1"></i>Live Feed</span>
+                    </div>
                 </div>
                 <div class="card-body p-0">
                     <div class="list-group list-group-flush" id="dashboard-activity-list">
                         {% for activity in recent_activities|default([]) %}
                         <div class="list-group-item d-flex justify-content-between align-items-center py-3 px-4 border-bottom activity-feed-item">
-                            <div class="d-flex align-items-start gap-3">
+                            <div class="d-flex align-items-start gap-3 min-w-0">
                                 <div class="activity-icon-badge mt-1">
                                     <i class="fa-solid fa-circle-dot text-primary" style="font-size: 10px;"></i>
                                 </div>
-                                <div>
-                                    <h6 class="mb-0.5 fw-bold fs-7 text-dark">{{ activity.action }}</h6>
-                                    <small class="text-muted"><i class="fa-solid fa-user me-1"></i>{{ activity.user }} • <span class="time-text">{{ activity.time }}</span></small>
+                                <div class="min-w-0">
+                                    <h6 class="mb-0.5 fw-bold fs-7 text-dark text-truncate" title="{{ activity.action }}">{{ activity.action }}</h6>
+                                    <small class="text-muted"><i class="fa-solid fa-user me-1"></i>{{ activity.user }} • <span class="time-text" title="{{ activity.exact_time }}">{{ activity.time }}</span></small>
                                 </div>
                             </div>
-                            <span class="badge bg-secondary-soft text-secondary fs-8">{{ activity.entity_type }}</span>
+                            <span class="badge bg-secondary-soft text-secondary fs-8 flex-shrink-0 ms-2">{{ activity.entity_type }}</span>
                         </div>
                         {% else %}
                         <div class="text-center text-muted py-4">
@@ -206,25 +213,29 @@
             <div class="card border-0 shadow-sm h-100">
                 <div class="card-header border-bottom py-3 d-flex align-items-center justify-content-between bg-transparent">
                     <h5 class="card-title mb-0 fs-6 fw-bold">
-                        <i class="fa-solid fa-users text-success me-2"></i> Người Dùng & Dự Án Mới Nhất
+                        <i class="fa-solid fa-users text-success me-2"></i> Người Dùng Hoạt Động &amp; Dự Án
                     </h5>
-                    <a href="/admin/user/list" class="btn btn-sm btn-link text-decoration-none p-0 fs-7">Xem tất cả <i class="fa-solid fa-angle-right ms-1"></i></a>
+                    <div class="d-flex align-items-center gap-2">
+                        <a href="/admin/active-users" class="btn btn-sm btn-link text-success fw-semibold text-decoration-none p-0 fs-7">Quản lý Online <i class="fa-solid fa-signal ms-1"></i></a>
+                        <a href="/admin/user/list" class="btn btn-sm btn-link text-decoration-none p-0 fs-7">Tất cả <i class="fa-solid fa-angle-right ms-1"></i></a>
+                    </div>
                 </div>
                 <div class="card-body p-0">
                     <div class="list-group list-group-flush">
                         {% for user in active_users|default([]) %}
-                        <div class="list-group-item d-flex justify-content-between align-items-center py-2.5 px-4 border-bottom">
-                            <div class="d-flex align-items-center gap-3">
-                                <div class="user-avatar-initials">
+                        <a href="/admin/user/edit/{{ user.id }}" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-2.5 px-4 border-bottom">
+                            <div class="d-flex align-items-center gap-3 min-w-0">
+                                <div class="user-avatar-initials position-relative">
                                     {{ user.initials }}
+                                    <span style="width:9px;height:9px;border-radius:50%;position:absolute;right:-2px;bottom:-2px;border:2px solid #fff;background:{% if user.online_state == 'online' %}#16a34a{% elif user.online_state == 'recent' %}#d97706{% else %}#94a3b8{% endif %};"></span>
                                 </div>
-                                <div>
-                                    <h6 class="mb-0 fw-bold fs-7">{{ user.name }}</h6>
-                                    <small class="text-muted">{{ user.email }}</small>
+                                <div class="min-w-0">
+                                    <h6 class="mb-0 fw-bold fs-7 text-truncate">{{ user.name }}</h6>
+                                    <small class="text-muted d-block text-truncate">{{ user.email }} · {% if user.online_state == 'online' %}<span class="text-success fw-semibold">Online</span>{% else %}{{ user.last_active_str }}{% endif %}</small>
                                 </div>
                             </div>
-                            <span class="badge bg-success-soft text-success fw-bold">{{ user.projects }} dự án</span>
-                        </div>
+                            <span class="badge bg-success-soft text-success fw-bold flex-shrink-0 ms-2">{{ user.projects }} dự án</span>
+                        </a>
                         {% else %}
                         <div class="text-center text-muted py-4">
                             <i class="fa-solid fa-user-slash fa-3x mb-2 text-muted opacity-50"></i>
@@ -244,17 +255,21 @@
 <script>
 document.addEventListener('DOMContentLoaded', function() {
 
-    // ── 1. ACTIVITY 7-DAY TRENDS CHART ───────────────────────────
+    // ── 1. ACTIVITY 7-DAY TRENDS CHART (REAL DB DATA) ────────────
     const activityCtx = document.getElementById('activityChart');
+    const trendLabels = {{ trend_labels|tojson }};
+    const trendProjects = {{ trend_projects|tojson }};
+    const trendFiles = {{ trend_files|tojson }};
+    const trendSessions = {{ trend_sessions|tojson }};
     if (activityCtx) {
         new Chart(activityCtx, {
             type: 'line',
             data: {
-                labels: ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'],
+                labels: trendLabels,
                 datasets: [
                     {
                         label: 'Dự án tạo mới',
-                        data: [4, 7, 5, 9, 8, 6, 11],
+                        data: trendProjects,
                         borderColor: '#2563eb',
                         backgroundColor: 'rgba(37, 99, 235, 0.08)',
                         borderWidth: 2.5,
@@ -264,14 +279,25 @@ document.addEventListener('DOMContentLoaded', function() {
                         pointRadius: 3
                     },
                     {
-                        label: 'Tập tin bản vẽ & bóc tách',
-                        data: [6, 12, 9, 15, 14, 10, 18],
+                        label: 'Tập tin bản vẽ',
+                        data: trendFiles,
                         borderColor: '#10b981',
                         backgroundColor: 'rgba(16, 185, 129, 0.06)',
                         borderWidth: 2.5,
                         tension: 0.35,
                         fill: true,
                         pointBackgroundColor: '#10b981',
+                        pointRadius: 3
+                    },
+                    {
+                        label: 'Phiên bóc tách AI',
+                        data: trendSessions,
+                        borderColor: '#8b5cf6',
+                        backgroundColor: 'rgba(139, 92, 246, 0.05)',
+                        borderWidth: 2,
+                        tension: 0.35,
+                        fill: false,
+                        pointBackgroundColor: '#8b5cf6',
                         pointRadius: 3
                     }
                 ]
@@ -286,7 +312,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     }
                 },
                 scales: {
-                    y: { beginAtZero: true, grid: { color: 'rgba(0,0,0,0.04)' } },
+                    y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: 'rgba(0,0,0,0.04)' } },
                     x: { grid: { display: false } }
                 }
             }
@@ -358,42 +384,42 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
-    // ── 4. REALTIME PUSHER DASHBOARD EVENT DISPATCHER ───────────
-    window.handleRealtimeDashboardEvent = function(eventData) {
-        // Increment stat card counter
-        if (eventData.type === 'new-user') {
-            animateNumberIncrement('stat-val-users', 1);
-            flashCardHighlight('card-users');
-        } else if (eventData.type === 'new-project') {
-            animateNumberIncrement('stat-val-projects', 1);
-            flashCardHighlight('card-projects');
-        } else if (eventData.type === 'file-uploaded') {
-            animateNumberIncrement('stat-val-files', 1);
-            flashCardHighlight('card-files');
-        } else if (eventData.type === 'ai-completed') {
-            flashCardHighlight('card-tokens');
-        }
-
-        // Prepend new activity item in live feed
-        const activityList = document.getElementById('dashboard-activity-list');
-        if (activityList) {
-            const newItem = `
-                <div class="list-group-item d-flex justify-content-between align-items-center py-3 px-4 border-bottom bg-primary-soft activity-new-flash">
-                    <div class="d-flex align-items-start gap-3">
-                        <div class="activity-icon-badge mt-1">
-                            <i class="fa-solid fa-bolt text-warning" style="font-size: 11px;"></i>
+    // ── 4. ACTIVITY FEED FILTER & REALTIME HANDLER ────────────────
+    document.querySelectorAll('[data-act-scope]').forEach(btn => {
+        btn.addEventListener('click', async function() {
+            document.querySelectorAll('[data-act-scope]').forEach(b => b.classList.remove('active'));
+            this.classList.add('active');
+            const scope = this.getAttribute('data-act-scope') || 'all';
+            const feed = document.getElementById('dashboard-activity-list');
+            if (!feed) return;
+            try {
+                const res = await fetch('/admin/api/recent-activities?scope=' + encodeURIComponent(scope));
+                if (!res.ok) return;
+                const data = await res.json();
+                const items = data.items || [];
+                if (items.length === 0) {
+                    feed.innerHTML = '<div class="text-center text-muted py-4"><i class="fa-solid fa-inbox fa-2x mb-2 opacity-50"></i><p class="mb-0">Chưa có hoạt động trong mục này</p></div>';
+                    return;
+                }
+                feed.innerHTML = items.map(item => `
+                    <div class="list-group-item d-flex justify-content-between align-items-center py-3 px-4 border-bottom activity-feed-item">
+                        <div class="d-flex align-items-start gap-3 min-w-0">
+                            <div class="activity-icon-badge mt-1">
+                                <i class="fa-solid fa-circle-dot text-primary" style="font-size: 10px;"></i>
+                            </div>
+                            <div class="min-w-0">
+                                <h6 class="mb-0.5 fw-bold fs-7 text-dark text-truncate" title="${String(item.action || '').replace(/"/g, '&quot;')}">${item.action}</h6>
+                                <small class="text-muted"><i class="fa-solid fa-user me-1"></i>${item.user} • <span class="time-text" title="${item.exact_time || ''}">${item.time}</span></small>
+                            </div>
                         </div>
-                        <div>
-                            <h6 class="mb-0.5 fw-bold fs-7 text-dark">${eventData.title || eventData.message}</h6>
-                            <small class="text-muted"><i class="fa-solid fa-clock me-1"></i>Vừa xong • Realtime Pusher</small>
-                        </div>
+                        <span class="badge bg-secondary-soft text-secondary fs-8 flex-shrink-0 ms-2">${item.entity_type}</span>
                     </div>
-                    <span class="badge bg-primary text-white fs-8">Mới</span>
-                </div>
-            `;
-            activityList.insertAdjacentHTML('afterbegin', newItem);
-        }
-    };
+                `).join('');
+            } catch (e) {
+                console.warn('Activity filter error:', e);
+            }
+        });
+    });
 
     function animateNumberIncrement(elementId, increment) {
         const el = document.getElementById(elementId);
@@ -417,50 +443,47 @@ document.addEventListener('DOMContentLoaded', function() {
         const feed = document.getElementById('dashboard-activity-list');
         if (!feed) return;
 
-        // 1. Remove empty placeholder if any
         const emptyState = feed.querySelector('.text-center');
         if (emptyState) emptyState.remove();
 
-        // 2. Parse event data
         const eventType = data.type || 'info';
         const action = (data.data && data.data.action) || data.title || 'Hoạt động mới';
         const user = (data.data && data.data.user) || 'Hệ thống';
         const entityType = (data.data && data.data.entity_type) || 'Hệ thống';
 
-        // 3. Create new activity element
         const newFeedItem = document.createElement('div');
         newFeedItem.className = 'list-group-item d-flex justify-content-between align-items-center py-3 px-4 border-bottom activity-feed-item bg-primary-soft';
         newFeedItem.style.transition = 'all 0.4s ease';
         newFeedItem.innerHTML = `
-            <div class="d-flex align-items-start gap-3">
+            <div class="d-flex align-items-start gap-3 min-w-0">
                 <div class="activity-icon-badge mt-1">
                     <i class="fa-solid fa-bolt text-success" style="font-size: 11px;"></i>
                 </div>
-                <div>
-                    <h6 class="mb-0.5 fw-bold fs-7 text-dark">${action}</h6>
+                <div class="min-w-0">
+                    <h6 class="mb-0.5 fw-bold fs-7 text-dark text-truncate">${action}</h6>
                     <small class="text-muted"><i class="fa-solid fa-user me-1"></i>${user} • <span class="time-text">Vừa xong • Realtime</span></small>
                 </div>
             </div>
-            <span class="badge bg-primary-soft text-primary fs-8">${entityType}</span>
+            <span class="badge bg-primary-soft text-primary fs-8 flex-shrink-0 ms-2">${entityType}</span>
         `;
 
         feed.insertBefore(newFeedItem, feed.firstChild);
 
-        // Subtle highlight fade
         setTimeout(() => {
             newFeedItem.classList.remove('bg-primary-soft');
         }, 3000);
 
-        // 4. Update stats cards based on event type
         if (eventType === 'new-user') {
-            updateStatNumber('stat-val-users', 1);
+            animateNumberIncrement('stat-val-users', 1);
             flashCardHighlight('card-users');
         } else if (eventType === 'new-project') {
-            updateStatNumber('stat-val-projects', 1);
+            animateNumberIncrement('stat-val-projects', 1);
             flashCardHighlight('card-projects');
         } else if (eventType === 'file-uploaded') {
-            updateStatNumber('stat-val-files', 1);
+            animateNumberIncrement('stat-val-files', 1);
             flashCardHighlight('card-files');
+        } else if (eventType === 'ai-completed') {
+            flashCardHighlight('card-tokens');
         }
     };
 

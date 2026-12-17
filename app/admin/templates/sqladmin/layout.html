@@ -5,10 +5,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="icon" type="image/svg+xml" href="{{ url_for('admin_static', path='logo-icon.svg') }}">
+<link rel="icon" type="image/svg+xml" href="{{ site_branding.favicon_url if site_branding else url_for('admin_static', path='logo-icon.svg') }}">
 
-<link rel="apple-touch-icon" href="{{ url_for('admin_static', path='logo-icon.svg') }}">
-<link rel="stylesheet" href="{{ url_for('admin_static', path='admin_custom.css') }}?v=2.7">
+<link rel="apple-touch-icon" href="{{ site_branding.favicon_url if site_branding else url_for('admin_static', path='logo-icon.svg') }}">
+<link rel="stylesheet" href="{{ url_for('admin_static', path='admin_custom.css') }}?v=2.8">
 <script src="https://js.pusher.com/8.2.0/pusher.min.js"></script>
 
 <script>
@@ -48,11 +48,11 @@
     <div class="sidebar-brand-wrapper">
       <a href="/admin/analytics" class="sidebar-brand text-decoration-none d-flex align-items-center gap-2.5">
         <div class="brand-icon-box">
-          <img src="{{ url_for('admin_static', path='elquote-app-192.png') }}" alt="ElQuote">
+          <img src="{{ site_branding.admin_logo_url if site_branding else url_for('admin_static', path='elquote-app-192.png') }}" alt="{{ site_branding.site_name if site_branding else 'ElQuote' }}">
         </div>
         <div class="brand-info">
-          <div class="brand-title"><span class="brand-dgp">El</span><span class="brand-electric">Quote</span> <span class="badge-tag">ADMIN</span></div>
-          <div class="brand-subtitle">Hệ Thống Bóc Tách &amp; Báo Giá</div>
+          <div class="brand-title"><span class="brand-dgp">{{ site_branding.site_name if site_branding else 'ElQuote' }}</span> <span class="badge-tag">ADMIN</span></div>
+          <div class="brand-subtitle">{{ site_branding.site_subtitle if site_branding else 'Hệ Thống Bóc Tách & Báo Giá' }}</div>
         </div>
       </a>
       <button class="btn-sidebar-close d-md-none" id="btn-sidebar-close" title="Đóng menu">
@@ -243,7 +243,7 @@
         <div class="dropdown">
           <button class="header-notif-btn" id="notif-dropdown-btn" data-bs-toggle="dropdown" aria-expanded="false" title="Thông báo Người dùng & Hệ thống">
             <i class="fa-solid fa-bell header-bell-icon" id="header-bell-icon"></i>
-            <span class="notif-badge-dot" id="header-notif-badge" style="display: none;">0</span>
+            <span class="notif-badge-dot is-hidden" id="header-notif-badge">0</span>
           </button>
           <div class="dropdown-menu dropdown-menu-end border-0 shadow-lg header-notif-dropdown p-0">
             <div class="notif-popover-header">
@@ -426,11 +426,11 @@
         </button>
       </div>
 
-      <div class="custom-color-picker-box mt-3 d-flex align-items-center justify-content-between p-2 rounded-3 border">
+      <div class="custom-color-picker-box mt-3 d-flex align-items-center justify-content-between gap-2 p-2 rounded-3" style="background: #f8fafc;">
         <span class="small fw-semibold text-muted">Tùy chọn mã màu HEX:</span>
-        <div class="d-flex align-items-center gap-2">
-          <input type="color" id="custom-hex-color" class="form-control form-control-color border-0 p-0" value="#2563eb" title="Chọn màu bất kỳ">
-          <span id="hex-color-display" class="badge bg-light text-dark font-monospace">#2563eb</span>
+        <div class="d-flex align-items-center gap-2 flex-shrink-0">
+          <input type="color" id="custom-hex-color" class="form-control form-control-color border-0 p-0" value="#2563eb" title="Chọn màu bất kỳ" style="width: 32px; height: 28px; cursor: pointer;">
+          <span id="hex-color-display" class="font-monospace fw-semibold text-primary" style="font-size: 12px; white-space: nowrap;">#2563EB</span>
         </div>
       </div>
     </div>
@@ -487,6 +487,38 @@
         <button type="button" class="btn btn-outline-secondary radius-option-btn" data-radius="4px">Vuông (4px)</button>
         <button type="button" class="btn btn-outline-secondary radius-option-btn active" data-radius="8px">Vừa (8px)</button>
         <button type="button" class="btn btn-outline-secondary radius-option-btn" data-radius="14px">Tròn (14px)</button>
+      </div>
+    </div>
+
+    <!-- 4b. Logo & Brand Quick Management -->
+    <div class="customizer-section mb-4">
+      <div class="d-flex align-items-center justify-content-between mb-2">
+        <label class="customizer-label mb-0">
+          <i class="fa-solid fa-icons text-primary me-1"></i> Quản lý Logo Hệ thống
+        </label>
+        <a href="/admin/branding" class="small fw-semibold text-decoration-none">Chi tiết <i class="fa-solid fa-arrow-right ms-1"></i></a>
+      </div>
+      <div class="row g-2">
+        <div class="col-6">
+          <div class="p-2 rounded-3 text-center" style="background: #f8fafc;">
+            <div class="small text-muted mb-1" style="font-size: 11px;">Logo Admin</div>
+            <img id="drawer-admin-logo-prev" src="{{ site_branding.admin_logo_url if site_branding else url_for('admin_static', path='elquote-app-192.png') }}" alt="Admin Logo" style="height: 30px; max-width: 100%; object-fit: contain;">
+            <label class="btn btn-sm btn-outline-primary w-100 mt-2 mb-0 py-1" style="font-size: 11px;">
+              <i class="fa-solid fa-upload me-1"></i> Đổi ảnh
+              <input type="file" class="d-none" accept=".png,.jpg,.jpeg,.webp,.svg" onchange="quickUploadDrawerLogo('admin_logo', this)">
+            </label>
+          </div>
+        </div>
+        <div class="col-6">
+          <div class="p-2 rounded-3 text-center" style="background: #f8fafc;">
+            <div class="small text-muted mb-1" style="font-size: 11px;">Logo Client App</div>
+            <img id="drawer-client-logo-prev" src="{{ site_branding.client_logo_url if site_branding else '/logo.svg' }}" alt="Client Logo" style="height: 30px; max-width: 100%; object-fit: contain;">
+            <label class="btn btn-sm btn-outline-primary w-100 mt-2 mb-0 py-1" style="font-size: 11px;">
+              <i class="fa-solid fa-upload me-1"></i> Đổi ảnh
+              <input type="file" class="d-none" accept=".png,.jpg,.jpeg,.webp,.svg" onchange="quickUploadDrawerLogo('client_logo', this)">
+            </label>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -770,6 +802,8 @@
       // Menu views
       "Dashboard Thống Kê": { en: "Analytics Dashboard", vi: "Dashboard Thống Kê" },
       "Users": { en: "Users", vi: "Người dùng" },
+      "User Đang Hoạt Động": { en: "Active Users (Live)", vi: "User Đang Hoạt Động" },
+      "Quản lý Logo & Thương hiệu": { en: "Logo & Branding", vi: "Quản lý Logo & Thương hiệu" },
       "Projects": { en: "Projects", vi: "Dự án" },
       "Project Versions": { en: "Project Versions", vi: "Phiên bản Dự án" },
       "Project Files": { en: "Project Files", vi: "Tập tin Bản vẽ" },
@@ -930,8 +964,8 @@
         // 1. Update Badge
         const unreadCount = data.unread_count || 0;
         if (badge) {
-          badge.textContent = unreadCount;
-          badge.style.display = unreadCount > 0 ? 'inline-block' : 'none';
+          badge.textContent = unreadCount > 99 ? '99+' : String(unreadCount);
+          badge.classList.toggle('is-hidden', unreadCount <= 0);
         }
         if (countBadge) {
           countBadge.textContent = unreadCount > 0 ? `${unreadCount} mới` : '0 mới';
@@ -979,16 +1013,17 @@
           const unreadClass = !item.is_read ? 'unread' : '';
           const dotHtml = !item.is_read ? '<span class="notif-unread-dot"></span>' : '';
           const displayTime = formatNotificationTime(item.created_at, item.time_ago);
+          const targetHref = item.detail_url || (item.id ? `/admin/notification/details/${item.id}` : '/admin/notification/list');
 
           itemsHtml += `
-            <a href="${item.link || '/admin/activity-log/list'}" class="notif-item ${unreadClass}">
+            <a href="${targetHref}" class="notif-item ${unreadClass}">
               ${iconHtml}
               <div class="notif-content">
                 <div class="d-flex align-items-center justify-content-between mb-0.5">
                   <span class="notif-item-title">${item.title}</span>
                   ${dotHtml}
                 </div>
-                <p class="notif-item-msg">${item.body || ''}</p>
+                <p class="notif-item-msg">${item.summary || item.body || ''}</p>
                 <span class="notif-item-time"><i class="fa-regular fa-clock me-1"></i>${displayTime}</span>
               </div>
             </a>
@@ -1015,7 +1050,10 @@
       if (e) e.preventDefault();
       const badge = document.getElementById('header-notif-badge');
       const countBadge = document.getElementById('notif-count-badge');
-      if (badge) badge.style.display = 'none';
+      if (badge) {
+        badge.textContent = '0';
+        badge.classList.add('is-hidden');
+      }
       if (countBadge) {
         countBadge.textContent = '0 mới';
         countBadge.className = 'badge bg-secondary-soft text-secondary fs-8';
@@ -1048,9 +1086,10 @@
 
       // 2. Increment Badge
       if (badge) {
-        badge.style.display = 'inline-block';
+        badge.classList.remove('is-hidden');
         const current = parseInt(badge.textContent.trim(), 10) || 0;
-        badge.textContent = current + 1;
+        const nextCount = current + 1;
+        badge.textContent = nextCount > 99 ? '99+' : String(nextCount);
       }
       if (countBadge) {
         const current = parseInt(countBadge.textContent.trim(), 10) || 0;
