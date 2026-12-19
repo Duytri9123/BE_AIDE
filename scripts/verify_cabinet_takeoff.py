@@ -151,6 +151,22 @@ def components(row):
 
 
 class PhotoRegions(unittest.IsolatedAsyncioTestCase):
+    def test_dol_component_analysis_does_not_force_panel_reread(self):
+        from app.services.ai.table_image_context import schedule_review_notes
+
+        rows = [{'category': 'DOL', 'tag': 'L1'}, {'category': 'DOL', 'tag': 'L2'}]
+        issue = {'field': 'devices', 'device_indices': [0, 1],
+                 'reason': 'Thiếu Contactor trong hai bộ DOL (L1 và L2).'}
+        blocking, notes = schedule_review_notes([issue], rows)
+        self.assertEqual(blocking, [])
+        self.assertEqual(notes[0]['basis'], 'technical_analysis')
+        grounded = {**issue, 'source_text': 'Contactor K1'}
+        self.assertEqual(schedule_review_notes([grounded], rows)[0], [grounded])
+        design_issues = [
+            {**issue, 'field': 'category', 'reason': 'Nếu là assembly nên dùng category DOL_STARTER'},
+            {'field': 'quantity', 'device_indices': [], 'reason': 'Thường dùng nguồn DC 24V nhưng không thấy trên sơ đồ'},
+        ]
+        self.assertFalse(schedule_review_notes(design_issues, rows)[0])
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
@@ -227,8 +243,201 @@ class PhotoRegions(unittest.IsolatedAsyncioTestCase):
             await extract_regions(self.path, 'Bóc tách tủ', vision, whole_panel=True)
         vision.assert_awaited_once()
 
+    async def test_photo_restores_only_dol_anchored_to_feeder_rows(self):
+        from app.services.ai.table_image_context import printed_starter_rows
+
+        def label(text, x, y):
+            return ([[x-5, y-3], [x+5, y-3], [x+5, y+3], [x-5, y+3]], text, .9)
+
+        breakers = [(tag, 'MCB-3P-16A-6KA') for tag in ('L1', 'L2', 'P1')]
+        text_rows = [
+            *(label(tag, 310, y) for tag, y in zip(('L1', 'L2', 'P1'), (160, 190, 250))),
+            *(label('MCB-3P-16A-6KA', 170, y-5) for y in (160, 190, 250)),
+            label('MCCB-3P-25A-15KA', 80, 220), label('3x2A-250VDVX', 65, 120),
+            label('DOL', 270, 167), label('DOL', 270, 197), label('DOL', 270, 225),
+        ]
+        self.assertEqual(set(printed_starter_rows(text_rows, breakers, 0, (800, 500))), {'L1', 'L2'})
+        calls = []
+
+        async def vision(path, prompt, **kwargs):
+            if prompt.startswith('Kiểm kê'):
+                calls.append('review')
+                self.assertIn('Bộ khởi động trực tiếp', prompt)
+                return json.dumps({'issues': [{'region_id': '0', 'field': 'connected_load',
+                    'device_indices': [0], 'source_value': 'Bơm 1', 'source_text': 'Bơm 1',
+                    'reason': 'Tên tải trên bản vẽ khác danh mục'},
+                    {'region_id': '0', 'field': 'spec', 'device_indices': [3],
+                     'reason': 'DOL không ghi định mức bên trong, cần rà soát khi chọn mã'},
+                    {'region_id': '0', 'field': 'quantity', 'device_indices': [],
+                     'reason': 'Ghi chú công suất tổng cần đối chiếu với các dòng thiết bị.'}]})
+            calls.append('whole')
+            return json.dumps({'devices': [
+                *[{'category': 'MCB', 'name': 'MCB cấp DOL', 'tag': tag, 'spec': '3P 16A 6kA',
+                   'quantity': 1, 'connected_load': 'Phụ tải'} for tag, _ in breakers],
+                {'category': 'DOL', 'name': 'Khởi động trực tiếp', 'tag': 'DOL L1', 'quantity': 1},
+                {'category': 'MCCB', 'name': 'MCCB', 'spec': '3P 25A 15kA', 'quantity': 1},
+                {'category': 'FUSE', 'name': 'Cầu chì', 'spec': '2A 250V', 'quantity': 3},
+                {'category': 'LIGHT', 'name': 'Đèn báo pha', 'quantity': 3},
+            ]})
+
+        with patch('app.services.ai.table_image_context.read_panel_text', return_value=(text_rows[:-1], 0)), \
+                patch('app.services.ai.table_image_context.printed_breaker_rows', return_value=breakers):
+            result = await extract_regions(self.path, 'Bóc tách tủ', vision,
+                                           photo_labels=True, photo_table=True, fast_mode=True)
+        starters = [row for row in result['devices'] if row['category'] == 'DOL']
+        self.assertEqual([row['tag'] for row in starters], ['L1', 'L2'])
+        self.assertEqual(starters[1]['record_kind'], 'assembly')
+        self.assertEqual(starters[1]['quantity'], 1)
+        self.assertEqual(len(result['boxes']), 8)
+        self.assertTrue(all(b['text_box_2d'] and b['geometry_source'] == 'ocr_schedule' for b in result['boxes']))
+        self.assertEqual(starters[1]['source_observations']['coverage_review']['status'], 'needs_review')
+        self.assertTrue(starters[1]['source_observations']['coverage_review']['inventory_confirmed'])
+        self.assertEqual(len(starters[1]['source_observations']['coverage_review']['analysis_notes']), 1)
+        self.assertEqual(len(starters[1]['source_observations']['coverage_review']['issues']), 2)
+        self.assertEqual(calls, ['whole', 'review'])
+        from app.services.ai.motor_starter_context import expand_motor_starters_to_devices
+        for row in result['devices']:
+            row['panel_code'] = 'Test'
+        expanded = expand_motor_starters_to_devices(result['devices'])
+        self.assertCountEqual([(row['category'], row.get('tag')) for row in expanded],
+                              [('MCB', 'L1'), ('MCB', 'L2'), ('MCB', 'P1'), ('DOL', 'L1'), ('DOL', 'L2'),
+                               ('MCCB', None), ('FUSE', None), ('LIGHT', None)])
+        self.assertTrue(all(row['source_observations']['motor_starter']['components']
+                            for row in expanded if row['category'] == 'DOL'))
+
+    def test_scoped_inventory_proof_allows_metadata_review_without_recount(self):
+        from types import SimpleNamespace
+        from app.services.ai.scoped_validation import seal_scoped_validation, source_revision
+
+        region = [0, 0, 1, 1]
+        file = SimpleNamespace(id=1, file_path=str(self.path))
+        panel = {'source_file_id': 1, 'source_page': 1, 'panel_code': 'P',
+                 'source_region': region, 'rotation_deg': 0}
+        row = {'source_file_id': 1, 'source_page': 1, 'panel_code': 'P', 'tag': 'L1',
+               'category': 'DOL', 'quantity': 1,
+               'evidence_region': {'frame': 'selected_panel', 'source_region': region,
+                                   'rotation_deg': 0, 'status': 'unverified'},
+               'source_observations': {'source_revision': source_revision(self.path),
+                   'audit_observed': None, 'coverage_review': {'status': 'needs_review',
+                       'inventory_confirmed': True, 'read_failed': False}}}
+        observation = {'tool': 'read_project_sources', 'arguments': {'file_ids': [1],
+            'source_page': 1, 'source_region': region, 'rotation_deg': 0}}
+        proof = seal_scoped_validation([file], [panel], [row])
+        self.assertIsNotNone(proof)
+        self.assertTrue(proof.matches([file], [row], [observation]))
+        self.assertFalse(proof.matches([file], [{**row, 'quantity': 2}], [observation]))
+        self.assertFalse(proof.matches([file], [row], [{**observation, 'arguments': {
+            **observation['arguments'], 'rotation_deg': 90}}]))
+
+    async def test_phase_crop_does_not_require_dol_from_elsewhere(self):
+        from app.services.ai.regional_takeoff import read_printed_phase_group
+        labels = {'breaker': 'MCCB-3P-25A-15KA', 'phase_group': (3, '2A-250V'),
+                  'phase_group_polygon': [[100,80],[180,80],[180,88],[100,88]],
+                  'dol_count': 2, 'dol_rows': {'L1': {}, 'L2': {}}}
+        vision = AsyncMock(return_value=json.dumps({'has_selector': False, 'devices': [
+            {'category': 'FUSE', 'quantity': 3, 'spec': '3x2A 250V',
+             'observed_text': '3x2A-250V', 'box_2d': [200,100,400,300]},
+            {'category': 'LIGHT', 'quantity': 3, 'observed_text': 'Đ V X',
+             'box_2d': [200,400,400,800]},
+        ]}))
+        with Image.open(self.path) as image:
+            result = await read_printed_phase_group(image, self.path.with_name('phase.png'), labels, vision)
+        self.assertIsNotNone(result)
+        self.assertCountEqual([(r['category'],r['quantity']) for r in result[0]],
+                              [('FUSE',3),('LIGHT',3)])
+
 
 class Drawing(unittest.TestCase):
+    def test_diagonal_crop_preserves_both_ends_and_excludes_adjacent_row(self):
+        import base64
+        from io import BytesIO
+        from app.services.ai.schedule_crop_geometry import enclosing_quad, crop_quad, quad_box
+        from app.services.ai.evidence_preview import device_preview
+
+        image = Image.new('RGB', (800, 400), 'white')
+        draw = ImageDraw.Draw(image)
+        # The same physical wire slopes downward across the photograph.
+        draw.line([(100,100),(700,160)], fill='black', width=5)
+        draw.ellipse((100,95,111,106), outline='black', width=3)
+        draw.ellipse((689,155,700,166), outline='black', width=3)
+        draw.line([(100,128),(700,188)], fill='red', width=5)
+        points = [[125,237.5],[875,387.5],[875,415],[125,265]]
+        quad = enclosing_quad(points, .20, image.size, 4)
+        crop = crop_quad(image, quad)
+        self.assertIsNotNone(crop)
+        self.assertGreater(quad[1][1], quad[0][1] + 100)
+        self.assertLess(crop.height, 30)
+        self.assertNotIn((255,0,0), list(crop.get_flattened_data()))
+        # Both ends are retained instead of being cut off by a horizontal band.
+        self.assertTrue(any(max(pixel)<70 for pixel in crop.crop((0,0,24,crop.height)).get_flattened_data()))
+        self.assertTrue(any(max(pixel)<70 for pixel in crop.crop((crop.width-24,0,crop.width,crop.height)).get_flattened_data()))
+        region = {'geometry_source':'ocr_schedule','symbol_box_2d':quad_box(quad),
+                  'crop_quads':{'symbol_box_2d':quad}}
+        parts = device_preview(image, region, tight=True)
+        self.assertEqual(parts[-1]['kind'], 'source_location')
+        exported = Image.open(BytesIO(base64.b64decode(parts[0]['evidence_image'].split(',')[1])))
+        self.assertEqual(exported.size, crop.size)
+
+    def test_schedule_row_includes_starter_and_printed_reserve_load(self):
+        from app.services.ai.table_image_context import seed_schedule_crops
+        from app.services.ai.schedule_crop_geometry import quad_box
+
+        image = Image.new('RGB', (1000, 1000), 'white')
+        def label(text,x,y,w=30,h=12):
+            return ([[x,y], [x+w,y], [x+w,y+h], [x,y+h]], text, .93)
+        expected = [(tag,'MCB-3P-16A-6KA') for tag in ('L1','L2','P1','DP')]
+        text_rows = []
+        rows = []
+        for (tag,rating), y, load in zip(expected,(150,250,350,450),('BƠM 1','BƠM 2','QUẠT','DỰ PHÒNG')):
+            text_rows += [label(rating,120,y,120),label(tag,350,y+20),label(load,780,y+20,100)]
+            rows.append({'category':'MCB','tag':tag,'spec':rating,'connected_load':load if tag!='DP' else None})
+        text_rows.append(label('DOL',300,177,22,12))
+        rows.append({'category':'DOL','tag':'L1','spec':'DOL','connected_load':'BƠM 1'})
+        labels = {'dol_rows':{'L1':{'text_box_2d':[177,300,189,322]}}}
+        part = {'devices':rows,'boxes':[]}
+        seed_schedule_crops(part,text_rows,0,image.size,expected,labels,image=image)
+        by_id = {int(box['device_id']):box for box in part['boxes']}
+        self.assertEqual(rows[3]['connected_load'],'DỰ PHÒNG')
+        self.assertEqual(by_id[0]['branch_quad'],by_id[4]['branch_quad'])
+        self.assertGreaterEqual(quad_box(by_id[0]['branch_quad'])[2],quad_box(by_id[4]['crop_quads']['symbol_box_2d'])[2])
+
+    def test_missing_feeder_tag_is_read_from_local_cell(self):
+        from app.services.ai.table_image_context import printed_breaker_rows, recover_feeder_tags
+
+        def label(value,x,y):
+            return ([[x-8,y-4],[x+8,y-4],[x+8,y+4],[x-8,y+4]],value,.9)
+        rows = [label('MCB-3P-16A-6KA',180,y-12) for y in (300,350,400)]
+        rows += [label(tag,350,y) for tag,y in zip(('L1','L2','L3'),(300,350,400))]
+        rows.append(label('RCBO-1P+N-16A-6KA-30MA',180,438))
+        image=Image.new('RGB',(1000,1000),'white')
+        expected=printed_breaker_rows(rows,0,image.size)
+        local_result=label('S1',27,27)
+        with patch('app.services.ai.table_image_context.read_panel_text', return_value=([local_result],0)) as ocr:
+            recovered=recover_feeder_tags(image,rows,0,expected)
+        ocr.assert_called_once()
+        self.assertIn(('S1','RCBO-1P+N-16A-6KA-30MA'),printed_breaker_rows(recovered,0,image.size))
+
+    def test_schedule_crop_keeps_symbol_and_tag_separate_and_avoids_adjacent_row(self):
+        import base64
+        from io import BytesIO
+        from app.services.ai.evidence_preview import device_preview
+
+        image = Image.new('RGB', (1000, 1000), 'white')
+        draw = ImageDraw.Draw(image)
+        draw.rectangle((100, 100, 200, 140), fill='black')
+        draw.rectangle((211, 111, 235, 129), fill='black')
+        draw.rectangle((80, 151, 240, 164), fill='red')
+        region = {'geometry_source': 'ocr_schedule',
+                  'symbol_box_2d': [100,100,140,200],
+                  'text_box_2d': [100,100,110,200],
+                  'tag_box_2d': [111,211,129,235]}
+        crops = device_preview(image, region, tight=True)
+        self.assertEqual(len(crops), 2)
+        self.assertEqual(crops[1]['source_parts'], ['tag_box_2d'])
+        first = Image.open(BytesIO(base64.b64decode(crops[0]['evidence_image'].split(',')[1])))
+        self.assertLessEqual(first.height, 60)
+        self.assertNotIn((255,0,0), list(first.convert('RGB').get_flattened_data()))
+
     def test_detects_and_rectifies_skewed_photo_frame(self):
         image = Image.new('RGB', (800, 500), 'white')
         self.assertIsNone(find_drawing_quad(image))

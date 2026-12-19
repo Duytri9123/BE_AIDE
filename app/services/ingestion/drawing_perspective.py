@@ -46,7 +46,7 @@ def find_drawing_quad(image):
     return None
 
 
-def rectify_drawing_crop(image, quad):
+def rectify_drawing_crop(image, quad, *, transform_out=None):
     """Align the frame while retaining the entire confirmed crop, including titles."""
     points = quad_points(quad)
     if points is None:
@@ -72,4 +72,6 @@ def rectify_drawing_crop(image, quad):
     output = cv2.warpPerspective(np.asarray(image.convert('RGB')), shifted,
                                  (math.ceil(x1 - x0) + 1, math.ceil(y1 - y0) + 1),
                                  borderMode=cv2.BORDER_CONSTANT, borderValue=(255, 255, 255))
+    if transform_out is not None:
+        transform_out['inverse'] = np.linalg.inv(shifted)
     return Image.fromarray(output)

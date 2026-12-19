@@ -35,6 +35,7 @@ class ScopedValidation:
                 and (o.get('arguments') or {}).get('source_page') == row.get('source_page')
                 and (o.get('arguments') or {}).get('source_region') == (row.get('evidence_region') or {}).get('source_region')
                 and (o.get('arguments') or {}).get('source_quad') == (row.get('evidence_region') or {}).get('source_quad')
+                and (o.get('arguments') or {}).get('rotation_deg') == (row.get('evidence_region') or {}).get('rotation_deg')
                 for o in observations):
                 return False
         relevant={r['source_file_id'] for r in rows}
@@ -67,7 +68,10 @@ def seal_scoped_validation(files, panels, rows):
             return None
         if region.get('source_quad') != panel.get('source_quad'):
             return None
-        if coverage.get('status') != 'passed' or coverage.get('read_failed') is True:
+        if region.get('rotation_deg') != panel.get('rotation_deg'):
+            return None
+        if (coverage.get('status') != 'passed' and coverage.get('inventory_confirmed') is not True
+                or coverage.get('read_failed') is True or observed.get('printed_breaker_issues')):
             return None
         if 'audit_observed' not in observed and region.get('status') != 'verified':
             return None

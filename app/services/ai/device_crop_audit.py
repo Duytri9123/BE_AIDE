@@ -70,10 +70,12 @@ async def audit_device_previews(image, call_image, devices, payload, *, concurre
                 identities.append(identity)
     semaphore = asyncio.Semaphore(max(3, min(concurrency, 6)))
     retryable_batches = []
+    compact_schedule = bool(identities) and all(rows[i].get('geometry_source') == 'ocr_schedule' for i in identities)
 
     async def audit_batch(batch, *, retry=False, batch_index=0, total_batches=1):
         async with semaphore:
-            row_h = 560
+            row_h = 420 if compact_schedule else 560
+            context_top = row_h//2
             sheet = Image.new('RGB', (1600, row_h*len(batch)), 'white')
             draw = ImageDraw.Draw(sheet)
             requests = []
@@ -81,7 +83,7 @@ async def audit_device_previews(image, call_image, devices, payload, *, concurre
                 row = rows[identity]
                 device = devices[int(identity)]
                 proposed_preview={**row,'load_verified':bool(device.connected_load and row.get('load_box_2d') and row.get('relationship_evidence'))}
-                previews = device_preview(image, proposed_preview, tight=True)
+                previews = device_preview(image, proposed_preview, tight=True, include_location=False)
                 if not previews:
                     row['verified'] = False
                     continue
@@ -109,9 +111,9 @@ async def audit_device_previews(image, call_image, devices, payload, *, concurre
                 context = [max(0, box[0]-25), max(0, box[1]-25), min(1000, box[2]+25), min(1000, box[3]+25)]
                 pixels = evidence_crop_pixels(context, *image.size)
                 if pixels:
-                    draw.text((1030,local*row_h+280),'WIRE / LOAD CONTEXT',fill='black')
-                    detail = ImageOps.contain(image.crop(pixels), (550, 255), Image.Resampling.LANCZOS)
-                    sheet.paste(detail, (1030, local*row_h+294))
+                    draw.text((1030,local*row_h+context_top),'WIRE / LOAD CONTEXT',fill='black')
+                    detail = ImageOps.contain(image.crop(pixels), (550, row_h-context_top-25), Image.Resampling.LANCZOS)
+                    sheet.paste(detail, (1030, local*row_h+context_top+14))
                 # A distant vertical load label must not shrink the source glyph
                 # to a few pixels. Give the verifier a separate local source view.
                 symbol = row['symbol_box_2d']
@@ -120,21 +122,29 @@ async def audit_device_previews(image, call_image, devices, payload, *, concurre
                 near_pixels = evidence_crop_pixels(near, *image.size)
                 if near_pixels:
                     closeup = image.crop(near_pixels)
-                    detail = ImageOps.contain(closeup, (550, 145 if row.get('group_reference_box_2d') else 245), Image.Resampling.LANCZOS)
+                    source_height = context_top-35
+                    detail = ImageOps.contain(closeup, (550, round(source_height*.6) if row.get('group_reference_box_2d') else source_height), Image.Resampling.LANCZOS)
                     sx, sy = detail.width/closeup.width, detail.height/closeup.height
                     outline = [(symbol[1]*image.width/1000-near_pixels[0])*sx,
                                (symbol[0]*image.height/1000-near_pixels[1])*sy,
                                (symbol[3]*image.width/1000-near_pixels[0])*sx,
                                (symbol[2]*image.height/1000-near_pixels[1])*sy]
-                    ImageDraw.Draw(detail).rectangle(outline, outline='red', width=2)
+                    quad = (row.get('crop_quads') or {}).get('symbol_box_2d')
+                    if quad:
+                        polygon = [((x*image.width/1000-near_pixels[0])*sx,
+                                    (y*image.height/1000-near_pixels[1])*sy) for x,y in quad]
+                        ImageDraw.Draw(detail).line(polygon + [polygon[0]], fill='red', width=2)
+                    else:
+                        ImageDraw.Draw(detail).rectangle(outline, outline='red', width=2)
                     sheet.paste(detail, (1030, local*row_h+24))
                 if row.get('audit_comparison_box_2d') or row.get('group_reference_box_2d'):
                     reference = evidence_crop_pixels(row.get('audit_comparison_box_2d') or row['group_reference_box_2d'], *image.size)
                     if reference:
                         caption='REF GROUP'
-                        draw.text((1030,local*row_h+175),caption,fill='black')
-                        detail = ImageOps.contain(image.crop(reference), (550, 95), Image.Resampling.LANCZOS)
-                        sheet.paste(detail, (1030, local*row_h+190))
+                        reference_top = 30+round((context_top-35)*.6)
+                        draw.text((1030,local*row_h+reference_top),caption,fill='black')
+                        detail = ImageOps.contain(image.crop(reference), (550, max(20,context_top-reference_top-18)), Image.Resampling.LANCZOS)
+                        sheet.paste(detail, (1030, local*row_h+reference_top+15))
                 device = devices[int(identity)]
                 requests.append({'device_id': identity, 'shared_label': row.get('shared_label') is True, 'name': device.name, 'tag': device.tag, 'spec': device.spec, 'in_a':getattr(device,'in_a',None),'poles':getattr(device,'poles',None),'icu_ka':getattr(device,'icu_ka',None), 'quantity': device.quantity, 'unit': device.unit, 'drawing_quantity': getattr(device,'drawing_quantity',None), 'quantity_basis': getattr(device,'quantity_basis',None), 'connected_load': device.connected_load, 'load_label': row.get('load_label'), 'relationship_evidence': row.get('relationship_evidence')})
                 requests[-1]['exported_parts'] = exported_parts
@@ -204,6 +214,8 @@ async def audit_device_previews(image, call_image, devices, payload, *, concurre
                 os.remove(path)
 
     batch_size=max(1,min(8,int(batch_size)))
+    if compact_schedule:
+        batch_size = min(batch_size, 5)
     batches = [identities[start:start+batch_size] for start in range(0, len(identities), batch_size)]
     total_batches = len(batches)
     tasks=[asyncio.create_task(audit_batch(b, batch_index=i, total_batches=total_batches)) for i, b in enumerate(batches)]

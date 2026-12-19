@@ -7,13 +7,14 @@ from app.services.ai.vision_analyzer import VisionAnalyzerService
 from app.services.ai.device_details import parse_details
 from app.services.ai.response_parser import ResponseParserService
 
-async def assess_takeoff_devices(devices, connections, db, requirement=''):
+async def assess_takeoff_devices(devices, connections, db, requirement='', *, panel_devices=None):
     import asyncio
+    context_devices = panel_devices if panel_devices is not None else devices
     measurement_context = [{'panel_code': d.panel_code, 'category': d.category, 'tag': d.tag, 'spec': d.spec}
-                           for d in devices if d.category in {'CT', 'AMMETER', 'VOLTMETER', 'SELECTOR', 'METER'}]
+                           for d in context_devices if d.category in {'CT', 'AMMETER', 'VOLTMETER', 'SELECTOR', 'METER'}]
     panel_controls = [
         {'panel_code': d.panel_code, 'category': d.category, 'name': d.name, 'quantity': d.quantity, 'tag': d.tag}
-        for d in devices
+        for d in context_devices
         if str(d.category or '').upper() in {'BUTTON', 'PUSH_BUTTON', 'PUSHBUTTON', 'SELECTOR', 'SELECTOR_SWITCH', 'LIGHT', 'PILOT_LIGHT', 'FUSE', 'RELAY', 'TIMER'}
     ]
     
@@ -36,7 +37,8 @@ async def assess_takeoff_devices(devices, connections, db, requirement=''):
                         canvas.paste(picture,((index%3)*400+8,(index//3)*220+32))
                         has_images = True
                     except (ValueError, OSError): pass
-                rows.append({'id': index, 'name': device.name, 'category': device.category, 'spec': device.spec,
+                rows.append({'id': index, 'name': device.name, 'category': device.category, 'tag': device.tag,
+                             'panel_code': device.panel_code, 'spec': device.spec,
                              'connected_load': device.connected_load, 'has_verified_symbol': bool(device.evidence_image and device.box_2d),
                              'source_analysis': device.technical_analysis,
                              'candidates': [{'brand': brand, 'sku': c.get('sku'), 'name': c.get('name'), 'match_kind': c.get('match_kind'),

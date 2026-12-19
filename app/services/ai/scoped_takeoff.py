@@ -53,7 +53,13 @@ async def render_panel(file, panel, output, *, native_context=None):
             if panel.get('source_quad'):
                 from app.services.ingestion.drawing_perspective import rectify_drawing_crop
 
-                upright = rectify_drawing_crop(upright, panel['source_quad'])
+                mapping = {}
+                rectified = rectify_drawing_crop(upright, panel['source_quad'], transform_out=mapping)
+                if native_context is not None and mapping.get('inverse') is not None:
+                    location_path = Path(output).with_name(Path(output).stem + '-original.png')
+                    upright.save(location_path)
+                    native_context.update(photo_source_path=location_path, photo_inverse_transform=mapping['inverse'])
+                upright = rectified
             upright.save(output)
         return rotation
 
@@ -754,15 +760,38 @@ async def extract_confirmed_panels(db, project_id, panels, message, *, input_con
                 else:
                     audited = await run_step(f'Đang kiểm ảnh vị trí của {len(devices)} dòng thiết bị', audit_device_previews(image, call_image, devices,
                         {'boxes': payload.get('boxes') or []}, concurrency=concurrency, cache_scope=cache_scope))
-                    audited = await complete_evidence(image, image_path, devices, audited, call_image,
-                        concurrency=concurrency, attempts=1, cache_scope=cache_scope)
+                    # OCR-anchored positions are stable in the rendered raster. Do not
+                    # replace them with guessed coordinates from another full image read.
+                    anchored = {str(b['device_id']) for b in audited.get('boxes', [])
+                                if b.get('geometry_source') == 'ocr_schedule'}
+                    unanchored = [i for i in range(len(devices)) if str(i) not in anchored]
+                    if unanchored and not audited.get('processing_interrupted'):
+                        # Recovery is restricted to rows without source anchors.
+                        if not anchored:
+                            audited = await complete_evidence(image, image_path, devices, audited, call_image,
+                                concurrency=concurrency, attempts=1, cache_scope=cache_scope)
+                        else:
+                            local_ids = {str(index): str(i) for i, index in enumerate(unanchored)}
+                            local_boxes = [{**b, 'device_id': local_ids[str(b['device_id'])]}
+                                           for b in audited.get('boxes', []) if str(b['device_id']) in local_ids]
+                            recovered = await complete_evidence(image, image_path, [devices[i] for i in unanchored],
+                                {'boxes': local_boxes}, call_image, concurrency=concurrency,
+                                attempts=1, cache_scope=cache_scope)
+                            audited = {'boxes': [b for b in audited.get('boxes', []) if str(b['device_id']) in anchored]
+                                + [{**b, 'device_id': str(unanchored[int(b['device_id'])])}
+                                   for b in recovered.get('boxes', [])],
+                                'processing_interrupted': recovered.get('processing_interrupted', False)}
                 trace_scoped('audit',project_id,panel,{'devices':original,'boxes':audited.get('boxes')})
                 original,devices,audited=deduplicate_checked_rows(original,devices,audited)
                 apply_verified_boxes(devices, audited, require_symbols=True)
+                photo_location = None
+                if native_context.get('photo_source_path'):
+                    with Image.open(native_context['photo_source_path']) as source_photo:
+                        photo_location = (source_photo.convert('RGB'), native_context['photo_inverse_transform'])
                 for device in devices:
                     region = device.evidence_region or {}
                     if region.get("status") == "verified":
-                        device.evidence_images = device_preview(image, region, tight=True)
+                        device.evidence_images = device_preview(image, region, tight=True, photo_location=photo_location)
                     elif isinstance(region.get("candidate_region"), dict) and any(
                         region["candidate_region"].get(k) for k in ("symbol_box_2d", "text_box_2d", "tag_box_2d", "load_box_2d")
                     ):
@@ -771,7 +800,10 @@ async def extract_confirmed_panels(db, project_id, panels, message, *, input_con
                             **region["candidate_region"],
                             **({"geometry_source": region["geometry_source"]} if region.get("geometry_source") else {}),
                         }
-                        device.evidence_images = device_preview(image, candidate_reg, tight=False)
+                        # Show only a source-anchored candidate when the visual check
+                        # failed; arbitrary model coordinates may point at another lộ.
+                        device.evidence_images = device_preview(image, candidate_reg,
+                            tight=region.get('geometry_source') == 'ocr_schedule', photo_location=photo_location)
                     device.evidence_image = next((i["evidence_image"] for i in (device.evidence_images or [])), None)
                 for device_index, (device, row) in enumerate(zip(devices, original)):
                     region = device.evidence_region or {}
@@ -875,6 +907,9 @@ async def extract_confirmed_panels(db, project_id, panels, message, *, input_con
         if not row.get('technical_analysis')
         or (
             not row.get('device_assessment')
+            and not ((row.get('evidence_region') or {}).get('geometry_source') == 'ocr_schedule'
+                     and str(row.get('category') or '').upper() in
+                     {'ACB', 'MCCB', 'MCB', 'RCBO', 'RCCB', 'FUSE', 'LIGHT', 'PILOT_LIGHT'})
             and classify_assembly_type(
                 ' '.join(str(row.get(k) or '') for k in ('category', 'name', 'spec', 'electrical_function', 'observed_text'))
             ) is not None
@@ -885,7 +920,8 @@ async def extract_confirmed_panels(db, project_id, panels, message, *, input_con
         assessed_targets = [ExtractedDeviceSchema.model_validate(result[idx]) for idx in missing_indices]
         try:
             await run_step('Đang phân tích chức năng và thông số từng thiết bị',
-                           assess_takeoff_devices(assessed_targets, connections, db, message))
+                           assess_takeoff_devices(assessed_targets, connections, db, message,
+                               panel_devices=[ExtractedDeviceSchema.model_validate(row) for row in result]))
         except Exception:
             import logging
             logging.getLogger(__name__).exception('Device analysis incomplete; retaining source extraction')

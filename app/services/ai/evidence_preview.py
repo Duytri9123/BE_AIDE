@@ -36,6 +36,14 @@ def _device_preview(image, region, *, tight=False):
         # Raster/photo drawings have Vision bbox jitter and need safe margins so
         # edge letters and symbols are not clipped.
         is_native = str(region.get('geometry_source') or '').startswith('native_')
+        if region.get('geometry_source') == 'ocr_schedule':
+            # OCR bounds already locate the caption and physical row. Small
+            # pixel margins preserve strokes without picking up other feeders.
+            height = (y2-y1)*image.height/1000
+            pad = max(3,min(10,round(height*.10)))
+            left, top = max(0,math.floor(x1*image.width/1000)-pad), max(0,math.floor(y1*image.height/1000)-pad)
+            right, bottom = min(image.width,math.ceil(x2*image.width/1000)+pad), min(image.height,math.ceil(y2*image.height/1000)+pad)
+            return (left,top,right,bottom) if right>left and bottom>top else None
         pad_x = 2 if is_native else max(28, min(72, round(image.width * 0.030)))
         pad_y = 2 if is_native else max(14, min(36, round(image.height * 0.016)))
         left, top = max(0, int(x1*image.width/1000)-pad_x), max(0, int(y1*image.height/1000)-pad_y)
@@ -76,6 +84,10 @@ def _device_preview(image, region, *, tight=False):
     groups = []
     for box, label, key in zip(valid_boxes, box_labels,box_keys):
         for group in ([] if region.get('shared_label') is True else groups):
+            if region.get('geometry_source') == 'ocr_schedule' and (
+                key == 'tag_box_2d' or 'tag_box_2d' in group['keys']
+            ):
+                continue
             merged = [min(group['box'][0], box[0]), min(group['box'][1], box[1]),
                       max(group['box'][2], box[2]), max(group['box'][3], box[3])]
             gap_x=max(0,box[1]-group['box'][3],group['box'][1]-box[3])
@@ -91,10 +103,22 @@ def _device_preview(image, region, *, tight=False):
 
     images = []
     for group in groups:
-        pixels = crop_pixels(group['box'])
-        if not pixels:
-            continue
-        crop = image.crop(pixels).convert('RGB')
+        crop = None
+        quads = region.get('crop_quads') or {}
+        if all(quads.get(key) for key in group['keys']):
+            from app.services.ai.schedule_crop_geometry import crop_quad, enclosing_quad
+            parts = [quads[key] for key in group['keys']]
+            quad = parts[0]
+            if len(parts) > 1:
+                (x1,y1),(x2,y2) = quad[:2]
+                slope = (y2-y1)/(x2-x1) if x2>x1 else 0
+                quad = enclosing_quad([pt for part in parts for pt in part], slope, image.size)
+            crop = crop_quad(image, quad)
+        if crop is None:
+            pixels = crop_pixels(group['box'])
+            if not pixels:
+                continue
+            crop = image.crop(pixels).convert('RGB')
         if ('symbol_box_2d' not in group['keys'] and str(region.get('geometry_source') or '').startswith('native_')):
             crop=trim_native_text(crop)
         crop.thumbnail((1200, 900), Image.Resampling.LANCZOS)
@@ -109,7 +133,7 @@ def _device_preview(image, region, *, tight=False):
 
 
 
-def device_preview(image, region, *, tight=False):
+def device_preview(image, region, *, tight=False, include_location=True, photo_location=None):
     images = _device_preview(image, region, tight=tight)
     shared_relation = region.get('shared_label_relationship') or region.get('relationship_evidence')
     if region.get('shared_label') is True and shared_relation and region.get('symbol_box_2d') and region.get('text_box_2d'):
@@ -124,10 +148,15 @@ def device_preview(image, region, *, tight=False):
             images.append({'kind': 'relationship', 'label': 'Tiêu đề thông số chung và nhóm nhánh',
                 'relationship_evidence': shared_relation,
                 'evidence_image': 'data:image/png;base64,' + base64.b64encode(output.getvalue()).decode()})
-    if region.get('load_verified') is True and region.get('load_box_2d') and region.get('relationship_evidence'):
+    if region.get('load_box_2d') and region.get('relationship_evidence') and (region.get('load_verified') is True
+            or region.get('geometry_source') == 'ocr_schedule'):
+        load_quad = (region.get('crop_quads') or {}).get('load_box_2d')
         load = _device_preview(image, {'text_box_2d': region['load_box_2d'],
+            'crop_quads': {'text_box_2d': load_quad} if load_quad else {},
             'geometry_source':region.get('geometry_source')}, tight=tight)
-        images.extend({**item, 'kind': 'load', 'label': 'Nhãn phụ tải: ' + str(region.get('load_label') or ''),
+        label = ('Nhãn phụ tải: ' + str(region.get('load_label') or '') if region.get('load_verified') is True
+                 else 'Nhãn tải cùng hàng OCR · cần đối chiếu')
+        images.extend({**item, 'kind': 'load', 'label': label,
                        'relationship_evidence': region['relationship_evidence']} for item in load)
         # Keep a continuous source strip so the user can inspect the actual wire,
         # in addition to the readable close-ups of symbol/tag and load label.
@@ -135,13 +164,47 @@ def device_preview(image, region, *, tight=False):
         strip = [min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes)]
         from app.services.ai.evidence_crops import evidence_crop_pixels
         pixels = evidence_crop_pixels(strip, *image.size)
-        if pixels:
-            crop = image.crop(pixels).convert('RGB')
+        if pixels and (region.get('load_verified') is True or region.get('geometry_source') == 'ocr_schedule'):
+            from app.services.ai.schedule_crop_geometry import crop_quad
+            crop = crop_quad(image, region['branch_quad']) if region.get('branch_quad') and region.get('geometry_source') == 'ocr_schedule' else None
+            if crop is None:
+                crop = image.crop(pixels).convert('RGB')
             crop.thumbnail((1800, 1000), Image.Resampling.LANCZOS)
             output = io.BytesIO(); crop.save(output, format='PNG')
-            images.append({'kind': 'relationship', 'label': 'Đường nối thiết bị · lộ · phụ tải',
+            relationship_label = ('Đường nối thiết bị · lộ · phụ tải' if region.get('load_verified') is True
+                                  else 'Hàng nguồn theo OCR · cần đối chiếu')
+            images.append({'kind': 'relationship', 'label': relationship_label,
                 'relationship_evidence': region['relationship_evidence'],
                 'evidence_image': 'data:image/png;base64,' + base64.b64encode(output.getvalue()).decode()})
+    symbol_quad = (region.get('crop_quads') or {}).get('symbol_box_2d')
+    if include_location and symbol_quad and region.get('geometry_source') == 'ocr_schedule':
+        import cv2
+        import numpy as np
+        from app.services.ai.schedule_crop_geometry import quad_box, map_source_quad
+        from app.services.ai.evidence_crops import evidence_crop_pixels
+        locations = [('Vị trí cắt trên ảnh nguồn', symbol_quad, 800)]
+        if region.get('branch_quad'):
+            locations.append(('Vị trí cắt hàng lộ trên ảnh nguồn', region['branch_quad'], 1600))
+        for label, quad, max_width in locations:
+            location_image = image
+            if photo_location:
+                original, inverse = photo_location
+                original_quad = map_source_quad(quad, image.size, original.size, inverse)
+                if original_quad:
+                    location_image, quad = original, original_quad
+            pixels = evidence_crop_pixels(quad_box(quad), *location_image.size)
+            if not pixels:
+                continue
+            source = location_image.crop(pixels).convert('RGB')
+            outline = [(x*location_image.width/1000-pixels[0], y*location_image.height/1000-pixels[1]) for x,y in quad]
+            pixels_rgb = np.array(source)
+            corners = np.rint(np.asarray(outline)*16).astype(np.int32)
+            cv2.polylines(pixels_rgb, [corners], True, (220,38,38), 3, cv2.LINE_AA, shift=4)
+            source = Image.fromarray(pixels_rgb)
+            source.thumbnail((max_width, 650), Image.Resampling.LANCZOS)
+            output = io.BytesIO(); source.save(output, format='PNG')
+            images.append({'kind':'source_location', 'label':label,
+                           'evidence_image':'data:image/png;base64,' + base64.b64encode(output.getvalue()).decode()})
     unique=[];seen={}
     for item in images:
         key=item['evidence_image']

@@ -533,10 +533,18 @@ def build_circuit_takeoff_analysis_summary(devices_data: list, panel_desc: str =
 
     # 2. Mạch phân phối & xuất tuyến (Feeders)
     feeder_counts = {}
+    feeder_keys = {(d.get('panel_code'), d.get('tag')) for d in devices_data
+                   if d.get('tag') and str(d.get('category', '')).upper() in
+                   {'MCB', 'MCCB', 'ACB', 'RCBO', 'RCCB', 'MPCB'} and d is not incomer}
     for d in devices_data:
         if d is incomer:
             continue
         cat = str(d.get('category', '')).upper()
+        if cat in {'PILOT_LIGHT', 'LIGHT', 'INDICATOR', 'FUSE'} and not d.get('connected_load'):
+            continue
+        if (d.get('panel_code'), d.get('tag')) in feeder_keys and cat not in {
+                'MCB', 'MCCB', 'ACB', 'RCBO', 'RCCB', 'MPCB'}:
+            continue
         name = str(d.get('name', '')).lower()
         load = str(d.get('connected_load', '')).lower()
         spec = str(d.get('spec', '')).lower()
@@ -560,15 +568,19 @@ def build_circuit_takeoff_analysis_summary(devices_data: list, panel_desc: str =
     feeder_text = ", ".join(feeder_parts) if feeder_parts else "Các nhánh phân phối phụ tải"
 
     # 3. Mạch điều khiển & bảo vệ phụ trợ
-    aux_items = [d for d in devices_data if any(k in str(d.get('category', '')).upper() for k in ('METER', 'CONTACTOR', 'RELAY', 'TIMER', 'SPD', 'SURGE', 'ĐO LƯỜNG', 'ĐÈN', 'NÚT', 'TI', 'BIẾN DÒNG'))]
+    aux_items = [d for d in devices_data if str(d.get('category', '')).upper() in {'PILOT_LIGHT', 'LIGHT', 'FUSE'}
+                 or any(k in str(d.get('category', '')).upper() for k in ('METER', 'CONTACTOR', 'RELAY', 'TIMER', 'SPD', 'SURGE', 'ĐO LƯỜNG', 'ĐÈN', 'NÚT', 'TI', 'BIẾN DÒNG'))]
     aux_counts = {}
     for d in aux_items:
         c = str(d.get('category') or d.get('name') or 'Phụ trợ').upper()
-        aux_counts[c] = aux_counts.get(c, 0) + 1
+        aux_counts[c] = aux_counts.get(c, 0) + max(int(float(d.get('quantity') or 1)), 1)
     aux_text = ", ".join(f"{cnt} {k}" for k, cnt in list(aux_counts.items())[:4]) if aux_counts else "Không có thiết bị phụ trợ riêng"
 
     # 4. Khối lượng bóc tách
     total_qty = sum(max(int(float(d.get('quantity') or 1)), 1) for d in devices_data)
+    assembly_qty = sum(max(int(float(d.get('quantity') or 1)), 1) for d in devices_data
+                       if str(d.get('unit') or '').casefold() in {'bộ', 'cụm'})
+    quantity_text = f'{total_qty - assembly_qty} khí cụ và {assembly_qty} bộ/cụm' if assembly_qty else f'{total_qty} cái'
 
     lines = [
         f"**Bản tổng hợp phân tích kỹ thuật mạch sơ đồ nguyên lý cho {title}**:",
@@ -581,8 +593,8 @@ def build_circuit_takeoff_analysis_summary(devices_data: list, panel_desc: str =
         lines.append("- **Nguồn cấp & đóng cắt tổng (Incomer)**: Cấp nguồn trực tiếp hoặc át tổng theo xuất tuyến tủ thượng nguồn.")
 
     lines.append(f"- **Mạch phân phối & xuất tuyến (Feeders)**: Thống kê các lộ nhánh ({feeder_text}).")
-    lines.append(f"- **Mạch điều khiển & bảo vệ phụ trợ**: Nhận diện {len(aux_items)} phần tử ({aux_text}).")
-    lines.append(f"- **Khối lượng bóc tách**: Trích xuất chi tiết **{len(devices_data)} dòng thiết bị** (tổng **{total_qty} cái**) vào phiên bóc tách.")
+    lines.append(f"- **Mạch điều khiển & bảo vệ phụ trợ**: Nhận diện {sum(aux_counts.values())} phần tử ({aux_text}).")
+    lines.append(f"- **Khối lượng bóc tách**: Trích xuất chi tiết **{len(devices_data)} dòng thiết bị** (tổng **{quantity_text}**) vào phiên bóc tách.")
 
     return "\n".join(lines)
 
@@ -669,6 +681,8 @@ async def save_takeoff_iteration(db, project_id: int, user_id: int, message: str
         confidence_scores=confidence_scores,
         status="needs_review" if not proposal and (
             any((d.get('evidence_region') or {}).get('status') != 'verified' or not d.get('technical_analysis') for d in clean_devices)
+            or any((d.get('source_observations') or {}).get('coverage_review', {}).get('status') == 'needs_review'
+                   for d in clean_devices)
             or (visual_review or {}).get('passed') is False) else "completed"
     )
     db.add(iteration)
@@ -2140,8 +2154,23 @@ async def format_reply_response(db, payload, user, context, reply_raw: str, deci
         if printed_issues:
             return {'verification_feedback': '\n'.join(list(printed_issues)[:24]), 'candidate': devices_data}
     coverage_reports = [(device.get('source_observations') or {}).get('coverage_review') or {} for device in devices_data]
+    # Validate the server-sealed original inventory before adding review flags.
+    # Those flags may change evidence_region, but do not change the source counts.
+    from app.models.project_file import ProjectFile
+    from app.services.ai.scoped_validation import ScopedValidation
+    selected_ids = context.get('file_ids') or []
+    selected_files = (await db.execute(select(ProjectFile).where(
+        ProjectFile.project_id == payload.project_id,
+        ProjectFile.id.in_(selected_ids)
+    ))).scalars().all()
+    proof = context.get('_scoped_validation')
+    try:
+        scoped_ready = isinstance(proof, ScopedValidation) and await asyncio.to_thread(
+            proof.matches, selected_files, devices_data, context.get('observations') or [])
+    except OSError:
+        scoped_ready = False
     whole_panel_unfinished = bool(confirmed and any(report.get('method') == 'whole_panel'
-        and report.get('status') != 'passed' for report in coverage_reports))
+        and report.get('status') != 'passed' for report in coverage_reports) and not scoped_ready)
     if confirmed:
         allowed = {(p['source_file_id'], p.get('source_page'), p['panel_code'].casefold()): p for p in confirmed}
         for device in devices_data:
@@ -2180,12 +2209,6 @@ async def format_reply_response(db, payload, user, context, reply_raw: str, deci
                         if (d.get('panel_code') or d.get('panel') or '').casefold()
                         in {code.casefold() for code in requested_panels}]
 
-    from app.models.project_file import ProjectFile
-    selected_ids = context.get('file_ids') or []
-    selected_files = (await db.execute(select(ProjectFile).where(
-        ProjectFile.project_id == payload.project_id,
-        ProjectFile.id.in_(selected_ids)
-    ))).scalars().all()
     source_files = {f.id: f.filename for f in selected_files}
     # Soft: meter type unconfirmed -> flag, khong block
     for d in devices_data:
@@ -2237,7 +2260,9 @@ async def format_reply_response(db, payload, user, context, reply_raw: str, deci
     if devices_data:
         from app.services.ai.takeoff_verifier import verify_takeoff
         try:
-            if whole_panel_unfinished:
+            if scoped_ready:
+                review = {'passed': True, 'feedback': '', 'validation_basis': 'completed_scoped_inventory'}
+            elif whole_panel_unfinished:
                 review = {'passed': False, 'feedback': 'Chưa hoàn tất đối chiếu danh mục trên sơ đồ toàn tủ.'}
             elif confirmed:
                 reviews = []
@@ -2314,7 +2339,9 @@ async def format_reply_response(db, payload, user, context, reply_raw: str, deci
     if iteration_id:
         panel_label = selected_desc if selected_desc else (f"Toàn bộ {len(all_panels_in_takeoff)} tủ điện" if len(all_panels_in_takeoff) > 4 else ", ".join(all_panels_in_takeoff))
         reply_text = build_circuit_takeoff_analysis_summary(devices_data, panel_label)
-        pending = sum((d.get('evidence_region') or {}).get('status') != 'verified' or not d.get('technical_analysis') for d in devices_data)
+        pending = sum((d.get('evidence_region') or {}).get('status') != 'verified' or not d.get('technical_analysis')
+                      or (d.get('source_observations') or {}).get('coverage_review', {}).get('status') == 'needs_review'
+                      for d in devices_data)
         if whole_panel_unfinished:
             reply_text += '\n\n*Lưu ý: Agent chưa hoàn tất đối chiếu danh mục toàn tủ. Kết quả này cần rà soát trước khi dùng.*'
         elif pending:
@@ -2535,7 +2562,8 @@ async def next_action(payload: ChatRequest, request: Request, db=Depends(get_db)
                     context['_scoped_validation'] = await asyncio.to_thread(seal_scoped_validation, proof_files, scope, devices)
                 context['observations'] = [dict(tool='read_project_sources', arguments={
                     'file_ids': [p['source_file_id']], 'source_page': p.get('source_page'),
-                    'source_region': p['source_region'], 'source_quad': p.get('source_quad')}, result={'ok': True}) for p in scope]
+                    'source_region': p['source_region'], 'source_quad': p.get('source_quad'),
+                    'rotation_deg': p.get('rotation_deg')}, result={'ok': True}) for p in scope]
                 response = await run_step("Đang kiểm tra điều kiện lưu kết quả bóc tách", format_reply_response(db, payload, user, context,
                     'Đã đọc các vùng tủ đã xác nhận.', {'devices': devices}))
                 feedback = response.get('verification_feedback')

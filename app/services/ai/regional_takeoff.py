@@ -168,12 +168,21 @@ def apply_panel_label_corrections(parts, issues):
         rows = parts[int(region)]['devices']
         field = issue['field']
         index = indices[0]
-        if (not 0 <= index < len(rows) or rows[index].get(field)
-                or field == 'tag' and not re.fullmatch(r'[A-Z]{1,5}\d{1,4}[A-Z]?', value, re.I)
-                or field == 'connected_load' and plain(value) in {'DU PHONG', 'SPARE', 'KHONG TAI'}):
+        if not 0 <= index < len(rows):
             unresolved.append(issue)
             continue
         row = rows[index]
+        if row.get(field) and plain(row[field]) == plain(value):
+            continue
+        if field == 'connected_load' and re.fullmatch(r'\d+(?:[.,]\d+)?\s*(?:[Kk]?[Ww])?', value):
+            if not row.get(field):
+                unresolved.append({**issue, 'verification_only': True})
+            continue
+        if (row.get(field)
+                or field == 'tag' and not re.fullmatch(r'(?:[A-Z]{1,5}\d{1,4}[A-Z]?|DP)', value, re.I)
+                or field == 'connected_load' and plain(value) in {'DU PHONG', 'SPARE', 'KHONG TAI'}):
+            unresolved.append(issue)
+            continue
         row[field] = value.upper() if field == 'tag' else value
         observed = row.get('source_observations') or {}
         row['source_observations'] = {**observed, 'source_checks': [*(observed.get('source_checks') or []),
@@ -473,7 +482,7 @@ async def read_printed_phase_group(image, path, labels, call_image):
         boxes.append({'device_id': str(len(rows)), 'symbol_box_2d': symbol})
         rows.append({**{key: row.get(key) for key in ('category', 'quantity', 'spec', 'observed_text')},
                      'name': 'Cầu chì' if row['category'] == 'FUSE' else 'Đèn báo pha', 'unit': 'Cái'})
-    phase_only = {**labels, 'breaker': None, 'dol_count': 0}
+    phase_only = {**labels, 'breaker': None, 'dol_count': 0, 'dol_rows': {}}
     if printed_panel_issues(phase_only, rows) or any(sum(row['quantity'] for row in rows if row['category'] == category)
                                                   != quantity for category in ('FUSE', 'LIGHT')):
         return None
@@ -491,7 +500,9 @@ async def extract_regions(image_path, prompt, call_image, *, concurrency=1, pres
 
     async def read_photo_schedule():
         nonlocal text_rows, text_slope, printed_rows, printed_labels, whole_panel, prompt
-        from app.services.ai.table_image_context import read_panel_text, printed_breaker_rows, printed_panel_labels
+        from app.services.ai.table_image_context import (
+            read_panel_text, printed_breaker_rows, printed_panel_labels, printed_starter_rows, recover_feeder_tags,
+        )
 
         try:
             if photo_text_cache is not None and 'read' in photo_text_cache:
@@ -503,6 +514,11 @@ async def extract_regions(image_path, prompt, call_image, *, concurrency=1, pres
                     if photo_text_cache is not None:
                         photo_text_cache['read'] = text_rows, text_slope
             printed_rows = printed_breaker_rows(text_rows, text_slope, image.size)
+            if len(printed_rows) >= 3:
+                text_rows = await asyncio.to_thread(recover_feeder_tags, image, text_rows, text_slope, printed_rows)
+                printed_rows = printed_breaker_rows(text_rows, text_slope, image.size)
+                if photo_text_cache is not None:
+                    photo_text_cache['read'] = text_rows, text_slope
         except Exception:
             import logging
             logging.getLogger(__name__).warning('Could not read local drawing labels for EL', exc_info=True)
@@ -511,14 +527,19 @@ async def extract_regions(image_path, prompt, call_image, *, concurrency=1, pres
             # can read a breaker separately from its printed lộ and count both.
             whole_panel = True
             printed_labels = printed_panel_labels(text_rows, printed_rows)
+            printed_labels['dol_rows'] = printed_starter_rows(text_rows, printed_rows, text_slope, image.size)
             prompt += (
                 '\nCác cặp mã lộ và nhãn aptomat đọc cục bộ cùng hàng: '
                 + json.dumps(printed_rows, ensure_ascii=False)
                 + '. Đối chiếu từng cặp trên ảnh và trả đúng một aptomat cho mỗi lộ đã xác nhận. '
                 'Vẫn đọc riêng át tổng, cầu chì, đèn và các bộ khởi động có vẽ. '
                 'Không lấy ví dụ định dạng làm thiết bị và không suy thêm DOL cho lộ không có ký hiệu DOL.'
+                ' Nếu chỉ thấy nhãn DOL, ghi một bộ khởi động và giữ nguyên mã lộ in trên ảnh. '
+                'Không liệt kê linh kiện bên trong nếu nguồn không thể hiện.'
                 '\nNhãn OCR ngoài các lộ đã nhận diện (đối chiếu với ảnh): '
-                + json.dumps({k: v for k, v in printed_labels.items() if k != 'phase_group_polygon'}, ensure_ascii=False)
+                + json.dumps({**{k: v for k, v in printed_labels.items()
+                                if k not in {'phase_group_polygon', 'dol_rows'}},
+                              'dol_tags': list(printed_labels['dol_rows'])}, ensure_ascii=False)
             )
 
     if photo_labels and photo_table:
@@ -921,6 +942,12 @@ async def extract_regions(image_path, prompt, call_image, *, concurrency=1, pres
         enrich_native_parts(parts,native_evidence)
         deduplicate_parts(parts, native_evidence)
 
+        def restore_photo_starters():
+            if whole_panel and printed_labels and not parts[0]['read_failed']:
+                from app.services.ai.table_image_context import restore_printed_starters
+                restore_printed_starters(parts[0], printed_labels['dol_rows'])
+
+        restore_photo_starters()
         phase_read = None
         def merge_phase_group():
             if not phase_read or parts[0]['read_failed']:
@@ -969,10 +996,33 @@ async def extract_regions(image_path, prompt, call_image, *, concurrency=1, pres
         if whole_panel and printed_labels and printed_labels['phase_group_polygon'] and not parts[0]['read_failed']:
             from app.services.ai.table_image_context import printed_panel_issues
 
-            phase_only = {**printed_labels, 'breaker': None, 'dol_count': 0}
+            phase_only = {**printed_labels, 'breaker': None, 'dol_count': 0, 'dol_rows': {}}
             if printed_panel_issues(phase_only, parts[0]['devices']):
-                phase_read = await read_printed_phase_group(image, Path(folder) / 'phase-group.png', printed_labels, call_image)
+                from app.services.ai.table_image_context import locate_phase_group
+                circles = await asyncio.to_thread(locate_phase_group, image, printed_labels)
+                if circles:
+                    # Source multiplier identifies the fuses, and the three
+                    # independently located aligned circular symbols identify the lamps.
+                    phase_read = ([
+                        {'category': 'FUSE', 'name': 'Cầu chì', 'quantity': 3, 'unit': 'Cái',
+                         'spec': printed_labels['phase_group'][1], 'observed_text': '3x'+printed_labels['phase_group'][1]},
+                        {'category': 'LIGHT', 'name': 'Đèn báo pha', 'quantity': 3, 'unit': 'Cái',
+                         'observed_text': 'Ba ký hiệu đèn báo pha cùng hàng',
+                         'quantity_basis': 'Ba ký hiệu tròn kiểm được trên ảnh nguồn.'},
+                    ], [])
+                else:
+                    phase_read = await read_printed_phase_group(image, Path(folder) / 'phase-group.png', printed_labels, call_image)
                 merge_phase_group()
+                if phase_read is None and printed_labels.get('phase_color_labels_complete') and printed_labels['phase_group'][0] == 3:
+                    # printed_panel_labels recognized the explicit 3x rating and
+                    # three adjacent Đ, V, X phase labels. Retain their count for
+                    # the independent crop audit if the local model omitted them.
+                    rows = parts[0]['devices']
+                    if not any(str(r.get('category') or '').upper() in {'LIGHT', 'PILOT_LIGHT', 'INDICATOR'}
+                               for r in rows):
+                        rows.append({'category': 'LIGHT', 'name': 'Đèn báo pha', 'quantity': 3,
+                                     'unit': 'Cái', 'observed_text': 'Đ V X',
+                                     'quantity_basis': 'Ba nhãn màu/pha ghi cùng cụm cầu chì trên ảnh.'})
 
         adjudicated_notes = []
         async def perform_review(*, recheck=False):
@@ -994,6 +1044,8 @@ async def extract_regions(image_path, prompt, call_image, *, concurrency=1, pres
                 'không báo thiếu thiết bị vì chưa đưa các mục đó vào danh mục khí cụ. '
                 'DỰ PHÒNG/SPARE là chức năng nhánh, không phải phụ tải đang đấu nối; '
                 'connected_load=null với nhánh dự phòng là đúng nếu giữ nhãn/tag và chức năng. '
+                'Tên tải chỉ lấy từ cột phạm vi cấp điện. Số W/kW ở cột công suất là dữ kiện riêng; '
+                'không yêu cầu ghép công suất vào tên tải hoặc báo thiếu connected_load vì chưa ghép số W. '
                 'Không đề nghị gán tên/mã tủ làm tag của thiết bị đầu vào. Tên tủ được quản lý riêng. '
                 'Không báo lỗi chỉ vì trường rỗng hoặc không có key khi nguồn không ghi giá trị. '
                 'Không báo thiếu tag cho ký hiệu không có mã thiết bị; nhãn màu/pha của đèn không phải mã thiết bị. '
@@ -1008,6 +1060,9 @@ async def extract_regions(image_path, prompt, call_image, *, concurrency=1, pres
                 'Thứ tự phần tử trong JSON không phải vị trí trên sơ đồ. Vùng đọc có chồng lấn; '
                 'không báo lỗi chỉ vì thứ tự liệt kê hoặc một dòng được đọc ở vùng kề bên. '
                 'Chỉ báo sai khi thiết bị thực bị thiếu/thừa/trùng hoặc nhãn, số lượng, định mức, tải bị gán sai. '
+                'Không đưa dòng đã xác nhận đúng hoặc câu hỏi giả định vào issues. '
+                'Chỉ báo thiếu khí cụ khi thấy ký hiệu/nhãn rõ tại vị trí cụ thể. '
+                'Với nhãn DOL đứng một mình, không báo thiếu linh kiện dựa trên cấu hình thường dùng. '
                 'Cũng kiểm tra accompanying_accessories: nếu trên sơ đồ có phụ kiện gắn kèm rõ ràng trên thiết bị chính '
                 '(S/T, UVR, OF/SD, tay xoay, interlock, đế...) mà bị sót, hoặc có phụ kiện suy đoán không có bằng chứng/trùng dòng '
                 'độc lập, báo lỗi kèm region_id cần đọc lại. '
@@ -1101,9 +1156,30 @@ async def extract_regions(image_path, prompt, call_image, *, concurrency=1, pres
             deduplicate_parts(parts)
             if sum(len(p['devices']) for p in parts)<before:
                 issues=await review(recheck=True)
+        schedule_inventory_matches = False
+        if whole_panel and printed_rows and printed_labels:
+            from app.services.ai.table_image_context import complete_printed_inventory, schedule_review_notes
+
+            candidates = parts[0]['devices']
+            schedule_inventory_matches = not parts[0]['read_failed'] and complete_printed_inventory(
+                printed_rows, printed_labels, candidates)
+        analysis_notes = []
+        if schedule_inventory_matches and isinstance(issues, list):
+            issues, analysis_notes = schedule_review_notes(issues, parts[0]['devices'])
         repairs = {}
         for issue in issues or []:
             if isinstance(issue, dict) and not issue.get('verification_only'):
+                if whole_panel and printed_rows and issue.get('field') in {'tag', 'connected_load'}:
+                    # A label dispute should never replace the full inventory.
+                    # Keep it for source review or repair the anchored crop.
+                    continue
+                # Keep ungrounded disputes for review rather than replacing an
+                # inventory that already agrees with the printed schedule.
+                if schedule_inventory_matches and (
+                    issue.get('field') in {'tag', 'connected_load'}
+                    or not str(issue.get('source_text') or '').strip()
+                ):
+                    continue
                 index = review_issue_region(issue, regions)
                 if index is not None and (index in repairs or len(repairs) < 2):
                     repairs[index] = repairs.get(index, '') + '\n' + str(issue.get('reason') or '')
@@ -1133,8 +1209,15 @@ async def extract_regions(image_path, prompt, call_image, *, concurrency=1, pres
                 ground_printed_branch_tags(parts, text_rows, text_slope, image.size)
             enrich_native_parts(parts,native_evidence)
             deduplicate_parts(parts, native_evidence)
+            restore_photo_starters()
             merge_phase_group()
             issues = await review(recheck=True)
+            if whole_panel and printed_rows and printed_labels and isinstance(issues, list):
+                from app.services.ai.table_image_context import complete_printed_inventory, schedule_review_notes
+                schedule_inventory_matches = not parts[0]['read_failed'] and complete_printed_inventory(
+                    printed_rows, printed_labels, parts[0]['devices'])
+                if schedule_inventory_matches:
+                    issues, analysis_notes = schedule_review_notes(issues, parts[0]['devices'])
         devices, boxes = [], []
         breaker_issues = []
         if printed_rows:
@@ -1144,6 +1227,9 @@ async def extract_regions(image_path, prompt, call_image, *, concurrency=1, pres
             breaker_issues = printed_breaker_issues(printed_rows, candidates)
             if printed_labels:
                 breaker_issues.extend(printed_panel_issues(printed_labels, candidates))
+            if whole_panel and printed_labels and not breaker_issues and not parts[0]['read_failed']:
+                from app.services.ai.table_image_context import seed_schedule_crops
+                seed_schedule_crops(parts[0], text_rows, text_slope, image.size, printed_rows, printed_labels, image=image)
         notes = [*list(scan.get('notes') or []), *adjudicated_notes]
         for index, part in enumerate(parts):
             offset = len(devices)
@@ -1154,6 +1240,19 @@ async def extract_regions(image_path, prompt, call_image, *, concurrency=1, pres
                     'coverage_review': {'status': 'passed' if issues == [] and not any(p['read_failed'] for p in parts) else 'needs_review',
                                         'issues': issues, 'region': regions[index], 'read_failed': any(p['read_failed'] for p in parts),
                                         'method': 'whole_panel' if whole_panel else 'regional'}}
+                if analysis_notes:
+                    row['source_observations']['coverage_review']['analysis_notes'] = analysis_notes
+                if schedule_inventory_matches and isinstance(issues, list) and all(
+                    not issue.get('processing_interrupted') and (
+                        issue.get('field') in {'tag', 'connected_load'}
+                        or not str(issue.get('source_text') or '').strip()
+                    ) for issue in issues if isinstance(issue, dict)
+                ):
+                    # Exact independent OCR counts and printed ratings establish
+                    # the visible inventory. Preserve unresolved reviewer notes
+                    # as needs_review for the saved result instead of reading
+                    # the entire panel again based on an unsupported claim.
+                    row['source_observations']['coverage_review']['inventory_confirmed'] = True
                 if breaker_issues:
                     row['source_observations']['printed_breaker_issues'] = breaker_issues
                     row['source_observations']['coverage_review']['status'] = 'needs_review'

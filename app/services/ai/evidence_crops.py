@@ -29,6 +29,16 @@ def apply_verified_boxes(devices: List[ExtractedDeviceSchema], payload: Any, req
                 'candidate_region': candidate,
                 'verification_status': 'needs_review',
                 'reason': proposal.get('audit_reason') or (f'Đọc danh mục từ sơ đồ tủ {pcode}; chưa xác minh được ký hiệu và nhãn riêng.' if pcode else 'Đọc danh mục từ ảnh tủ; chưa xác minh được vùng ký hiệu và nhãn của riêng thiết bị.')}
+            if proposal.get('geometry_source') == 'ocr_schedule':
+                if proposal.get('crop_quads'):
+                    candidate['crop_quads'] = proposal['crop_quads']
+                if proposal.get('branch_quad'):
+                    candidate['branch_quad'] = proposal['branch_quad']
+                if proposal.get('load_box_2d') and proposal.get('relationship_evidence'):
+                    candidate.update(load_label=proposal.get('load_label'),
+                                     relationship_evidence=proposal.get('relationship_evidence'))
+                device.evidence_region.update(geometry_source='ocr_schedule',
+                    reason='Vị trí lấy từ nhãn OCR cùng hàng; cần kiểm lại ký hiệu hoặc dây nối.')
             if (device.source_observations or {}).get('material_annotation'):
                 device.evidence_region.update(evidence_kind='material_note',
                     reason=proposal.get('audit_reason') or 'Agent chưa hoàn tất đối chiếu ghi chú vật tư và số lượng trên nguồn.')
@@ -93,6 +103,8 @@ def apply_verified_boxes(devices: List[ExtractedDeviceSchema], payload: Any, req
             for key in ('geometry_source','source_symbol_handles'):
                 if matches[0].get(key):
                     device.evidence_region[key]=matches[0][key]
+            if matches[0].get('geometry_source') == 'ocr_schedule' and matches[0].get('crop_quads'):
+                device.evidence_region['crop_quads'] = matches[0]['crop_quads']
             quad = matches[0].get('branch_quad')
             if isinstance(quad, list) and len(quad) == 4 and all(
                 isinstance(pt, list) and len(pt) == 2 and all(isinstance(v, (int, float)) and 0 <= v <= 1000 for v in pt)

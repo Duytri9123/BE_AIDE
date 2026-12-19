@@ -1024,6 +1024,9 @@ def enrich_motor_starters(devices):
                 device['electrical_function'] = 'Dự phòng'
         for index, component in enumerate(resolved):
             component.setdefault('component_key', f'{component.get("category")}:{component.get("name")}:{index}')
+            if observations.get('printed_starter_label_only'):
+                component['source_origin'] = 'dol_analysis'
+                component['source_note'] = 'Đề xuất từ phân tích DOL; linh kiện và định mức nội bộ chưa được ghi trên sơ đồ một sợi.'
 
         selection_context = {key: circuit[key] for key in
             ('motor_rated_current_a', 'motor_voltage_v', 'control_voltage_v', 'phase')
@@ -1099,13 +1102,15 @@ def enrich_motor_starters(devices):
             'accessory_proposals': proposals,
             'recommendation_sources': SOURCES,
         }
+        if observations.get('printed_starter_label_only'):
+            assembly['source_note'] = 'Sơ đồ chỉ thể hiện nhãn DOL; danh sách linh kiện và thông số dưới đây là kết quả phân tích, cần xác nhận trước khi chọn mã.'
         obs_key = 'motor_starter' if starter_type else 'assembly'
         device['source_observations'] = {**observations, obs_key: assembly}
     return devices
 
 
 def expand_motor_starters_to_devices(devices):
-    """Expand every motor starter / controller assembly into individual physical device rows (never leave as 1 opaque bundle)."""
+    """Expand assemblies that have a device breakdown; preserve source-only schedule labels."""
     enrich_motor_starters(devices)
     section_titles = {
         'DOL': 'Khởi động DOL',
@@ -1124,6 +1129,11 @@ def expand_motor_starters_to_devices(devices):
             expanded.append(device)
             continue
         obs = source_fields(device)
+        if obs.get('printed_starter_label_only'):
+            # The table locates the assembly. Its proposed component list is
+            # useful for design and quotation, but does not identify drawn devices.
+            expanded.append(device)
+            continue
         assembly = assembly_fields(obs)
         comps = assembly.get('components') or []
         if not comps:
